@@ -196,6 +196,22 @@ test('list_rooms_out_of_range lists the rooms at or above 30 C, with an alert op
   assert.equal(answer.moreNotShown, undefined);
 });
 
+test('each room is judged by the alert temperature its board sent with the newest reading', async (t) => {
+  // ROOM_TEMP_ALERT_CELSIUS (30 here) is only for a reading without one.
+  const items = [
+    state('room-40'), reading('room-40', 1, 35, { AlertTemperature: 40 }),
+    state('room-25'), reading('room-25', 1, 26, { AlertTemperature: 25 }),
+  ];
+  const { handler } = load(t, { items });
+  const answer = data(await call(handler, 'list_rooms_out_of_range', {}));
+  assert.deepEqual(answer.rooms.map((room) => [room.deviceId, room.thresholdC, room.reasons]), [
+    ['room-25', 25, ['temperature at or above 25 C']],
+  ]);
+  const room = data(await call(handler, 'get_room_status', { deviceId: 'room-40' }));
+  assert.deepEqual(room.roomTemperatureAlert, { thresholdC: 40, atOrAboveThreshold: false, alertOpen: false });
+  assert.equal(room.latestReading.alertTemperature, 40);
+});
+
 test('list_rooms_out_of_range reads every page, and says when it stopped at MAX_ROOMS_SCANNED', async (t) => {
   const paged = load(t, { scanPageSize: 2 });
   assert.equal(data(await call(paged.handler, 'list_rooms_out_of_range', {})).roomsChecked, 6);

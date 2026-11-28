@@ -361,6 +361,15 @@ test('a reading with heart rate and SpO2 answers them too', async (t) => {
   assert.equal(state, null);
 });
 
+test('the latest reading answers the alert temperature its board used, for the card to show with no extra call', async (t) => {
+  captureConsole(t);
+  const { handler } = load(t, {
+    items: [reading('CompanyInternalESP32', '2026-11-06T05:29:30.000Z', { Temperature: 30.4, Humidity: 40, AlertTemperature: 30 })],
+  });
+  const { latest } = answer(await handler(request({ thingName: 'CompanyInternalESP32', mode: 'latest' })));
+  assert.deepEqual(latest, { temperature: 30.4, humidity: 40, at: '2026-11-06T05:29:30.000Z', alertTemperature: 30 });
+});
+
 test('a board with nothing stored answers null, as every board does for latest in Prod', async (t) => {
   captureConsole(t);
   // Prod keeps no readings in DynamoDB (KeepReadingsInDynamoDB false), only STATE.

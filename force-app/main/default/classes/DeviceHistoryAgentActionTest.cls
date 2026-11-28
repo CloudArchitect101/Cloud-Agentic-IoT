@@ -69,7 +69,7 @@ private class DeviceHistoryAgentActionTest {
         });
         fake.answers.put(DeviceHistoryAgentAction.RAW, new List<Map<String, Object>>{
             new Map<String, Object>{ 'readings__c' => 2880, 'readings_out_of_range__c' => 20,
-                'max_temperature_c__c' => 31.2, 'last_reading_ts__c' => '2026-11-27 17:30:00' }
+                'max_temperature_c__c' => 31.2, 'alert_temperature_c__c' => 30.0, 'last_reading_ts__c' => '2026-11-27 17:30:00' }
         });
         fake.answers.put(DeviceHistoryAgentAction.SILENCE, new List<Map<String, Object>>{
             new Map<String, Object>{ 'last_reading_ts__c' => '2026-11-27T17:00:00.000Z' }
@@ -134,7 +134,7 @@ private class DeviceHistoryAgentActionTest {
         Assert.isTrue(daily.contains('reading_day__c >= TIMESTAMP \'2026-11-25 00:00:00\''), '3 days counting today: ' + daily);
         String raw = fake.asked[1];
         Assert.isTrue(raw.contains(' FROM Room_Readings__dlm '), raw);
-        Assert.isTrue(raw.contains('temperature_c__c >= 30.0 THEN 1'), raw);
+        Assert.isTrue(raw.contains('temperature_c__c >= alert_temperature_c__c THEN 1'), raw);
         Assert.isTrue(raw.contains('reading_ts__c >= TIMESTAMP \'2026-11-26 18:00:00\''), '24 hours back: ' + raw);
         Assert.isTrue(fake.asked[2].contains(' FROM Room_Device_Silence__cio '), fake.asked[2]);
         for (String sql : fake.asked) {
@@ -155,7 +155,7 @@ private class DeviceHistoryAgentActionTest {
         Assert.isTrue(res.success, res.message);
         Assert.areEqual(0, res.daysWithAlerts);
         Assert.areEqual(2880, res.lastReadingAgeMinutes, 'two days quiet');
-        Assert.areEqual('PatientExternalESP32, last 7 days: no reading at or above 30.0 C. No readings in the last 24 hours. '
+        Assert.areEqual('PatientExternalESP32, last 7 days: no reading at or above 40.0 C. No readings in the last 24 hours. '
             + 'Newest reading in Data Cloud: 2026-11-25 18:00 UTC (about 2 days ago).', res.summary);
     }
 

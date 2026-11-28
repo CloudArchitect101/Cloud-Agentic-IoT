@@ -68,4 +68,26 @@ function assess(values, thresholds) {
   return { riskScore, patientState, critical, warning };
 }
 
-module.exports = { loadThresholds, assess, validate };
+/*
+ * The temperature alert's level. A board sends the level it alerts at with
+ * every reading (alertC, set for the fleet by scripts/ota.sh alert-temp and
+ * kept on the board), and AWS judges the reading by that same number, so the
+ * board's motor and the Case agree. These are the levels a board accepts
+ * (MIN_ALERT_C and MAX_ALERT_C in firmware/patient-monitor/ServoDemand.h);
+ * test/firmware/contract.test.js keeps them in step. The episode ends this
+ * far below the level, on the board and in AWS alike.
+ */
+const ALERT_TEMPERATURE_MIN_C = 20;
+const ALERT_TEMPERATURE_MAX_C = 60;
+const ALERT_REARM_MARGIN_C = 1;
+
+/** The board's alert level when it sent one the firmware could hold, else null. */
+function alertTemperatureOrNull(value) {
+  const n = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
+  return Number.isFinite(n) && n >= ALERT_TEMPERATURE_MIN_C && n <= ALERT_TEMPERATURE_MAX_C ? n : null;
+}
+
+module.exports = {
+  loadThresholds, assess, validate,
+  ALERT_TEMPERATURE_MIN_C, ALERT_TEMPERATURE_MAX_C, ALERT_REARM_MARGIN_C, alertTemperatureOrNull,
+};

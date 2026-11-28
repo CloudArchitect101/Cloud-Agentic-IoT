@@ -47,7 +47,7 @@ class NoLiveLink extends Error {}
  *   { thingName, mode: 'start' | 'latest' | 'rearm' }
  *     -> 200 { thingName,
  *              live: { url, clientId, topic, expiresAt, seconds, minutes, commandPublished },
- *              latest: { temperature, humidity, at, heartRate?, spo2? } | null,
+ *              latest: { temperature, humidity, at, heartRate?, spo2?, alertTemperature? } | null,
  *              state: { patientState, riskScore, updatedAt, temperatureAlert } | null }
  *
  * mode "start", the default, tells the board to send a reading every
@@ -412,6 +412,9 @@ function toReading(item) {
   // Only some monitors measure these; the patient monitor's DHT11 does not.
   if (numberOrNull(item.HeartRate) !== null) reading.heartRate = item.HeartRate;
   if (numberOrNull(item.SpO2) !== null) reading.spo2 = item.SpO2;
+  // The level the board alerts at, as its reading carried it: the card shows
+  // it from the answer it already gets, with no extra call.
+  if (numberOrNull(item.AlertTemperature) !== null) reading.alertTemperature = item.AlertTemperature;
   return reading;
 }
 

@@ -38,7 +38,7 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 1. The board publishes a reading every 30 seconds to AWS IoT Core over MQTT with TLS, signed in with its own certificate (step 12).
 2. AWS IoT **Basic Ingest** hands it straight to the IoT rule `cloud_agentic_iot_patient_vitals`, skipping the message broker, which is why AWS does not bill it as a message ([SCALING.md](SCALING.md#levers-in-order-of-effect)).
 3. The rule puts it on an SQS telemetry queue, and the `patient-vitals` Lambda takes the queue in batches.
-4. `patient-vitals` keeps each board's current state in DynamoDB, writes every reading to the S3 archive (and a CSV copy for Data Cloud, step 9), and passes on only what changed: a state change, a reminder, or a crossing of the 30 C temperature alert threshold.
+4. `patient-vitals` keeps each board's current state in DynamoDB, writes every reading to the S3 archive (and a CSV copy for Data Cloud, step 9), and passes on only what changed: a state change, a reminder, or a crossing of the board's alert temperature (40 C by default) temperature alert threshold.
 5. A second queue and the `salesforce-sync` Lambda write those few readings to `Patient_Vitals__c` in Salesforce, signed in as the integration user (step 5b).
 6. A trigger opens a Case in `Care_Team_Queue`, and the corp ticket gauge, which follows that queue, starts to sweep and ring (step 12b).
 7. Every call from Salesforce back to AWS (a command, provisioning, the live card, the spend card, the agent's procedure search) goes through one signed named credential, `AWS_IoT_Relay` (step 7), to API Gateway, and from there to a board through the `device-command` Lambda and its guardrails (step 11).
@@ -89,7 +89,7 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 
 ## 0. Order the parts and print the cases
 
-**What it builds.** Two physical devices that run the same firmware but play different roles. The **monitored device** (`PatientExternalESP32`) is an arm cuff with a DHT11 temperature and humidity sensor and a servo: its sensor measures whatever it sits on (in the demo, under an arm; it could as well be a fridge or a room), and its servo sweeps while the reading is at or above 30 C. The **corp ticket gauge** (`CompanyInternalESP32`) has a servo and a bell and no sensor: its needle sweeps and rings the bell while the care team's queue has open Cases.
+**What it builds.** Two physical devices that run the same firmware but play different roles. The **monitored device** (`PatientExternalESP32`) is an arm cuff with a DHT11 temperature and humidity sensor and a servo: its sensor measures whatever it sits on (in the demo, under an arm; it could as well be a fridge or a room), and its servo sweeps while the reading is at or above its alert temperature (40 C by default; 30 C for the arm demo). The **corp ticket gauge** (`CompanyInternalESP32`) has a servo and a bell and no sensor: its needle sweeps and rings the bell while the care team's queue has open Cases.
 
 **Why these parts.** Each is chosen for the code and the cases in this repo:
 
@@ -277,7 +277,7 @@ The Lambda check at the end prints the username AWS signs in to Salesforce as, r
 - **One script, not a page of commands.** Every piece it calls is the script the pipeline runs, so the first install already exercises the deploy path Prod will use.
 - **EventBridge is deliberately not on the per-reading path.** At a million boards it would cost about $86,000 a month at $1 per million events, so readings move through SQS in batches ([SCALING.md](SCALING.md#levers-in-order-of-effect)).
 - **MuleSoft is an alternative ingestion path, not part of the install.** `mulesoft/` holds an Anypoint flow that can take the readings instead of the Lambda; chapter 07 explains when that is the right call. Anypoint has only a 30-day trial ([CHAPTERS.md, chapter 07](CHAPTERS.md#07--cross-cloud-integrations-ipaas--mulesoft)).
-- **Salesforce gets state changes, not readings.** Of every reading, only a state change, a reminder or a 30 C crossing becomes a `Patient_Vitals__c` record, which keeps the org inside its storage and API limits at any fleet size.
+- **Salesforce gets state changes, not readings.** Of every reading, only a state change, a reminder or an alert temperature crossing becomes a `Patient_Vitals__c` record, which keeps the org inside its storage and API limits at any fleet size.
 
 **Security.** Secrets are typed hidden and go straight to SSM. The deploy identities may not create IAM users, access keys or billing changes. The integration user signs in with a key, never a password, and can do only what `Device_Integration` allows. The Salesforce deploy refuses an org that isn't paired with the AWS account, and both deploys refuse uncommitted changes, so what runs is always a commit.
 
@@ -377,7 +377,7 @@ aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,Attribut
 
 ## 9. Data Cloud
 
-**What it builds.** Every reading from every board in **Data Cloud** (Data 360), Salesforce's platform for large volumes, as the `Room_Readings` data model object. Step 12c then adds two calculated insights per device: how long it read at or above 30 C each day, and when it last sent anything. The staff agent's **Get Device History** reads both, and the raw readings, so a nurse can ask whether a device has been running hot all week.
+**What it builds.** Every reading from every board in **Data Cloud** (Data 360), Salesforce's platform for large volumes, as the `Room_Readings` data model object. Step 12c then adds two calculated insights per device: how long it read at or above its alert temperature each day, and when it last sent anything. The staff agent's **Get Device History** reads both, and the raw readings, so a nurse can ask whether a device has been running hot all week.
 
 **The path.**
 
@@ -409,7 +409,7 @@ It can't write, delete, read `readings/` or call any other AWS service, and the 
 |---|---|
 | **Parent Directory** `datacloud/room-readings/` | The only folder the reader may list |
 | Source name `AWS_IoT` | Data Cloud builds API names from it, so it must be letters, digits and single underscores, and unique in the org |
-| Data lake object `Room_Readings`, typed fields | `reading_ts` and `received_ts` as DateTime and the two measurements as Number, so the insights can compare and sum them |
+| Data lake object `Room_Readings`, typed fields | `reading_ts` and `received_ts` as DateTime and the two measurements and `alert_temperature_c` as Number, so the insights can compare and sum them |
 | Date format `yyyy-MM-dd'T'HH:mm:ss.SSSXXX` | The Lambda writes timestamps with JavaScript's `toISOString()`, such as `2026-11-19T18:00:00.123Z`. `XXX` reads the literal `Z` as UTC; a bare `Z` expects `+0000` and fails |
 | Category **Engagement**, event time `reading_ts` | Readings are time-stamped events, which is what the Engagement category is for |
 | Primary key `reading_id`, refresh **Upsert** | `reading_id` is `<device>-<timestamp>`, the same id as `Patient_Vitals__c.Device_Reading_Id__c`, so a reading delivered twice is one row |
@@ -422,7 +422,7 @@ It can't write, delete, read `readings/` or call any other AWS service, and the 
 
 **Design choices.**
 
-- **SQL, not a search index, for history.** "How long was it at or above 30 C yesterday" is a question about numbers over time. A search index would chunk and embed readings and leave the model to count minutes, at a cost that grows with the fleet (2,880 rows a device a day). The action sends three Data Cloud SQL queries and returns a summary line the agent quotes as written; the model never adds readings up itself.
+- **SQL, not a search index, for history.** "How long was it at or above its alert temperature yesterday" is a question about numbers over time. A search index would chunk and embed readings and leave the model to count minutes, at a cost that grows with the fleet (2,880 rows a device a day). The action sends three Data Cloud SQL queries and returns a summary line the agent quotes as written; the model never adds readings up itself.
 - **Insights for trends, not alarms.** A stream and an insight each run on a schedule, so the newest hour or two may be missing. Live signals stay where they are: a board's Connection on its Asset changes within seconds, and a high reading opens a Case through the temperature alert rule.
 
 **Security.** The reader can read one folder and nothing else. Get Device History looks the Asset up first as the person asking, so a device they can't see gets the same answer as one that doesn't exist, and Data Cloud is not asked. A serial number must match `^[A-Za-z0-9_-]{1,64}$` before it is written into the SQL, because the query API takes no bind variables.
@@ -485,7 +485,7 @@ An Agentforce **service agent** runs as its own agent user, not as the patient, 
 | Tool | What it does |
 |---|---|
 | `get_room_status` | One monitored device: newest reading and when, online or stale, its state, and whether a high temperature alert is open |
-| `list_rooms_out_of_range` | Every device at or above 30 C, with an open alert, or gone quiet for `OfflineAfterMinutes` (5) |
+| `list_rooms_out_of_range` | Every device at or above its alert temperature, with an open alert, or gone quiet for `OfflineAfterMinutes` (5) |
 | `send_device_command` | `RESTART`, `CASE_ALERT` or `SET_TELEMETRY_INTERVAL` to one device, through the guardrails |
 
 The tool names still say "room"; they are renamed later. Its function URL's auth type is **`AWS_IAM`**: Lambda checks each request's SigV4 signature before the code runs. MCP clients don't sign SigV4 themselves, so AWS's open-source **MCP Proxy for AWS** (`uvx mcp-proxy-for-aws-cli`) runs locally as a stdio MCP server and signs each request with your `test-cloud-agentic-iot` profile. The stack also creates `McpClientRole`, which may call this URL and nothing else, for a client that should hold no other rights ([GUARDRAILS-AND-MCP.md](GUARDRAILS-AND-MCP.md#the-mcp-server)).
@@ -523,7 +523,7 @@ The MCP server's own role may read the patient-vitals table and invoke `device-c
 
 **What it builds.** For each board: an AWS IoT **Thing** named after its serial number, a certificate and private key of its own, a place in a Thing Group for over-the-air updates, the firmware, and its Wi-Fi networks. Then, once readings flow, Data Cloud's two calculated insights.
 
-**One firmware, two roles.** Both boards run `firmware/patient-monitor` 1.0.0. The Asset's **record type** decides what a board is for, not the code: a **Patient Device** (the monitored device) sweeps its servo while its own DHT11 reads 30 C or more, and an **Internal Device** (the corp ticket gauge) ignores its own sensor and follows `Care_Team_Queue`, sweeping while at least one open Case is in it, faster as the queue deepens (`Full_Speed_Depth__c` 5 in `Device_Queue_Binding__mdt`). Apex turns the queue depth into a 0 to 100 intensity before it leaves Salesforce, so the firmware stays simple and the business rule stays where an admin can change it ([CHAPTERS.md, chapter 03](CHAPTERS.md#03--physical-case-queue-indicator)). Step 12 is split per device because the two are wired differently: the gauge has no sensor.
+**One firmware, two roles.** Both boards run `firmware/patient-monitor` 1.1.0. The Asset's **record type** decides what a board is for, not the code: a **Patient Device** (the monitored device) sweeps its servo while its own DHT11 reads its alert temperature or more (40 C by default), and an **Internal Device** (the corp ticket gauge) ignores its own sensor and follows `Care_Team_Queue`, sweeping while at least one open Case is in it, faster as the queue deepens (`Full_Speed_Depth__c` 5 in `Device_Queue_Binding__mdt`). Apex turns the queue depth into a 0 to 100 intensity before it leaves Salesforce, so the firmware stays simple and the business rule stays where an admin can change it ([CHAPTERS.md, chapter 03](CHAPTERS.md#03--physical-case-queue-indicator)). Step 12 is split per device because the two are wired differently: the gauge has no sensor.
 
 **How an Asset becomes a provisioned board.**
 
@@ -627,15 +627,15 @@ Expect the Wi-Fi and AWS IoT connection lines, then a reading line every 30 seco
 | The board is online | The board's Asset in the Cloud Agentic IoT app | Connection `Online`, and a reading every 2 s on the Live Status card | AWS IoT's presence events reach Salesforce, and the live link reaches your browser ([LIVE-STATUS.md](LIVE-STATUS.md)) |
 | Costs and limits show | The app's Home tab | This month's AWS spend against the limit, and the org's limits | `AWS_IoT_Relay` signs calls (step 7) and the budget exists (step 6) |
 | The board takes commands | On the Asset, **Send Command** → `RESTART` | The Device Command goes `Sent`, then `Acked` | Apex, the device API, the guardrails, the command topic, and the board's answer on its `ack` topic |
-| A high temperature opens a Case | Warm the DHT11 to 30 C, for example under an arm | The monitored device's servo sweeps within about 5 s, and a Case `High temperature ... C on <device>` with Origin `Room Temperature Rule` opens in Care_Team_Queue | The board's own rule, and AWS flagging the crossing to Salesforce |
+| A high temperature opens a Case | Set the demo level (`scripts/ota.sh alert-temp Dev 30`), then warm the DHT11 to 30 C, for example under an arm | The monitored device's servo sweeps within about 5 s, and a Case `High temperature ... C on <device>` with Origin `Room Temperature Rule` opens in Care_Team_Queue | The board's own rule, and AWS flagging the crossing to Salesforce |
 | The loop closes | The corp ticket gauge | It sweeps and rings while the Case is open, and stops when it is closed | Salesforce driving a motor: trigger, platform event, callout, IoT |
 | The agent reads and cites | The agent panel: "What is PatientExternalESP32 reporting?", then what to do | The latest readings, then steps cited "per SOP-WARD-001" | Get Latest Device Readings and Find Procedure through Bedrock ([SOP-GROUNDING.md](SOP-GROUNDING.md)) |
-| The agent knows the history | "How long was PatientExternalESP32 at or above 30 C yesterday?", the day after step 12 | An answer from Data Cloud, with a note that the newest hour or two may be missing | The stream, the insights and Data Cloud User (step 9) |
+| The agent knows the history | "How long was PatientExternalESP32 at or above its alert temperature yesterday?", the day after step 12 | An answer from Data Cloud, with a note that the newest hour or two may be missing | The stream, the insights and Data Cloud User (step 9) |
 | Hardware questions | Any agent: "What is the spec of the ESP32-S3-DevKitC-1?" | An answer from Espressif's catalogs, with a docs.espressif.com link | The MCP actions and Trusted URLs (step 11) |
 | Slack is headless | `/patient-status PatientExternalESP32` | The live reading, with nobody signed in to Salesforce | The signed Slack request and the JWT integration user (step 8) |
 | The portal | Signed in as the patient | Their own device, and the assistant answering "what is my temperature?" | The verified chat and the patient's scoping (step 10) |
 
-**How the temperature alert rule works.** A demo rule, not a clinical one. **AWS decides when, Salesforce decides what**: the threshold lives once, as `RoomTempAlertCelsius` in `config/<env>.json` (30, inclusive), and AWS reports a device on the crossing and then at most every `RealertIntervalMinutes` while it stays high, never per reading. An episode ends only below 29 C, so a sensor wobbling around 30 C is one report. Salesforce opens one Case per device from this rule, and only after it is closed does the next report open a new one. The board's own servo follows its own sensor, every 5 s, with no Case or network, so it reacts in seconds and works offline. `RoomTempAlert` is on in Dev and off in Prod, and adding `PatientVitalsTriggerHandler` to `Integration_Control__c` Bypass Handlers stops it at once, with no deploy ([CHAPTERS.md, Temperature alert demo rule](CHAPTERS.md#temperature-alert-demo-rule)).
+**How the temperature alert rule works.** A demo rule, not a clinical one. **AWS decides when, Salesforce decides what**: the alert temperature is one fleet setting, 40 C by default (`RoomTempAlertCelsius` in `config/<env>.json`), changed for every device with `scripts/ota.sh alert-temp Dev 30` and kept on each board; each reading carries it and AWS judges the reading by it ([CHAPTERS.md, the alert temperature](CHAPTERS.md#alert-temperature)). AWS reports a device on the crossing and then at most every `RealertIntervalMinutes` while it stays high, never per reading. An episode ends only a degree below the alert temperature, so a sensor wobbling on the line is one report. Salesforce opens one Case per device from this rule, and only after it is closed does the next report open a new one. The board's own servo follows its own sensor, every 5 s, with no Case or network, so it reacts in seconds and works offline. `RoomTempAlert` is on in Dev and off in Prod, and adding `PatientVitalsTriggerHandler` to `Integration_Control__c` Bypass Handlers stops it at once, with no deploy ([CHAPTERS.md, Temperature alert demo rule](CHAPTERS.md#temperature-alert-demo-rule)).
 
 **After this step.** The Quick Install Guide's step 13 is a short check that the system is alive. Every feature, tested one real situation at a time with what you should see, is in [After install: use case scenarios](TRY-IT.md).
 
@@ -713,6 +713,7 @@ The evals need a board that is not the patient's to prove the portal agent refus
 | `deploy.yml` | a push to `Dev` or `Prod` once `AUTO_DEPLOY` names the branch, or by hand | The checks on that commit, then AWS (`deploy-aws.sh`), Salesforce (`deploy-salesforce.sh`, with Apex tests) and the boards (`ota.sh release`: every Dev board, or the Prod canary ring). Prod waits for your approval |
 | `ota-promote.yml` | by hand, Prod | Sends a release the canary ran cleanly to the whole Prod fleet, one device type at a time. It refuses unless that version's canary job updated a board and none failed |
 | `fleet-interval.yml` | by hand | Changes the reading interval for a whole device type with one job |
+| `fleet-alert-temperature.yml` | by hand | Changes the alert temperature (40 C by default) for every patient monitor with one job |
 | `agent-evals.yml` | by hand | Runs the agents' Testing Center specs against an org |
 
 **Conventions the pipelines enforce**, because each would otherwise fail at deploy time rather than when the change is written:

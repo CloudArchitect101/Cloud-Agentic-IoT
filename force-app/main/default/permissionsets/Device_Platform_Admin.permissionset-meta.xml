@@ -137,6 +137,11 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>false</editable>
+        <field>Patient_Vitals__c.Alert_Temperature__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
         <field>Patient_Vitals__c.BP_Diastolic__c</field>
         <readable>true</readable>
     </fieldPermissions>

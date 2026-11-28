@@ -4,8 +4,9 @@
  *
  * Reads a DHT11 and drives a servo as a temperature alert: on a monitored
  * device the servo sweeps back and forth without stopping while its own DHT11
- * reads 30 C or more, and stops once a reading is below 30 C, decided on the
- * board from every reading, with no Case involved. The sensor can sit wherever
+ * reads its alert temperature or more (40 C unless the fleet sets another,
+ * such as 30 C for the arm demo), and stops once a reading is a degree below
+ * it, decided on the board from every reading, with no Case involved. The sensor can sit wherever
  * the temperature matters: against a patient (the demo puts it under an arm),
  * in a fridge, in a room. On a ward's internal board such as a
  * nurse-station indicator, it turns while any Case waits in the queue, faster as
@@ -27,6 +28,7 @@
 #include <CloudAgenticDevice.h>
 #include <DHT.h>
 #include <ESP32Servo.h>
+#include <Preferences.h>
 #include "ServoSweep.h"
 #include "ServoDemand.h"
 #include "SensorPresence.h"
@@ -34,7 +36,7 @@
 // Raise this to ship a change. The pipeline publishes each version once and a
 // board installs only a version it is not already running, so a change under
 // the same number never reaches a board; the pull request checks fail it.
-#define FIRMWARE_VERSION "1.0.0"
+#define FIRMWARE_VERSION "1.1.0"
 
 // Seconds between readings until the fleet sets its own. The fleet's value
 // (scripts/ota.sh interval, or SET_TELEMETRY_INTERVAL through the device
@@ -59,9 +61,14 @@ DHT dht(DHT_PIN, DHT11);
 Servo motor;
 pm::SensorPresence sensor;
 
-// The sketch keeps nothing in NVS: the sensor is read again within seconds,
-// and Salesforce sends the queue's depth every time the board connects.
+// The sketch keeps one thing in NVS, the alert temperature the fleet set
+// (SET_ALERT_TEMPERATURE), so a board that restarts with no network still
+// alerts at the fleet's level. The sensor is read again within seconds, and
+// Salesforce sends the queue's depth every time the board connects.
 pm::ServoDemand demand;
+Preferences alertPrefs;
+#define NVS_ALERT "alert"
+float alertC = pm::DEFAULT_ALERT_C;
 
 // How often the board reads its DHT11 for the motor, between the readings it
 // stores. The DHT11 answers at most once a second.
@@ -96,15 +103,45 @@ void applyDemand() {
 #endif
 }
 
-// A good reading of this board's DHT11: the motor turns from 30 C and stops
-// below it. Said only when it changes.
+// A good reading of this board's DHT11: the motor turns from the alert
+// temperature and stops a degree below it. Said only when it changes.
 // An internal board, one sent QUEUE_DEPTH, ignores it.
 void roomReading(float celsius) {
-  bool hot = pm::roomIsHot(celsius);
+  bool hot = pm::nextHot(demand.roomHot(), celsius, alertC);
   if (!demand.setRoomHot(hot)) return;
   applyDemand();
-  Serial.printf("temperature %.1fC: %s\n", celsius, hot ? "30 C or more, motor turning"
-                : demand.active() ? "below 30 C, motor turning for the queue" : "below 30 C, motor stopped");
+  Serial.printf("temperature %.1fC (alert at %.1fC): %s\n", celsius, alertC, hot ? "high, motor turning"
+                : demand.active() ? "normal, motor turning for the queue" : "normal, motor stopped");
+}
+
+// The alert temperature the fleet set, or the default before it set one. A
+// stored value outside the range (an older build's, a bad write) is ignored.
+void loadAlertTemperature() {
+  alertPrefs.begin(NVS_ALERT, false);   // read-write creates the namespace, so no "not found" log
+  float stored = alertPrefs.getFloat("celsius", NAN);
+  alertPrefs.end();
+  if (pm::validAlertTemperature(stored)) alertC = stored;
+  Serial.printf("alert temperature: %.1fC\n", alertC);
+}
+
+// SET_ALERT_TEMPERATURE: from the fleet's job (scripts/ota.sh alert-temp),
+// which reaches every board of the group, offline ones when they reconnect
+// and new ones when they join. Kept in NVS, so it holds through restarts and
+// with no network. Written only when it changes, to spare the flash.
+bool setAlertTemperature(JsonDocument& doc) {
+  float celsius = doc["celsius"] | NAN;
+  if (!pm::validAlertTemperature(celsius)) {
+    Serial.printf("alert temperature: refused, must be %.0f-%.0f C\n", pm::MIN_ALERT_C, pm::MAX_ALERT_C);
+    return false;
+  }
+  if (celsius != alertC) {
+    alertPrefs.begin(NVS_ALERT, false);
+    alertPrefs.putFloat("celsius", celsius);
+    alertPrefs.end();
+    alertC = celsius;
+  }
+  Serial.printf("alert temperature: %.1fC\n", alertC);
+  return true;
 }
 
 // QUEUE_DEPTH: how many Cases wait in the queue this board follows, and how
@@ -150,6 +187,7 @@ bool onCommand(JsonDocument& doc) {
     setQueue(doc);
     return true;
   }
+  if (strcmp(op, "SET_ALERT_TEMPERATURE") == 0) return setAlertTemperature(doc);
   return false;
 }
 
@@ -179,6 +217,7 @@ void setup() {
   dht.begin();
   motor.attach(SERVO_PIN);
   park();
+  loadAlertTemperature();
 
   device.onCommand(onCommand);
   if (!device.begin()) return;   // provisioning mode; begin() reboots on success
@@ -193,7 +232,8 @@ void loop() {
   bool store = device.telemetryDue();
   bool live  = device.liveDue();
   // And a third, for the motor alone: the sensor every few seconds, so it
-  // starts and stops within seconds of 30 C, not at the next stored reading.
+  // starts and stops within seconds of the alert temperature, not at the next
+  // stored reading.
   bool room = !sensor.missing() && millis() - lastRoomCheck >= ROOM_CHECK_MS;
   if (!store && !live && !room) return;
 
@@ -214,12 +254,16 @@ void loop() {
   }
   if (!store && !live) return;
 
-  StaticJsonDocument<256> doc;   // room for what publishLive() adds
+  StaticJsonDocument<384> doc;   // room for alertC and what publishLive() adds
   doc["deviceId"] = device.thingName();
   if (ok) {
     doc["temperature"] = t;
     doc["humidity"]    = h;
   }
+  // The level this board alerts at. It rides on the reading it already sends,
+  // so AWS judges each reading by the same number the board does, and the
+  // record and the live card show it, with no extra message or API call.
+  doc["alertC"] = alertC;
 
   if (store) {
     // Said on stored readings only: every 2 s it would bury the console.

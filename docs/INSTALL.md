@@ -416,7 +416,7 @@ Every care team member who uses the agent also needs it: `sf org assign permset 
    |---|---|
    | File Type / File Name | CSV, `room-readings-*.csv` (Import from Directory empty) |
    | Source | `AWS_IoT`. Letters, digits and single underscores only: no spaces, starts with a letter, no `__`, no `_` at the end, unique in the org |
-   | Data lake object | New, `Room_Readings`. `reading_ts` and `received_ts` DateTime, `temperature_c` and `humidity_pct` Number, the rest Text |
+   | Data lake object | New, `Room_Readings`. `reading_ts` and `received_ts` DateTime, `temperature_c`, `humidity_pct` and `alert_temperature_c` Number, the rest Text |
    | Date format of `reading_ts` and `received_ts` | Not in the list: choose the manual (custom) format and type `yyyy-MM-dd'T'HH:mm:ss.SSSXXX`. The CSV writes them as `2026-11-19T18:00:00.123Z` (UTC, milliseconds, a literal `Z`) |
    | Category / primary key / event time | Engagement, `reading_id`, `reading_ts` |
    | Refresh | **Upsert**, the most frequent schedule |
@@ -675,10 +675,10 @@ SF_TARGET_ORG="$NAME" scripts/data-cloud-insights.sh
 
 ## 13. Check that it works
 
-When it all works, warming the monitored device to 30 C on the arm opens a Case, and the corp ticket gauge sweeps and rings its bell:
+When it all works, warming the monitored device to its alert temperature opens a Case (40 C by default; the [use case scenarios](TRY-IT.md#demo-alert-temperature) set 30 C for the arm with one command), and the corp ticket gauge sweeps and rings its bell:
 
 <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:16px">
-<figure style="flex:1 1 300px;margin:0"><video src="videos/working-monitored-device.mp4" poster="videos/working-monitored-device.jpg" autoplay muted loop playsinline controls width="720" style="width:100%;height:auto" aria-label="Animation: the monitored device on the arm reaches 30 C and starts a temperature alert"></video><figcaption><code>PatientExternalESP32</code> on the arm</figcaption></figure>
+<figure style="flex:1 1 300px;margin:0"><video src="videos/working-monitored-device.mp4" poster="videos/working-monitored-device.jpg" autoplay muted loop playsinline controls width="720" style="width:100%;height:auto" aria-label="Animation: the monitored device on the arm reaches 40 C and starts a temperature alert"></video><figcaption><code>PatientExternalESP32</code> on the arm</figcaption></figure>
 <figure style="flex:1 1 300px;margin:0"><video src="videos/working-corp-gauge.mp4" poster="videos/working-corp-gauge.jpg" autoplay muted loop playsinline controls width="720" style="width:100%;height:auto" aria-label="Animation: the corp ticket gauge sweeps its needle and rings the bell for an open ticket"></video><figcaption><code>CompanyInternalESP32</code> rings for the open Case</figcaption></figure>
 </div>
 

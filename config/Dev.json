@@ -10,7 +10,7 @@
       "DataCloudExportRetentionDays": 30,
       "RealertIntervalMinutes": 15,
       "RoomTempAlert": "true",
-      "RoomTempAlertCelsius": 30,
+      "RoomTempAlertCelsius": 40,
       "RoomTempRealertMinutes": 720,
       "IngestBatchSize": 100,
       "IngestBatchWindowSeconds": 1,
@@ -52,7 +52,7 @@
       "IndexVersionsKeptDays": 30
     },
     "mcp-server": {
-      "RoomTempAlertCelsius": 30,
+      "RoomTempAlertCelsius": 40,
       "OfflineAfterMinutes": 5,
       "MaxRoomsScanned": 500,
       "McpTimeoutSeconds": 20

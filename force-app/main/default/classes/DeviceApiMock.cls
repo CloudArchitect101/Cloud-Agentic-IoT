@@ -50,7 +50,7 @@ public class DeviceApiMock implements HttpCalloutMock {
         new Map<String, Object>{
             'sopId' => 'SOP-WARD-001', 'title' => 'High temperature alert', 'version' => '2.0',
             'owner' => 'Ward charge nurse', 'reviewed' => '2026-11-10', 'section' => 'When this applies',
-            'score' => 0.51, 'matchedBy' => 'meaning', 'text' => 'A monitored device\'s temperature sensor reads 30.0 C or higher.'
+            'score' => 0.51, 'matchedBy' => 'meaning', 'text' => 'A monitored device\'s temperature sensor reads its alert temperature or higher: 40.0 C or higher by default.'
         }
     };
     public Integer procedureStatus = 200;

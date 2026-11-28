@@ -153,6 +153,7 @@ private:
   void handleConfigJob(const String& jobId, JsonObject jobDocument);
   void applyFirmware(const String& jobId, const String& url);
   void reportJobStatus(const String& jobId, const char* status, const String& detail);
+  void handleSketchJob(const String& jobId, JsonObject jobDocument, const char* operation);
 
   static CloudAgenticDevice* _instance;   // PubSubClient takes a C callback
   static void trampoline(char* t, byte* p, unsigned int l);

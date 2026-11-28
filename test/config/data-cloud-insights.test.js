@@ -63,17 +63,16 @@ test('every result column is named __c, and every grouped name is one of them', 
   }
 });
 
-test("out of range means what the room-temperature rule means: at or above its threshold", () => {
+test("out of range means what the temperature alert rule means: at or above the reading's own alert level", () => {
+  // Each reading carries the level its board alerted at (alert_temperature_c),
+  // and patient-vitals judges it by that same number, so a fleet that moves
+  // from 40 C to 30 C keeps every earlier day's count right. No number here.
   const daily = insight('Room_Out_Of_Range_Daily__cio');
   const text = sql(daily);
-  const threshold = Number(text.match(new RegExp(`WHERE ${DMO}\\.temperature_c__c >= (\\d+(?:\\.\\d+)?)\\n`))[1]);
-  assert.equal(threshold, daily.roomTempAlertCelsius);
-  for (const { env, config } of configs) {
-    assert.equal(config.stacks['patient-vitals'].RoomTempAlertCelsius, threshold, `${env}: RoomTempAlertCelsius`);
-  }
-  // The template's own default too, for a stack config/<env>.json says nothing about.
-  const template = fs.readFileSync(path.join(root, 'lambda/patient-vitals/cloudformation.yaml'), 'utf8');
-  assert.match(template, new RegExp(`\\n  RoomTempAlertCelsius:\\n(?: {4}.*\\n)*? {4}Default: ${threshold}\\n`));
+  assert.match(text, new RegExp(`WHERE ${DMO}\\.temperature_c__c >= ${DMO}\\.alert_temperature_c__c\\n`));
+  assert.doesNotMatch(text, /temperature_c__c >= \d/);
+  const columns = JSON.parse(fs.readFileSync(path.join(root, 'datacloud/room-readings.columns.json'), 'utf8')).columns;
+  assert.ok(columns.some((c) => c.name === 'alert_temperature_c' && c.dmoField === 'alert_temperature_c__c' && c.type === 'Number'));
 });
 
 test('minutes out of range are readings times the interval the boards send at', () => {
@@ -115,10 +114,15 @@ test('each insight has a publish schedule, hourly only where freshness needs it'
 // the raw readings with its own SQL. It counts minutes against the same
 // threshold and interval, and reads only fields the sources have, so a
 // renamed column or a moved threshold fails here, not in front of a nurse.
-test('Get Device History counts against the insights\' threshold and interval, and reads only their fields', () => {
+test('Get Device History counts against each reading\'s alert level and the insights\' interval, and reads only their fields', () => {
   const apex = fs.readFileSync(path.join(root, 'force-app/main/default/classes/DeviceHistoryAgentAction.cls'), 'utf8');
   const daily = insight('Room_Out_Of_Range_Daily__cio');
-  assert.equal(Number(apex.match(/ALERT_CELSIUS = (\d+(?:\.\d+)?);/)[1]), daily.roomTempAlertCelsius);
+  // The level it names when Data Cloud has no recent reading to take the
+  // device's own from: the default every board starts with.
+  for (const { env, config } of configs) {
+    assert.equal(Number(apex.match(/ALERT_CELSIUS = (\d+(?:\.\d+)?);/)[1]), config.stacks['patient-vitals'].RoomTempAlertCelsius, env);
+  }
+  assert.match(apex, /temperature_c__c >= alert_temperature_c__c THEN 1/);
   assert.equal(Number(apex.match(/TELEMETRY_SECONDS = (\d+);/)[1]), daily.telemetrySeconds);
   assert.match(apex, new RegExp(`DAILY = '${daily.apiName}'`));
   assert.match(apex, new RegExp(`SILENCE = '${insight('Room_Device_Silence__cio').apiName}'`));

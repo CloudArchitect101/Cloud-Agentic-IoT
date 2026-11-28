@@ -1,9 +1,9 @@
 ---
 id: SOP-WARD-001
 title: High temperature alert
-version: 2.0
+version: 2.1
 owner: Ward charge nurse
-reviewed: 2026-11-10
+reviewed: 2026-11-28
 ---
 
 > Sample procedure for the Smart Ward demo. Fictional, not clinical advice,
@@ -13,15 +13,19 @@ reviewed: 2026-11-10
 
 ## When this applies
 
-A monitored device's temperature sensor reads 30.0 C or higher. The sensor
-can sit wherever the temperature matters: against a patient, in a
+A monitored device's temperature sensor reads its alert temperature or
+higher: 40.0 C or higher by default. An admin can set another alert
+temperature for every device at once (the arm demo uses 30.0 C), and each
+reading record shows the level it was judged by, in Alert Temperature. The
+sensor can sit wherever the temperature matters: against a patient, in a
 medication fridge, in a room. The device's own motor starts turning at once
-to tell whoever is near, and stops by itself when a reading is below
-30.0 C. The system also opens a Case with Origin "Temperature Alert Rule" in
-Care_Team_Queue on the device the first time it crosses 30.0 C. While the
-temperature stays high, the reading is reported again
-at most every 15 minutes, but no second Case opens while the first is open. The episode ends
-only when the device reads below 29.0 C.
+to tell whoever is near, and stops by itself when a reading is a degree
+below the alert temperature, below 39.0 C by default. The system also opens
+a Case with Origin "Temperature Alert Rule" in Care_Team_Queue on the device
+the first time it crosses the alert temperature. While the temperature stays
+high, the reading is reported again at most every 15 minutes, but no second
+Case opens while the first is open. The episode ends only when the device
+reads a degree below the alert temperature, below 39.0 C by default.
 
 ## Steps
 
@@ -40,7 +44,8 @@ only when the device reads below 29.0 C.
    the nurse looking after the patient, the pharmacy lead for a medication
    fridge, facilities for a room. Follow their process; this procedure does
    not replace it.
-6. Close the Case once the device has read below 29.0 C for 15 minutes and
+6. Close the Case once the device has read a degree below its alert
+   temperature (below 39.0 C by default) for 15 minutes and
    the recheck is recorded. Note the lowest and highest readings in the
    Case.
 

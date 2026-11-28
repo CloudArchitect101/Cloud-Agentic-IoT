@@ -4,7 +4,7 @@
  * Covers Patient_Vitals__c insert -> PatientVitalsTrigger ->
  * PatientVitalsTriggerHandler -> RoomTemperatureCaseService: one open Case
  * per device from a flagged reading, owned by the configured queue and
- * linked to the device's Asset, and nothing else: no Device Command. When a reading counts (30 C, the throttle) is AWS's decision and
+ * linked to the device's Asset, and nothing else: no Device Command. When a reading counts (the alert temperature, the throttle) is AWS's decision and
  * is tested in test/lambda/patient-vitals.test.js; here a reading counts
  * when Room_Temperature_Alert__c is true.
  */

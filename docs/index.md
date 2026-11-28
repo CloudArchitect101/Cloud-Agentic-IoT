@@ -5,14 +5,14 @@ title: Cloud-Agentic-IoT
 <div class="lp-hero">
 <p class="lp-eyebrow">Open-source healthcare IoT reference build</p>
 <h1 class="lp-title">Build your own monitored device, end to end</h1>
-<p class="lp-lead">A temperature sensor on an ESP32 streams to AWS IoT. At 30 C a temperature alert opens one Case for the care team in Salesforce, and an Agentforce agent answers from the readings and your procedures, in Salesforce, Slack and a portal.</p>
+<p class="lp-lead">A temperature sensor on an ESP32 streams to AWS IoT. At its alert temperature (40 C by default, set for every device with one command) a temperature alert opens one Case for the care team in Salesforce, and an Agentforce agent answers from the readings and your procedures, in Salesforce, Slack and a portal.</p>
 <p class="lp-pills"><span>≈ $0.08 AWS per device a month</span> <span>≈ $37 CAD of hardware</span> <span>alert on the device in about 5 s, offline too</span></p>
 <img src="images/device-to-care.svg" alt="From a monitored device to the care team: sense, stream, alert, act">
 </div>
 
 <div class="sw-story">
-<video src="videos/alert-story.mp4" poster="videos/alert-story.jpg" controls playsinline preload="metadata" width="960" aria-label="15-second animation: the monitored device on the arm passes 30 C, the ticket gauge rings its bell, a Salesforce Case is assigned to the nurse, and the nurse reaches Room 103"></video>
-<p><b>In 15 seconds:</b> the arm cuff reads a temperature over 30 C, Salesforce opens a Case and the ticket gauge rings its bell, the Case is assigned to a nurse, and the nurse reaches the room. Turn the sound on for the music. Rendered in Blender from the real 3D case models; a demo, not a medical device.</p>
+<video src="videos/alert-story.mp4" poster="videos/alert-story.jpg" controls playsinline preload="metadata" width="960" aria-label="15-second animation: the monitored device on the arm passes 40 C, the ticket gauge rings its bell, a Salesforce Case is assigned to the nurse, and the nurse reaches Room 103"></video>
+<p><b>In 15 seconds:</b> the arm cuff reads a temperature over its 40 C alert level, Salesforce opens a Case and the ticket gauge rings its bell, the Case is assigned to a nurse, and the nurse reaches the room. Turn the sound on for the music. Rendered in Blender from the real 3D case models; a demo, not a medical device.</p>
 </div>
 
 ## See what you build
@@ -33,7 +33,7 @@ Two ESP32 boards in 3D-printed cases, AWS IoT, Salesforce with Agentforce and Da
 
 <h3 class="sw-step">2. Watch it work (<a href="INSTALL.md#step-13">step 13</a>)</h3>
 <div class="sw-grid">
-<div class="sw-cell"><video src="videos/working-monitored-device.mp4" poster="videos/working-monitored-device.jpg" autoplay muted loop playsinline controls width="640" aria-label="Animation: the monitored device on the arm reaches 30 C and its servo starts to spin"></video><p><b>30 C on the arm.</b> The board's own servo spins within 5 s, even offline. AWS IoT Core flags the crossing, and Salesforce opens one Case for the care team.</p></div>
+<div class="sw-cell"><video src="videos/working-monitored-device.mp4" poster="videos/working-monitored-device.jpg" autoplay muted loop playsinline controls width="640" aria-label="Animation: the monitored device on the arm reaches 40 C and its servo starts to spin"></video><p><b>40 C on the arm.</b> The board's own servo spins within 5 s, even offline. AWS IoT Core flags the crossing, and Salesforce opens one Case for the care team.</p></div>
 <div class="sw-cell"><video src="videos/working-corp-gauge.mp4" poster="videos/working-corp-gauge.jpg" autoplay muted loop playsinline controls width="640" aria-label="Animation: the corp ticket gauge sweeps its needle and rings the bell for the open Case"></video><p><b>The office hears it.</b> The open Case drives the gauge through a platform event, an AWS callout and MQTT: its needle sweeps and its bell rings until someone closes the Case. The Patient Care Agent then reads the device and cites the ward's procedure.</p></div>
 </div>
 
@@ -102,7 +102,7 @@ Each icon marks the platform a step or a page is about.
 | Part | What happens |
 |---|---|
 | <img class="pi" src="images/platforms/esp32.svg" alt="ESP32" title="ESP32" width="20" height="20"> <img class="pi" src="images/platforms/electronics.svg" alt="Electronics (wiring)" title="Electronics (wiring)" width="20" height="20"> <img class="pi" src="images/platforms/iot-core.svg" alt="AWS IoT Core" title="AWS IoT Core" width="20" height="20"> **Sense** | An ESP32 with a DHT11 sends readings to AWS IoT Core over mutual TLS. No secrets are compiled into the firmware, and every update after the first USB flash goes over the air. |
-| <img class="pi" src="images/platforms/esp32.svg" alt="ESP32" title="ESP32" width="20" height="20"> <img class="pi" src="images/platforms/iot-core.svg" alt="AWS IoT Core" title="AWS IoT Core" width="20" height="20"> <img class="pi" src="images/platforms/service.svg" alt="Cases (Service)" title="Cases (Service)" width="20" height="20"> **Alert** | At 30 C the board's own motor turns at once (it works offline), and AWS flags the reading so Salesforce opens one Case for the care team. A ward board spins while that queue has work. |
+| <img class="pi" src="images/platforms/esp32.svg" alt="ESP32" title="ESP32" width="20" height="20"> <img class="pi" src="images/platforms/iot-core.svg" alt="AWS IoT Core" title="AWS IoT Core" width="20" height="20"> <img class="pi" src="images/platforms/service.svg" alt="Cases (Service)" title="Cases (Service)" width="20" height="20"> **Alert** | At its alert temperature (40 C by default) the board's own motor turns at once (it works offline), and AWS flags the reading so Salesforce opens one Case for the care team. A ward board spins while that queue has work. |
 | <img class="pi" src="images/platforms/agentforce.svg" alt="Agentforce" title="Agentforce" width="20" height="20"> <img class="pi" src="images/platforms/bedrock.svg" alt="Amazon Bedrock" title="Amazon Bedrock" width="20" height="20"> **Act** | The Patient Care Agent (Agentforce, new builder) reads the device, cites the ward's SOPs found with Bedrock embeddings, and escalates only after you confirm. Guardrails and PII masking run outside the model. |
 | <img class="pi" src="images/platforms/portal.svg" alt="Portal (Experience Cloud)" title="Portal (Experience Cloud)" width="20" height="20"> <img class="pi" src="images/platforms/slack.svg" alt="Slack" title="Slack" width="20" height="20"> **Reach** | Patients sign in to a **React site on Salesforce** (Multi-Framework, React 19) and chat with their own care assistant through **Enhanced Chat v2**: a second Agentforce agent that only ever sees the signed-in patient's devices and can send a nurse request. Staff use **Slack**: `/patient-status <device>` answers with no Salesforce login (JWT integration user), and the Patient Care Agent answers in Slack DMs. |
 | <img class="pi" src="images/platforms/salesforce.svg" alt="Salesforce" title="Salesforce" width="20" height="20"> <img class="pi" src="images/platforms/aws.svg" alt="AWS" title="AWS" width="20" height="20"> **Measure** | The app's Home tab shows the month's AWS spend against its limit, the org's limits, and a Business Value dashboard: alert response, chat deflection, hours avoided and cost per device. |
@@ -152,7 +152,7 @@ Grouped by what you came to do, after the [Diátaxis](https://diataxis.fr/) fram
 | Total per patient and device | ≈ $0.60 to $2.50 a month, driven by Agentforce use | [COST-MODEL.md](COST-MODEL.md) |
 | Hardware per board | ≈ $37 CAD retail | [COST-MODEL.md](COST-MODEL.md) |
 | SOP search | Under a cent a month, nothing runs while idle | [SOP-GROUNDING.md](SOP-GROUNDING.md) |
-| Alert on the board | Within about 5 s of reaching 30 C, offline too | [CHAPTERS.md §03](CHAPTERS.md#temperature-alert-demo-rule) |
+| Alert on the board | Within about 5 s of reaching its alert temperature (40 C by default, one command to change for every device), offline too | [CHAPTERS.md §03](CHAPTERS.md#temperature-alert-demo-rule) |
 | Business value | Net value, deflection vs break-even, response time before vs after, hours avoided | [BUSINESS-VALUE.md](BUSINESS-VALUE.md) |
 | Retrieval quality | hit@1, hit@3 and MRR on every eval run | [AGENT-EVALS.md](AGENT-EVALS.md) |
 | Spend guard | An AWS project spend limit, shown on the Home tab | [SPEND-AND-LIMITS.md](SPEND-AND-LIMITS.md) |

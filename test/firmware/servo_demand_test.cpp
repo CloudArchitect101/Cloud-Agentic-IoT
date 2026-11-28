@@ -3,7 +3,7 @@
 // needed: the headers are plain C++ on purpose.
 //
 // ServoDemand is why the one firmware every board runs turns its servo: a
-// monitored board's own sensor at 30 C or more, or the whole queue on an
+// monitored board's own sensor at its alert temperature or more, or the whole queue on an
 // internal board (QUEUE_DEPTH), which then ignores its own sensor. SensorPresence keeps a board without a DHT11
 // quiet.
 
@@ -37,12 +37,31 @@ static void a_hot_room_alone_sweeps() {
   CHECK(!demand.active());
 }
 
-static void hot_means_30_or_more() {
-  CHECK(pm::roomIsHot(30.0f));
-  CHECK(pm::roomIsHot(31.0f));
-  CHECK(!pm::roomIsHot(29.9f));
-  CHECK(!pm::roomIsHot(29.0f));
-  CHECK(!pm::roomIsHot(-5.0f));
+static void hot_from_the_alert_temperature_until_a_degree_below() {
+  // The default, 40 C.
+  CHECK(pm::DEFAULT_ALERT_C == 40.0f);
+  CHECK(pm::nextHot(false, 40.0f, pm::DEFAULT_ALERT_C));
+  CHECK(pm::nextHot(false, 41.0f, pm::DEFAULT_ALERT_C));
+  CHECK(!pm::nextHot(false, 39.9f, pm::DEFAULT_ALERT_C));
+  // Inside the margin it stays as it was: on stays on, off stays off.
+  CHECK(pm::nextHot(true, 39.5f, pm::DEFAULT_ALERT_C));
+  CHECK(pm::nextHot(true, 39.0f, pm::DEFAULT_ALERT_C));
+  CHECK(!pm::nextHot(true, 38.9f, pm::DEFAULT_ALERT_C));
+  CHECK(!pm::nextHot(true, -5.0f, pm::DEFAULT_ALERT_C));
+  // The arm demo's 30 C.
+  CHECK(pm::nextHot(false, 30.0f, 30.0f));
+  CHECK(!pm::nextHot(false, 29.9f, 30.0f));
+  CHECK(pm::nextHot(true, 29.2f, 30.0f));
+  CHECK(!pm::nextHot(true, 28.9f, 30.0f));
+}
+
+static void the_fleet_may_set_20_to_60() {
+  CHECK(pm::validAlertTemperature(20.0f));
+  CHECK(pm::validAlertTemperature(30.0f));
+  CHECK(pm::validAlertTemperature(60.0f));
+  CHECK(!pm::validAlertTemperature(19.9f));
+  CHECK(!pm::validAlertTemperature(60.1f));
+  CHECK(!pm::validAlertTemperature(0.0f / 0.0f));   // NaN
 }
 
 static void the_queue_alone_turns_faster_as_it_fills() {
@@ -138,7 +157,8 @@ static void a_sensor_that_stops_is_reported_then_quiet() {
 int main() {
   still_until_asked();
   a_hot_room_alone_sweeps();
-  hot_means_30_or_more();
+  hot_from_the_alert_temperature_until_a_degree_below();
+  the_fleet_may_set_20_to_60();
   the_queue_alone_turns_faster_as_it_fills();
   out_of_range_is_kept_in_range();
   an_internal_board_ignores_its_own_sensor();

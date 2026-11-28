@@ -23,6 +23,10 @@
                         <dd class="slds-item_detail reading">{temperature}</dd>
                         <dt class="slds-item_label slds-text-color_weak slds-truncate">Humidity</dt>
                         <dd class="slds-item_detail reading">{humidity}</dd>
+                        <template lwc:if={alertTemperature}>
+                            <dt class="slds-item_label slds-text-color_weak slds-truncate">Alert at</dt>
+                            <dd class="slds-item_detail reading">{alertTemperature}</dd>
+                        </template>
                     </template>
                     <template lwc:if={isLiveReading}>
                         <dt class="slds-item_label slds-text-color_weak slds-truncate">Wi-Fi signal</dt>

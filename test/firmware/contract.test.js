@@ -220,13 +220,68 @@ test('CASE_ALERT is never sent by Salesforce and acknowledged by the patient mon
   assert.match(caseAlert[1], /return true;/);
 });
 
-test('the patient monitor turns its motor from its own room at 30 C, not from Cases', () => {
+test('the patient monitor turns its motor from its own reading at its alert temperature, not from Cases', () => {
   const sketch = read('firmware/patient-monitor/patient-monitor.ino');
   const demand = read('firmware/patient-monitor/ServoDemand.h');
-  assert.match(demand, /const float ROOM_HOT_C = 30\.0f;/);
-  assert.match(demand, /return celsius >= ROOM_HOT_C;/);
+  assert.match(demand, /if \(celsius >= alertC\) return true;/);
+  assert.match(demand, /if \(celsius < alertC - ALERT_MARGIN_C\) return false;/);
+  assert.match(sketch, /pm::nextHot\(demand\.roomHot\(\), celsius, alertC\)/);
   assert.match(sketch, /if \(ok\) roomReading\(t\);/);
   assert.doesNotMatch(sketch, /setCaseAlert/);
+});
+
+// One alert temperature, three places that must agree: the firmware (its
+// default and the range it accepts), AWS (the default for a reading without a
+// level, the range it trusts, the re-arm margin) and scripts/ota.sh (the range
+// it lets through). A board and AWS that disagreed would turn the motor with
+// no Case, or open a Case while the motor stands still.
+test('the board and AWS share one default alert temperature, one range and one margin', () => {
+  const demand = read('firmware/patient-monitor/ServoDemand.h');
+  const number = (text, pattern) => Number(text.match(pattern)[1]);
+  const firmware = {
+    default: number(demand, /const float DEFAULT_ALERT_C = (\d+(?:\.\d+)?)f;/),
+    min: number(demand, /const float MIN_ALERT_C = (\d+(?:\.\d+)?)f;/),
+    max: number(demand, /const float MAX_ALERT_C = (\d+(?:\.\d+)?)f;/),
+    margin: number(demand, /const float ALERT_MARGIN_C = (\d+(?:\.\d+)?)f;/),
+  };
+  const shared = require('../../lambda/shared/vitals');
+  assert.equal(shared.ALERT_TEMPERATURE_MIN_C, firmware.min);
+  assert.equal(shared.ALERT_TEMPERATURE_MAX_C, firmware.max);
+  assert.equal(shared.ALERT_REARM_MARGIN_C, firmware.margin);
+  assert.equal(number(ota, /^MIN_ALERT_C=(\d+)$/m), firmware.min);
+  assert.equal(number(ota, /^MAX_ALERT_C=(\d+)$/m), firmware.max);
+  for (const env of ['Dev', 'Prod']) {
+    const { stacks } = JSON.parse(read(`config/${env}.json`));
+    assert.equal(stacks['patient-vitals'].RoomTempAlertCelsius, firmware.default, `${env}: a new board starts where AWS's default is`);
+  }
+  for (const stack of ['patient-vitals', 'mcp-server']) {
+    const template = read(`lambda/${stack}/cloudformation.yaml`);
+    const block = template.match(/^ {2}RoomTempAlertCelsius:\n((?: {4}.*\n)+)/m)[1];
+    assert.match(block, new RegExp(`Default: ${firmware.default}\\n`), stack);
+    assert.match(block, new RegExp(`MinValue: ${firmware.min}\\n`), stack);
+    assert.match(block, new RegExp(`MaxValue: ${firmware.max}\\n`), stack);
+  }
+});
+
+// The level reaches AWS on the reading the board sends anyway, and the fleet
+// sets it with one job the library hands to the sketch.
+test('SET_ALERT_TEMPERATURE: ota.sh sends it as a fleet job, the library gives it to the sketch, the sketch keeps it and reports it', () => {
+  const sketch = read('firmware/patient-monitor/patient-monitor.ino');
+  const library = read('firmware/libraries/CloudAgenticDevice/src/CloudAgenticDevice.cpp');
+  assert.match(ota, /\{operation: "SET_ALERT_TEMPERATURE", celsius: \$celsius\}/);
+  assert.match(ota, /--target-selection CONTINUOUS/);
+  assert.match(ota, /thinggroup\/\$group/);
+  assert.match(library, /if \(\*jobOperation && strcmp\(jobOperation, "ota"\) != 0\) \{\n\s+handleSketchJob/);
+  assert.match(library, /_commandHandler && _commandHandler\(doc\)/);
+  assert.match(sketch, /strcmp\(op, "SET_ALERT_TEMPERATURE"\) == 0\) return setAlertTemperature\(doc\);/);
+  assert.match(sketch, /doc\["celsius"\]/);
+  assert.match(sketch, /alertPrefs\.putFloat\("celsius", celsius\)/);
+  assert.match(sketch, /loadAlertTemperature\(\);/);
+  assert.match(sketch, /doc\["alertC"\] = alertC;/);
+  assert.match(read('lambda/patient-vitals/index.js'), /alertTemperature: alertTemperatureOrNull\(data\.alertC\)/);
+  // Not an agent or device-API command: the fleet's level is set for the
+  // whole fleet, from a reviewed config or a person, never one board at a time.
+  assert.doesNotMatch(read('lambda/shared/guardrails.js'), /SET_ALERT_TEMPERATURE/);
 });
 
 // One firmware for every board. The queue relay sends QUEUE_DEPTH to

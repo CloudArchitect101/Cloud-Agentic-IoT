@@ -35,15 +35,15 @@ A conversation then goes:
 
 > **Nurse:** PM-0042 is reading 31 degrees, what do I do?
 > **Agent:** *(Get Latest Device Readings, then Find Procedure)* PM-0042's
-> latest reading is 31.2 C at 14:05 UTC, at or above the 30.0 C threshold.
-> Per SOP-WARD-001 v2.0: take the Case from Care_Team_Queue, go to what the
+> latest reading is 31.2 C at 14:05 UTC, at or above its 30.0 C alert temperature.
+> Per SOP-WARD-001 v2.1: take the Case from Care_Team_Queue, go to what the
 > device monitors within 10 minutes and recheck the temperature with a
 > suitable instrument, ... If the recheck confirms it, tell the person in
 > charge (SOP-WARD-006 v1.3 for escalation).
 >
 > **Nurse:** Is that new, or has it been running hot all week?
 > **Agent:** *(Get Device History)* From Data Cloud: PM-0042 read at or
-> above 30.0 C on 2 of the last 7 days, about 45 minutes in all, highest
+> above its 30.0 C alert temperature on 2 of the last 7 days, about 45 minutes in all, highest
 > 33.0 C; in the last 24 hours, about 10 minutes. The newest hour or two may
 > not be in Data Cloud yet.
 
@@ -55,7 +55,7 @@ and an escalation carries that summary in its reason.
 
 | ID | Title | Owner role |
 |---|---|---|
-| SOP-WARD-001 | High temperature alert (the 30.0 C rule, wherever the sensor sits: a Case at 30.0 C or higher, the episode ends below 29.0 C, re-reported at most every 15 minutes) | Ward charge nurse |
+| SOP-WARD-001 | High temperature alert (wherever the sensor sits: a Case at the device's alert temperature or higher, 40.0 C by default, the episode ends a degree below it, re-reported at most every 15 minutes) | Ward charge nurse |
 | SOP-WARD-002 | Medication storage humidity out of range (30 to 60 %; the system records humidity but opens no Case for it) | Pharmacy lead |
 | SOP-WARD-003 | Room monitor offline | Clinical engineering |
 | SOP-WARD-004 | Alert motor not turning or not stopping (replaced the dispenser procedure on Nov 10) | Clinical engineering |
@@ -113,7 +113,7 @@ Patient Care Agent ─ Find Procedure ─> ProcedureSearchAgentAction         �
           │                                                         cosine over every passage,
           │                                                         mask the passages
           v
-   "Per SOP-WARD-001 v2.0: ..."
+   "Per SOP-WARD-001 v2.1: ..."
 ```
 
 - **Indexing is a deploy step.** `scripts/deploy-aws.sh` ends by running

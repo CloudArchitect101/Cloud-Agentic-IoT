@@ -34,7 +34,7 @@ Assembly:
 4. Slide the hub onto the cuff's rail until it clicks.
 5. With the board powered and the servo parked, push the horn and wiper on so the tile points to one side of the hub. At mid sweep it should point straight out from the arm. It must never point toward the arm.
 
-Notes: skin under the arm is about 33 to 35 C, so the alert will be on while the cuff is worn. For a demo, show it off the arm first (below 30 C, wiper still), then put it on. The DHT11 lags a few minutes. This is a demo of a temperature alert, not a medical device.
+Notes: skin under the arm is about 33 to 35 C, so the alert will be on while the cuff is worn. For a demo, set the demo alert temperature first (`scripts/ota.sh alert-temp Dev 30`; the default is 40 C), show it off the arm (below 30 C, wiper still), then put it on. The DHT11 lags a few minutes. This is a demo of a temperature alert, not a medical device.
 
 ## 2. Corp device: ticket gauge with a bell
 

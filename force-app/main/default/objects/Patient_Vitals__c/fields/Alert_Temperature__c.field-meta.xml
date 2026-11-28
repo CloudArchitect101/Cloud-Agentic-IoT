@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Alert_Temperature__c</fullName>
+    <label>Alert Temperature</label>
+    <description>The temperature in C this reading was judged by: the level its board alerted at (40 C by default; the fleet sets another with scripts/ota.sh alert-temp, such as 30 C for the arm demo). Set by AWS patient-vitals with the temperature alert rule on, on the record it was sending anyway, so it costs no extra API call.</description>
+    <inlineHelpText>The level the device alerted at when it took this reading. A reading at or above it is a high temperature.</inlineHelpText>
+    <precision>3</precision>
+    <scale>1</scale>
+    <type>Number</type>
+</CustomField>

@@ -24,6 +24,7 @@
     { "name": "temperature_c", "type": "Number", "dmoField": "temperature_c__c", "about": "Room temperature in C from the DHT11; empty when the sensor did not read" },
     { "name": "humidity_pct", "type": "Number", "dmoField": "humidity_pct__c", "about": "Relative humidity in percent from the DHT11; empty when the sensor did not read" },
     { "name": "room", "type": "Text", "dmoField": "room__c", "about": "A room or location label, when the board sends one (room or location in its message); empty today" },
-    { "name": "source_system", "type": "Text", "dmoField": "source_system__c", "about": "AWS_IoT" }
+    { "name": "source_system", "type": "Text", "dmoField": "source_system__c", "about": "AWS_IoT" },
+    { "name": "alert_temperature_c", "type": "Number", "dmoField": "alert_temperature_c__c", "about": "The temperature in C the board alerted at when it took the reading (alertC, set for the fleet by scripts/ota.sh alert-temp); empty from a board that sends none" }
   ]
 }

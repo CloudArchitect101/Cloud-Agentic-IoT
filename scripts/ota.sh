@@ -8,6 +8,7 @@
 #   scripts/ota.sh join <Dev|Prod> <thing> <sketch> [canary|internal] put a board in its group
 #   scripts/ota.sh status <Dev|Prod>                         recent jobs, board by board
 #   scripts/ota.sh interval <Dev|Prod> <sketch> [seconds]    how often every board of a type reports
+#   scripts/ota.sh alert-temp <Dev|Prod> [celsius]           the temperature every patient monitor alerts at
 #
 # Where a release goes depends on the environment:
 #
@@ -28,7 +29,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 usage() {
-  sed -n '3,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 1
 }
 
@@ -58,6 +59,10 @@ ota_config() {   # ota_config <env> <jq path>
 # the two in step.
 MIN_TELEMETRY_SECONDS=5
 MAX_TELEMETRY_SECONDS=86400
+# The alert temperatures a board accepts (MIN_ALERT_C and MAX_ALERT_C in
+# firmware/patient-monitor/ServoDemand.h, and lambda/shared/vitals.js for AWS).
+MIN_ALERT_C=20
+MAX_ALERT_C=60
 
 known_sketch() {
   grep -qxF "$1" <<< "$(sketches)" || die "No sketch named '$1'. Sketches: $(sketches | tr '\n' ' ')"
@@ -429,6 +434,51 @@ cmd_interval() {
   note "Job $job_id sets $seconds s on every board in $group, and on every board that joins it later."
 }
 
+# The temperature every patient monitor alerts at: its motor turns from it,
+# and AWS flags a reading at or above it. One continuous job for
+# fleet-patient-monitor carries it, as with the interval: offline boards get it
+# when they reconnect, boards provisioned later get it when they join, and
+# each keeps it in NVS, so it holds with no network. Each reading then carries
+# the level its board used (alertC), and AWS judges the reading by that same
+# number, so the board and AWS never disagree. Left out, the value is
+# config/<env>.json's RoomTempAlertCelsius, the default new boards start with.
+# The job is the only call: no message per board, no Salesforce API call.
+cmd_alert_temp() {
+  local env="$1" celsius="${2:-}" sketch=patient-monitor group job_id doc old
+  refuse_local_prod "$env" "Prod boards are set from the pipeline: run the \"Fleet alert temperature\" workflow from the Prod branch."
+  need jq "It builds the job document."
+  [ -n "$celsius" ] || celsius=$(ota_config "$env" '.stacks["patient-vitals"].RoomTempAlertCelsius')
+  { [[ "$celsius" =~ ^[0-9]+(\.[0-9])?$ ]] \
+      && awk -v c="$celsius" -v lo="$MIN_ALERT_C" -v hi="$MAX_ALERT_C" 'BEGIN { exit !(c >= lo && c <= hi) }'; } \
+    || die "The alert temperature must be $MIN_ALERT_C to $MAX_ALERT_C C, with at most one decimal, the range the firmware accepts (got '$celsius')."
+  aws_whoami
+  assert_aws_environment "$env"
+
+  group="fleet-$sketch"
+  job_id="alert-temp-${celsius/./_}-$(date +%s)"
+  doc=$(mktemp)
+  jq -n --argjson celsius "$celsius" '{operation: "SET_ALERT_TEMPERATURE", celsius: $celsius}' > "$doc"
+
+  step "Every $sketch in $env alerts at $celsius C"
+  aws iot create-job \
+    --job-id "$job_id" \
+    --targets "arn:aws:iot:$AWS_REGION:$AWS_ACCOUNT_ID:thinggroup/$group" \
+    --target-selection CONTINUOUS \
+    --document "file://$doc" \
+    --description "$sketch alerts at $celsius C ($env, $(git -C "$REPO_ROOT" rev-parse --short HEAD))" \
+    --job-executions-rollout-config "$(ota_config "$env" .ota.fleet.rollout)" \
+    --timeout-config "$(ota_config "$env" .ota.fleet.timeout)" \
+    --abort-config "$(ota_config "$env" .ota.fleet.abort)" > /dev/null
+  rm -f "$doc"
+  for old in $(aws iot list-jobs --status IN_PROGRESS --thing-group-name "$group" \
+                 --query "jobs[?starts_with(jobId, 'alert-temp-')].jobId" --output text); do
+    [ "$old" = "$job_id" ] || aws iot cancel-job --job-id "$old" --comment "Replaced by $job_id" > /dev/null
+  done
+  endstep
+  note "Job $job_id sets $celsius C on every board in $group, and on every board that joins it later."
+  note "Each board shows it on its next reading (Alert Temperature on its readings, Alert at on its Live Status card)."
+}
+
 cmd="${1:-}"
 env="${2:-}"
 [ -n "$cmd" ] || usage
@@ -441,5 +491,6 @@ case "$cmd" in
   join)    cmd_join "$env" "$@" ;;
   status)  cmd_status "$env" ;;
   interval) cmd_interval "$env" "$@" ;;
+  alert-temp) cmd_alert_temp "$env" "$@" ;;
   *)       usage ;;
 esac

@@ -49,8 +49,8 @@ flowchart LR
 5. **Insights.** Two **calculated insights**, SQL that Data Cloud runs on a
    schedule over the DMO, give a table per device:
    - `Room_Out_Of_Range_Daily__cio`: per device and day, how many readings were
-     at or above 30.0 C (the temperature alert rule's threshold,
-     `RoomTempAlertCelsius`), about how many minutes that is at one reading
+     at or above the alert temperature the board used for each reading
+     (`alert_temperature_c`, the level the temperature alert rule judged it by), about how many minutes that is at one reading
      every 30 seconds, and the day's highest temperature.
    - `Room_Device_Silence__cio`: per device, the time of its last reading
      (`last_reading_ts__c`) and its reading count. A calculated insight
@@ -92,6 +92,7 @@ Lambda differ.
 | `humidity_pct` | Number | Relative humidity in %; empty when the sensor did not read |
 | `room` | Text | A room or location label, when the board sends `room` or `location`. The patient monitor sends neither, so it is empty today; the Asset's Account and location are in CRM |
 | `source_system` | Text | `AWS_IoT` |
+| `alert_temperature_c` | Number | The alert temperature in °C the board used for this reading (`alertC`: 40 by default, whatever `scripts/ota.sh alert-temp` set). The insight and the agent count a reading as high against this, its own level. Empty from a board that sends none |
 
 Both timestamps come from JavaScript's `toISOString()`, so they always look
 like `2026-11-19T18:00:00.123Z`. In the data stream's **Add Date Format**
@@ -220,7 +221,7 @@ echo "$BUCKET"
 
    A `reading_id__c` that is also a `Patient_Vitals__c.Device_Reading_Id__c`
    in CRM is the same reading.
-5. **Out of range counts.** Warm the sensor to 30 C or above for a few
+5. **Out of range counts.** Warm the sensor to its alert temperature or above for a few
    minutes ([Use case scenarios, scenario 1](TRY-IT.md#scenario-1)).
    After the next stream refresh and insight run, Data Explorer → Calculated
    Insight **Room Out Of Range Daily** shows today's row for that device with
@@ -265,7 +266,7 @@ reads the two insights and the raw readings, so a nurse can ask:
 | A nurse asks | What the answer decides | SOP it feeds |
 | --- | --- | --- |
 | "Has PatientExternalESP32 been running hot this week, or is today a one-off?" | Escalate now, or recheck the device first | SOP-WARD-001 |
-| "How long was PatientExternalESP32 at or above 30 C yesterday?" | What goes into the shift handover | SOP-WARD-006 |
+| "How long was PatientExternalESP32 at or above its alert temperature yesterday?" | What goes into the shift handover | SOP-WARD-006 |
 | "When did CompanyInternalESP32 last send anything?" | Treat it as a device fault, not a quiet patient | SOP-WARD-003 |
 | "Create a Case for PatientExternalESP32" | The Case reason carries the history's summary line | SOP-WARD-001 |
 
@@ -275,8 +276,8 @@ uses), each answered on its own so one failing never blanks the others:
 
 | Query | From | Gives |
 | --- | --- | --- |
-| Per day, last 1 to 30 days (7 by default) | `Room_Out_Of_Range_Daily__cio` | Readings and minutes at or above 30.0 C, and the highest, per day |
-| Last 24 hours | `Room_Readings__dlm`, counted in the query | Readings, minutes at or above 30.0 C, highest, newest reading |
+| Per day, last 1 to 30 days (7 by default) | `Room_Out_Of_Range_Daily__cio` | Readings and minutes at or above each reading's own alert temperature, and the highest, per day |
+| Last 24 hours | `Room_Readings__dlm`, counted in the query | Readings, minutes at or above each reading's own alert temperature, highest, newest reading |
 | Last reading | `Room_Device_Silence__cio` | When the device last reported, however long ago |
 
 The action returns the numbers and a one-line **Summary** the agent quotes

@@ -5,13 +5,17 @@
  * Every board runs this one firmware, and Salesforce decides what it is
  * told (DeviceRoles in Salesforce):
  *
- *   - High temperature: a monitored board's own DHT11 reads ROOM_HOT_C
- *     (30 C) or more, wherever it sits (on a patient, in a fridge, in a
- *     room). ROOM_HOT_C keeps its first name for now.
+ *   - High temperature: a monitored board's own DHT11 reads its alert
+ *     temperature or more, wherever it sits (on a patient, in a fridge, in
+ *     a room). The alert temperature is DEFAULT_ALERT_C (40 C) until the
+ *     fleet sets another (SET_ALERT_TEMPERATURE, scripts/ota.sh alert-temp),
+ *     which the board keeps in NVS: the arm demo sets 30 C.
  *     The board decides this itself, from every reading, with no Case and
  *     no cloud round trip, so it works while offline too. The positional
  *     servo sweeps once every SWEEP_PERIOD_MS (2 s) until a reading is
- *     below 30 C again.
+ *     ALERT_MARGIN_C (1 C) below the alert temperature, the same margin AWS
+ *     uses to end an episode, so a sensor wobbling on the line does not
+ *     start and stop the motor.
  *   - QUEUE_DEPTH: an internal board (a nurse-station indicator) follows the
  *     whole queue. intensity 0-100 comes from the number of open Cases; 0
  *     stops it. The faster the queue fills, the faster the sweep, from about
@@ -42,11 +46,30 @@ namespace pm {
 const int CONTINUOUS_STOP = 90;
 const int CONTINUOUS_ROOM_HOT = 135;   // about half speed
 
-// The temperature is high at this many degrees or more, and normal again below it.
-const float ROOM_HOT_C = 30.0f;
+// The alert temperature until the fleet sets one. config/<env>.json
+// (RoomTempAlertCelsius) holds the same number for AWS, and
+// test/firmware/contract.test.js keeps the two in step.
+const float DEFAULT_ALERT_C = 40.0f;
+// The range a board accepts from the fleet; AWS and scripts/ota.sh check the
+// same one. Anything else, NaN included, is refused and changes nothing.
+const float MIN_ALERT_C = 20.0f;
+const float MAX_ALERT_C = 60.0f;
+// High from the alert temperature up; normal again only this far below it.
+const float ALERT_MARGIN_C = 1.0f;
 
-/** Whether a reading in degrees C is hot: at ROOM_HOT_C or more. */
-inline bool roomIsHot(float celsius) { return celsius >= ROOM_HOT_C; }
+/** Whether the fleet may set this alert temperature. */
+inline bool validAlertTemperature(float celsius) {
+  return celsius >= MIN_ALERT_C && celsius <= MAX_ALERT_C;
+}
+
+/** Whether a reading keeps, starts or ends a high temperature: on at the
+ *  alert temperature or more, off below it by ALERT_MARGIN_C, and in between
+ *  as it was. */
+inline bool nextHot(bool wasHot, float celsius, float alertC) {
+  if (celsius >= alertC) return true;
+  if (celsius < alertC - ALERT_MARGIN_C) return false;
+  return wasHot;
+}
 
 /** An intensity from a QUEUE_DEPTH message, kept to 0-100. */
 inline int clampIntensity(long value) {

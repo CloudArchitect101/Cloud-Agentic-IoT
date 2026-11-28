@@ -11,9 +11,9 @@
 
 > A healthcare IoT + Agentforce system, built from scratch and in public. A physical ESP32 board measures temperature, AWS IoT streams it, Salesforce turns it into Cases, and an Agentforce agent answers from the readings and the ward's procedures, in Salesforce, Slack and a patient portal.
 
-**In 15 seconds:** the arm cuff reads a temperature over 30 C, Salesforce opens a Case and the ticket gauge rings its bell, the Case is assigned to a nurse, and the nurse reaches the room.
+**In 15 seconds:** the arm cuff reads a temperature over its 40 C alert level, Salesforce opens a Case and the ticket gauge rings its bell, the Case is assigned to a nurse, and the nurse reaches the room.
 
-[![15-second animation: the monitored device on the arm passes 30 C, the ticket gauge rings its bell, a Salesforce Case is assigned to the nurse, and the nurse reaches Room 103](docs/images/showcase/alert-story.gif)](docs/videos/alert-story.mp4)
+[![15-second animation: the monitored device on the arm passes 40 C, the ticket gauge rings its bell, a Salesforce Case is assigned to the nurse, and the nurse reaches Room 103](docs/images/showcase/alert-story.gif)](docs/videos/alert-story.mp4)
 
 <sub>Silent preview. [Watch it with sound (MP4)](docs/videos/alert-story.mp4). Rendered in Blender from the real 3D case models; a demo, not a medical device.</sub>
 
@@ -51,7 +51,7 @@ Two ESP32 boards in 3D-printed cases, AWS IoT, Salesforce with Agentforce and Da
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/showcase/working-monitored-device.gif" alt="Animation: the monitored device on the arm reaches 30 C and its servo starts to spin" width="100%"><br><b>30 C on the arm.</b> The board's own servo spins within 5 s, even offline. AWS IoT Core flags the crossing, and Salesforce opens one Case for the care team.</td>
+<td width="50%" valign="top"><img src="docs/images/showcase/working-monitored-device.gif" alt="Animation: the monitored device on the arm reaches 40 C and its servo starts to spin" width="100%"><br><b>40 C on the arm.</b> The board's own servo spins within 5 s, even offline. AWS IoT Core flags the crossing, and Salesforce opens one Case for the care team.</td>
 <td width="50%" valign="top"><img src="docs/images/showcase/working-corp-gauge.gif" alt="Animation: the corp ticket gauge sweeps its needle and rings the bell for the open Case" width="100%"><br><b>The office hears it.</b> The open Case drives the gauge through a platform event, an AWS callout and MQTT: its needle sweeps and its bell rings until someone closes the Case. The Patient Care Agent then reads the device and cites the ward's procedure.</td>
 </tr>
 </table>
@@ -78,7 +78,7 @@ Two ESP32 boards in 3D-printed cases, AWS IoT, Salesforce with Agentforce and Da
 | Part | What happens |
 |---|---|
 | <img class="pi" src="docs/images/platforms/esp32.svg" alt="ESP32" title="ESP32" width="20" height="20"> <img class="pi" src="docs/images/platforms/electronics.svg" alt="Electronics (wiring)" title="Electronics (wiring)" width="20" height="20"> <img class="pi" src="docs/images/platforms/iot-core.svg" alt="AWS IoT Core" title="AWS IoT Core" width="20" height="20"> **Sense** | An ESP32 with a DHT11 sends readings to AWS IoT Core over mutual TLS. No secrets are compiled into the firmware, and every update after the first USB flash goes over the air. |
-| <img class="pi" src="docs/images/platforms/esp32.svg" alt="ESP32" title="ESP32" width="20" height="20"> <img class="pi" src="docs/images/platforms/iot-core.svg" alt="AWS IoT Core" title="AWS IoT Core" width="20" height="20"> <img class="pi" src="docs/images/platforms/service.svg" alt="Cases (Service)" title="Cases (Service)" width="20" height="20"> **Alert** | At 30 C the board's own motor turns at once (it works offline), and AWS flags the reading so Salesforce opens one Case for the care team. A ward board spins while that queue has work. |
+| <img class="pi" src="docs/images/platforms/esp32.svg" alt="ESP32" title="ESP32" width="20" height="20"> <img class="pi" src="docs/images/platforms/iot-core.svg" alt="AWS IoT Core" title="AWS IoT Core" width="20" height="20"> <img class="pi" src="docs/images/platforms/service.svg" alt="Cases (Service)" title="Cases (Service)" width="20" height="20"> **Alert** | At its alert temperature (40 C by default) the board's own motor turns at once (it works offline), and AWS flags the reading so Salesforce opens one Case for the care team. A ward board spins while that queue has work. |
 | <img class="pi" src="docs/images/platforms/agentforce.svg" alt="Agentforce" title="Agentforce" width="20" height="20"> <img class="pi" src="docs/images/platforms/bedrock.svg" alt="Amazon Bedrock" title="Amazon Bedrock" width="20" height="20"> **Act** | The Patient Care Agent (Agentforce, new builder) reads the device, cites the ward's SOPs found with Bedrock embeddings, and escalates only after you confirm. Both agents answer generic ESP32 questions from Espressif's open MCP servers in Agentforce Registry, with no sign-in and no org data sent out. Guardrails and PII masking run outside the model. |
 | <img class="pi" src="docs/images/platforms/portal.svg" alt="Portal (Experience Cloud)" title="Portal (Experience Cloud)" width="20" height="20"> <img class="pi" src="docs/images/platforms/slack.svg" alt="Slack" title="Slack" width="20" height="20"> **Reach** | Patients sign in to a **React site on Salesforce** (Multi-Framework, React 19) and chat with their own care assistant through **Enhanced Chat v2**: a second Agentforce agent that only ever sees the signed-in patient's devices and can send a nurse request. Staff use **Slack**: `/patient-status <device>` answers with no Salesforce login (JWT integration user), and the Patient Care Agent answers in Slack DMs. |
 | <img class="pi" src="docs/images/platforms/salesforce.svg" alt="Salesforce" title="Salesforce" width="20" height="20"> <img class="pi" src="docs/images/platforms/aws.svg" alt="AWS" title="AWS" width="20" height="20"> **Measure** | The app's Home tab shows the month's AWS spend against its limit, the org's limits, and a Business Value dashboard: alert response, chat deflection, hours avoided and cost per device. |
@@ -196,7 +196,7 @@ Grouped by what you came to do, after the [Diátaxis](https://diataxis.fr/) fram
 | Total per patient and device | ≈ $0.60 to $2.50 a month, driven by Agentforce use | [COST-MODEL.md](docs/COST-MODEL.md) |
 | Hardware per board | ≈ $37 CAD retail | [COST-MODEL.md](docs/COST-MODEL.md) |
 | SOP search | Under a cent a month, nothing runs while idle | [SOP-GROUNDING.md](docs/SOP-GROUNDING.md) |
-| Alert on the board | Within about 5 s of reaching 30 C, offline too | [CHAPTERS.md §03](docs/CHAPTERS.md#temperature-alert-demo-rule) |
+| Alert on the board | Within about 5 s of reaching its alert temperature (40 C by default, one command to change for every device), offline too | [CHAPTERS.md §03](docs/CHAPTERS.md#temperature-alert-demo-rule) |
 | Business value | Net value, deflection vs break-even, response time before vs after, hours avoided | [BUSINESS-VALUE.md](docs/BUSINESS-VALUE.md) |
 | Retrieval quality | hit@1, hit@3 and MRR on every eval run | [AGENT-EVALS.md](docs/AGENT-EVALS.md) |
 | Spend guard | An AWS project spend limit, shown on the Home tab | [SPEND-AND-LIMITS.md](docs/SPEND-AND-LIMITS.md) |
@@ -215,7 +215,7 @@ Grouped by what you came to do, after the [Diátaxis](https://diataxis.fr/) fram
 | 00, 13 · Provisioning | Live: two boards provisioned from their Assets, one Monitoring Device and one Internal Device |
 | 01 · Data Cloud | The CSV copy is live in S3. The connection, stream and mapping are setup steps in the org, and the insights a script; not set up in the test org yet |
 | 02 · Streams | Deployed. Fired by `scripts/streams-test.sh`, since the boards send only temperature and humidity |
-| 03 · Queue indicator, 30 °C rule | Live on both boards since Nov 10 (the temperature alert motor). The one current firmware version is `FIRMWARE_VERSION` in [`firmware/patient-monitor/patient-monitor.ino`](firmware/patient-monitor/patient-monitor.ino) |
+| 03 · Queue indicator, temperature alert rule | Live on both boards since Nov 10 (the temperature alert motor). The one current firmware version is `FIRMWARE_VERSION` in [`firmware/patient-monitor/patient-monitor.ino`](firmware/patient-monitor/patient-monitor.ino) |
 | 04 · Slack | Live: `/patient-status`, and the Patient Care Agent answers in Slack DMs |
 | 05 · Agent | Live in the new Agentforce Builder: readings, procedures, escalation to a Case, in Salesforce and Slack |
 | 06 · MCP | Deployed; `get_room_status` tested by a signed call |

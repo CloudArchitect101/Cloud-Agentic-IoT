@@ -174,6 +174,20 @@ private class DeviceReadingsAgentActionTest {
     }
 
     @IsTest
+    static void aReadingSaysTheAlertTemperatureItWasJudgedBy() {
+        device('PatientExternalESP32');
+        Patient_Vitals__c demo = reading('PatientExternalESP32', 1, 70);
+        demo.Alert_Temperature__c = 30.0;
+        Patient_Vitals__c older = reading('PatientExternalESP32', 0, 70);
+        insert new List<Patient_Vitals__c>{ demo, older };
+
+        List<String> lines = one('PatientExternalESP32', 2).readings.split('\n');
+
+        Assert.isTrue(lines[0].contains(', alert temperature 30.0 C'), lines[0]);
+        Assert.isFalse(lines[1].contains('alert temperature'), 'Nothing said when the record has none: ' + lines[1]);
+    }
+
+    @IsTest
     static void defaultsToFiveAndCapsAtTwenty() {
         device('Test9');
         List<Patient_Vitals__c> rows = new List<Patient_Vitals__c>();
