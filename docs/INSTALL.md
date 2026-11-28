@@ -606,6 +606,8 @@ HOTSPOT='<hotspot name>'
 ./scripts/update-wifi.sh "$HOTSPOT"
 ```
 
+**5. Fit the wiper on the servo,** with the board still plugged in and the cuff off your arm. The servo now holds its home position, 0°. Press the horn straight onto the shaft with the "!" tile pointing to one side of the hub (at mid sweep it then points straight out from the arm), and fix it with the horn's screw.
+
 <a id="step-12b"></a>
 
 ### 12b. Corp ticket gauge: `CompanyInternalESP32`
@@ -652,6 +654,8 @@ BUNDLE=~/Downloads/bundle.json
 HOTSPOT='<hotspot name>'
 ./scripts/update-wifi.sh "$HOTSPOT"
 ```
+
+**5. Fit the needle on the servo,** with the board still plugged in. The servo now holds its home position, 0°. Press the horn straight onto the shaft pointing at the green **CLEAR** mark, the needle's lowest position, and screw the needle on over it.
 
 <a id="step-12c"></a>
 
