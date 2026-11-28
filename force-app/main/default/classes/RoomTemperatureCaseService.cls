@@ -8,14 +8,16 @@
  *
  * A monitored device's sensor can sit anywhere something must not get too
  * warm: against a patient, in a fridge, in a room. In the demo it is a DHT11
- * held under the arm, which reads about 33-36 C there, so the demo alert
- * level is 30 C. A real deployment sets the level for what is monitored and
+ * held under the arm, which reads about 33-36 C there, so the arm demo sets
+ * the fleet's alert temperature to 30 C (scripts/ota.sh alert-temp); the
+ * default is 40 C. A real deployment sets the level for what is monitored and
  * uses a suitable probe. The alert is not a diagnosis: it asks a person to go
  * and check.
  *
  * AWS decides when, Salesforce decides what. AWS patient-vitals sets
- * Room_Temperature_Alert__c on a reading at or above its threshold (30 C by
- * default, config/<env>.json), on the first crossing and then at most once
+ * Room_Temperature_Alert__c on a reading at or above the alert temperature
+ * its board used (Alert_Temperature__c on the same record; 40 C by default),
+ * on the first crossing and then at most once
  * per re-alert interval while the device stays there. So the flag already
  * holds the threshold and the throttle, and this class never compares
  * Temperature__c with a number.

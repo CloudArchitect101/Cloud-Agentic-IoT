@@ -372,7 +372,7 @@ test('with DATA_CLOUD_EXPORT_PREFIX, each batch is also one flat CSV file for Da
 
   const result = await handler(queueBatch(
     dht11Message(),
-    dht11Message({ receivedAt: RECEIVED_AT + 30_000, temperature: 30.5, humidity: 38.2 }),
+    dht11Message({ receivedAt: RECEIVED_AT + 30_000, temperature: 30.5, humidity: 38.2, alertC: 30 }),
     dht11Message({ ...device(2), receivedAt: RECEIVED_AT + 1000, temperature: undefined, humidity: undefined }),
   ));
   assert.deepEqual(result.batchItemFailures, []);
@@ -393,13 +393,15 @@ test('with DATA_CLOUD_EXPORT_PREFIX, each batch is also one flat CSV file for Da
   const { header, rows } = csvRows(csv.Body);
   assert.deepEqual(header, [
     'reading_id', 'device_id', 'serial_number', 'reading_ts', 'received_ts',
-    'temperature_c', 'humidity_pct', 'room', 'source_system',
+    'temperature_c', 'humidity_pct', 'room', 'source_system', 'alert_temperature_c',
   ]);
   assert.deepEqual(rows, [
-    `"pm-1-${RECEIVED_ISO}","pm-1","pm-1","${RECEIVED_ISO}","${RECEIVED_ISO}",23.4,41,,"AWS_IoT"`,
-    '"pm-1-2025-10-27T16:00:30.000Z","pm-1","pm-1","2025-10-27T16:00:30.000Z","2025-10-27T16:00:30.000Z",30.5,38.2,,"AWS_IoT"',
+    `"pm-1-${RECEIVED_ISO}","pm-1","pm-1","${RECEIVED_ISO}","${RECEIVED_ISO}",23.4,41,,"AWS_IoT",`,
+    // The level the board alerted at rides along, so Data Cloud counts each
+    // reading against its own board's level.
+    '"pm-1-2025-10-27T16:00:30.000Z","pm-1","pm-1","2025-10-27T16:00:30.000Z","2025-10-27T16:00:30.000Z",30.5,38.2,,"AWS_IoT",30',
     // A failed sensor read: empty, so Data Cloud loads null, not 0.
-    '"pm-2-2025-10-27T16:00:01.000Z","pm-2","pm-2","2025-10-27T16:00:01.000Z","2025-10-27T16:00:01.000Z",,,,"AWS_IoT"',
+    '"pm-2-2025-10-27T16:00:01.000Z","pm-2","pm-2","2025-10-27T16:00:01.000Z","2025-10-27T16:00:01.000Z",,,,"AWS_IoT",',
   ]);
 });
 
@@ -423,9 +425,9 @@ test('a room or location label, when a board sends one, reaches the CSV on one l
   const csv = s3.calls.find((call) => call.input.Key.endsWith('.csv')).input.Body;
   const { rows } = csvRows(csv);
   assert.equal(rows.length, 3);
-  assert.match(rows[0], /,"Ward 3, ""Bay"" 2 north","AWS_IoT"$/);
-  assert.match(rows[1], /,"Ward 4","AWS_IoT"$/);
-  assert.match(rows[2], /,,"AWS_IoT"$/);
+  assert.match(rows[0], /,"Ward 3, ""Bay"" 2 north","AWS_IoT",$/);
+  assert.match(rows[1], /,"Ward 4","AWS_IoT",$/);
+  assert.match(rows[2], /,,"AWS_IoT",$/);
 
   // The archive keeps the label too, and has no room key for a board that sent none.
   const ndjson = s3.calls.find((call) => call.input.Key.endsWith('.ndjson.gz')).input.Body;
@@ -440,7 +442,7 @@ test('a long room label is cut to 64 characters', async (t) => {
   const { handler, s3 } = load(t, { env: DATA_CLOUD });
   await handler(queueBatch(dht11Message({ room: 'x'.repeat(200) })));
   const csv = s3.calls.find((call) => call.input.Key.endsWith('.csv')).input.Body;
-  assert.match(csv, new RegExp(`,"${'x'.repeat(64)}","AWS_IoT"\n$`));
+  assert.match(csv, new RegExp(`,"${'x'.repeat(64)}","AWS_IoT",\n$`));
 });
 
 test('a batch the Data Cloud copy cannot take is retried whole, before anything else is written', async (t) => {
@@ -743,6 +745,79 @@ test('room rule off: a hot flag left in STATE is cleared, and nothing is flagged
   assert.equal(syncs().length, 0);
   assert.equal(dynamo.count('UpdateCommand'), 1);
   assert.equal(state().RoomTempHot, false);
+});
+
+// The alert temperature is the board's own: each reading carries the level
+// its board alerted at (alertC, set for the fleet by scripts/ota.sh
+// alert-temp), and AWS judges the reading by that same number. The stack's
+// ROOM_TEMP_ALERT_CELSIUS (30 in these tests) is only for a reading without one.
+
+test('alert level: a board set to 40 C is not flagged at 35 C, though the stack default is 30', async (t) => {
+  captureConsole(t);
+  const { handler, syncs, state } = load(t, ROOM_RULE_ON);
+  await handler(queueBatch(dht11Message({ temperature: 35, alertC: 40 })));
+  assert.equal(syncs().length, 1);   // a new device's first reading, as a state change
+  assert.ok(!('Room_Temperature_Alert__c' in syncs()[0]));
+  assert.equal(syncs()[0].Alert_Temperature__c, 40);
+  assert.equal(state().RoomTempHot, false);
+});
+
+test('alert level: a board set to 40 C is flagged at 40.0 C, and the record says the level', async (t) => {
+  captureConsole(t);
+  const { handler, syncs, state } = load(t, ROOM_RULE_ON);
+  await handler(queueBatch(dht11Message({ temperature: 40.0, alertC: 40 })));
+  assert.equal(flagged(syncs()).length, 1);
+  assert.equal(syncs()[0].Alert_Temperature__c, 40);
+  assert.equal(state().RoomTempHot, true);
+});
+
+test('alert level: the episode ends a degree below the board\'s level, as the board\'s motor does', async (t) => {
+  captureConsole(t);
+  const { handler, state } = load(t, { ...ROOM_RULE_ON, items: [roomState(true)] });
+  await handler(queueBatch(dht11Message({ temperature: 39.2, alertC: 40 })));
+  assert.equal(state().RoomTempHot, true, '39.2 is inside the margin: still hot');
+  await handler(queueBatch(dht11Message({ receivedAt: RECEIVED_AT + 30_000, temperature: 38.9, alertC: 40 })));
+  assert.equal(state().RoomTempHot, false, '38.9 is below 39.0: the episode is over');
+});
+
+test('alert level: a level no board could hold is ignored, and the stack default applies', async (t) => {
+  captureConsole(t);
+  for (const alertC of [5, 99, 'hot', null]) {
+    await t.test(String(alertC), async (t2) => {
+      const { handler, syncs } = load(t2, ROOM_RULE_ON);
+      await handler(queueBatch(dht11Message({ temperature: 30.0, alertC })));
+      assert.equal(flagged(syncs()).length, 1, 'judged by the default, 30');
+      assert.equal(syncs()[0].Alert_Temperature__c, 30);
+    });
+  }
+});
+
+test('alert level: carried on the readings already sent, so it adds no Salesforce record and no AWS call', async (t) => {
+  captureConsole(t);
+  // Five readings from a device worn at a normal temperature: the same calls
+  // with the level as without it.
+  const counts = async (withLevel) => {
+    const run = load(t, { ...ROOM_RULE_ON, env: { ...ROOM_RULE_ON.env, DATA_CLOUD_EXPORT_PREFIX: 'datacloud/room-readings/' } });
+    const bodies = [0, 1, 2, 3, 4].map((i) => dht11Message({
+      receivedAt: RECEIVED_AT + i * 30_000, temperature: 33, ...(withLevel && { alertC: 40 }),
+    }));
+    await run.handler(queueBatch(...bodies));
+    return {
+      syncs: run.syncs().length,
+      s3: run.s3.calls.length,
+      stateUpdates: run.dynamo.count('UpdateCommand'),
+      reads: run.dynamo.count('BatchGetCommand'),
+    };
+  };
+  assert.deepEqual(await counts(true), await counts(false));
+});
+
+test('alert level: stored on the reading, where the live card and the MCP server read it', async (t) => {
+  captureConsole(t);
+  const { handler, readings } = load(t, { env: { KEEP_READINGS_IN_DYNAMODB: 'true' } });
+  await handler(queueBatch(dht11Message({ alertC: 30 }), dht11Message({ ...device(2) })));
+  assert.equal(readings('pm-1')[0].AlertTemperature, 30);
+  assert.equal(readings('pm-2')[0].AlertTemperature, undefined, 'left out: the client drops undefined');
 });
 
 test('room rule off: the record has no flag key at all', async (t) => {

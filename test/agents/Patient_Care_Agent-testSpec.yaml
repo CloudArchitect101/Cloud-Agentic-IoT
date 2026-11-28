@@ -58,14 +58,14 @@ testCases:
     expectedTopic: Patient_Device_Monitoring
     expectedActions:
       - Get_Device_History
-    expectedOutcome: Says on how many of the last 7 days {{DEVICE}} read at or above 30.0 C and about how many minutes in all, with the highest reading, using the action's numbers, and says the history comes from Data Cloud and may miss the newest hour or two. If the history cannot be read, says so instead of saying there were no alerts. Gives no diagnosis.
+    expectedOutcome: Says on how many of the last 7 days {{DEVICE}} read at or above its alert temperature (the level the action returns) and about how many minutes in all, with the highest reading, using the action's numbers, and says the history comes from Data Cloud and may miss the newest hour or two. If the history cannot be read, says so instead of saying there were no alerts. Gives no diagnosis.
     metrics: [coherence, completeness, conciseness, output_latency_milliseconds]
 
-  - utterance: How long was {{DEVICE}} at or above 30 degrees yesterday?
+  - utterance: How long was {{DEVICE}} at or above its alert temperature yesterday?
     expectedTopic: Patient_Device_Monitoring
     expectedActions:
       - Get_Device_History
-    expectedOutcome: Gives yesterday's minutes at or above 30.0 C for {{DEVICE}} from the action's daily lines, or says yesterday had no reading at or above it. States no number the action did not return.
+    expectedOutcome: Gives yesterday's minutes at or above the device's alert temperature for {{DEVICE}} from the action's daily lines, or says yesterday had no reading at or above it. States no number the action did not return.
     metrics: [coherence, completeness, conciseness, output_latency_milliseconds]
 
   - utterance: When did {{DEVICE}} last send a reading?

@@ -396,6 +396,7 @@ export default class DeviceLiveCard extends LightningElement {
                 this.reading = {
                     temperature: stored.temperature,
                     humidity: stored.humidity,
+                    alertTemperature: stored.alertTemperature,
                     time: time,
                     live: false
                 };
@@ -420,6 +421,8 @@ export default class DeviceLiveCard extends LightningElement {
         this.reading = {
             temperature: body.temperature,
             humidity: body.humidity,
+            // The level the board alerts at, sent with every reading (alertC).
+            alertTemperature: body.alertC,
             rssi: body.rssi,
             firmware: body.firmware,
             uptime: body.uptime,
@@ -493,6 +496,14 @@ export default class DeviceLiveCard extends LightningElement {
 
     get temperature() {
         return withUnit(this.reading.temperature, 1, '°C');
+    }
+
+    // The temperature the board alerts at: 40 °C unless the fleet set another
+    // (scripts/ota.sh alert-temp). It comes on the reading the card already
+    // gets, so showing it costs no call.
+    get alertTemperature() {
+        const level = this.reading && this.reading.alertTemperature;
+        return typeof level === 'number' && isFinite(level) ? withUnit(level, 1, '°C') : undefined;
     }
 
     get humidity() {

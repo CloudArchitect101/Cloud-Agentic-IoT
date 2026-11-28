@@ -241,7 +241,8 @@ public with sharing class DeviceReadingsAgentAction {
     private static List<Patient_Vitals__c> latestReadings(String deviceId, Integer howMany) {
         return [
             SELECT Timestamp__c, Heart_Rate__c, SpO2__c, Temperature__c, BP_Systolic__c, BP_Diastolic__c,
-                   Humidity__c, Patient_State__c, Risk_Score__c, Room_Temperature_Alert__c
+                   Humidity__c, Patient_State__c, Risk_Score__c, Room_Temperature_Alert__c,
+                   Alert_Temperature__c
             FROM Patient_Vitals__c
             WHERE Device__c = :deviceId
             WITH USER_MODE
@@ -293,6 +294,8 @@ public with sharing class DeviceReadingsAgentAction {
             + ', humidity ' + value(reading.Humidity__c, ' %')
             + ', state ' + (String.isBlank(reading.Patient_State__c) ? 'not reported' : reading.Patient_State__c)
             + ', risk score ' + value(reading.Risk_Score__c, '')
+            // The level the device alerted at, so the agent never assumes one.
+            + (reading.Alert_Temperature__c == null ? '' : ', alert temperature ' + reading.Alert_Temperature__c.toPlainString() + ' C')
             + (reading.Room_Temperature_Alert__c == true ? ', temperature alert flag set' : '');
     }
 

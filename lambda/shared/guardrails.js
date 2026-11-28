@@ -264,7 +264,7 @@ function checkOutput(text) {
  * Business rules the model cannot waive. An agent may decide a high
  * temperature alert is over, but only this function decides whether closing
  * it is permitted: the newest reading must be below the re-arm level
- * (SOP-WARD-001: 29.0 C in the demo) and someone must have rechecked it.
+ * (SOP-WARD-001: a degree below the alert temperature, 39.0 C by default) and someone must have rechecked it.
  */
 function checkBusinessRules(action, context = {}) {
   const failures = [];

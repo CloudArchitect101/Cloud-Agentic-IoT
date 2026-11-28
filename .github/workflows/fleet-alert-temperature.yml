@@ -1,0 +1,43 @@
+name: Fleet alert temperature
+
+# Sets the temperature every patient monitor alerts at, with one AWS IoT job
+# for fleet-patient-monitor (scripts/ota.sh alert-temp). Boards keep the value
+# in NVS, so it holds offline and through restarts; boards that are offline
+# get it when they reconnect, and boards that join the group later get it too.
+# Each reading then carries the level its board used, and AWS judges it by
+# that same number.
+#
+# Run it from the branch of the environment to change, Dev or Prod. Left
+# empty, the value comes from that branch's config/<env>.json
+# (stacks.patient-vitals.RoomTempAlertCelsius), so the reviewed file stays the
+# record.
+on:
+  workflow_dispatch:
+    inputs:
+      celsius:
+        description: Alert temperature in C, 20 to 60. Empty uses config/<env>.json.
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  alert-temperature:
+    if: github.ref_name == 'Dev' || github.ref_name == 'Prod'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Inputs reach the shell through env, never pasted into the script.
+      - name: Set the alert temperature
+        env:
+          ENVIRONMENT: ${{ github.ref_name }}
+          ALERT_CELSIUS: ${{ inputs.celsius }}
+        run: scripts/ota.sh alert-temp "$ENVIRONMENT" "$ALERT_CELSIUS"

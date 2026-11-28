@@ -32,7 +32,10 @@
  *     AT_RISK or CRITICAL. With the temperature alert demo rule on
  *     (ROOM_TEMP_ALERT), it also gets a reading flagged
  *     Room_Temperature_Alert__c when a device first reaches
- *     ROOM_TEMP_ALERT_CELSIUS; Salesforce decides whether that opens a Case.
+ *     its alert temperature: the alertC the board sends with each reading
+ *     (the fleet sets it, scripts/ota.sh alert-temp), or
+ *     ROOM_TEMP_ALERT_CELSIUS for a reading without one. Salesforce decides
+ *     whether that opens a Case.
  *     While the device stays hot it is reported again only every
  *     ROOM_TEMP_REALERT_MINUTES (hours, not minutes: a safety net for a Case
  *     that failed to open), because the open Case already says it. When that
@@ -60,7 +63,9 @@ const { SQSClient, SendMessageBatchCommand } = require('@aws-sdk/client-sqs');
 const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
 const { gzipSync } = require('node:zlib');
 const { randomUUID } = require('node:crypto');
-const { loadThresholds, assess } = require('@cloud-agentic-iot/shared/vitals');
+const {
+  loadThresholds, assess, alertTemperatureOrNull, ALERT_REARM_MARGIN_C,
+} = require('@cloud-agentic-iot/shared/vitals');
 const { requiredEnv, numberEnv, booleanEnv } = require('@cloud-agentic-iot/shared/config');
 
 const dynamodb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
@@ -82,14 +87,15 @@ const PARALLEL_REQUESTS = 8;
 // Temperature alert episodes end only 1 C below the threshold. Readings are
 // floats and a warming or cooling sensor wanders around the line; without
 // the margin each wobble would count as a new crossing and a new report.
-const ROOM_TEMP_REARM_MARGIN_C = 1;
+// The board's motor uses the same margin (ALERT_MARGIN_C in ServoDemand.h).
+const ROOM_TEMP_REARM_MARGIN_C = ALERT_REARM_MARGIN_C;
 // The Data Cloud copy's columns, in file order. Data Cloud's Amazon S3
 // connector reads CSV or Parquet, not NDJSON, so the archive alone cannot
 // feed a data stream. datacloud/room-readings.columns.json lists the same
 // columns with their Data Cloud types, and a test keeps the two in step.
 const ROOM_READING_COLUMNS = [
   'reading_id', 'device_id', 'serial_number', 'reading_ts', 'received_ts',
-  'temperature_c', 'humidity_pct', 'room', 'source_system',
+  'temperature_c', 'humidity_pct', 'room', 'source_system', 'alert_temperature_c',
 ];
 // A room or location label a board may send. Kept short and on one line: a
 // line break inside a value is a shape Data Cloud's CSV reader refuses.
@@ -253,7 +259,8 @@ function groupByDevice(readings) {
  *   - a reminder while the patient is not STABLE and the last sync went out
  *     REALERT_INTERVAL_MINUTES ago or more;
  *   - (temperature alert demo rule, ROOM_TEMP_ALERT on) hotDue: the reading is
- *     at or above ROOM_TEMP_ALERT_CELSIUS and either the device was not hot
+ *     at or above its alert temperature (alertLevel: the board's own, else
+ *     ROOM_TEMP_ALERT_CELSIUS) and either the device was not hot
  *     before (a crossing) or ROOM_TEMP_REALERT_MINUTES have passed (never,
  *     when that is 0). The record is flagged Room_Temperature_Alert__c. An
  *     episode ends only when a reading drops below the threshold minus
@@ -290,9 +297,10 @@ function planDevice(deviceId, readings, state, config) {
     if (updatedAt && vitals.timestamp <= updatedAt) continue;
 
     const t = vitals.temperature;
+    const level = alertLevel(vitals, config);
     const measured = ruleOn && Number.isFinite(t);
-    const isHot = measured && t >= config.roomTempCelsius;
-    const cooled = measured && t < config.roomTempCelsius - ROOM_TEMP_REARM_MARGIN_C;
+    const isHot = measured && t >= level;
+    const cooled = measured && t < level - ROOM_TEMP_REARM_MARGIN_C;
     const intervalPassed = !lastSyncedAt
       || Date.parse(vitals.timestamp) - Date.parse(lastSyncedAt) >= realertMs;
 
@@ -302,7 +310,7 @@ function planDevice(deviceId, readings, state, config) {
       || Date.parse(vitals.timestamp) - Date.parse(lastSyncedAt) >= roomRealertMs);
     const hotDue = isHot && (!hot || hotRepeatDue);
     if (changed || reminderDue || hotDue) {
-      syncs.push(toSalesforceRecord(vitals, patientState, isHot));
+      syncs.push(toSalesforceRecord(vitals, patientState, isHot, ruleOn ? level : null));
       lastSyncedAt = vitals.timestamp;
     }
     // A null temperature, or one inside the margin band, leaves it unchanged.
@@ -325,6 +333,16 @@ function planDevice(deviceId, readings, state, config) {
       RoomTempHot: hot,
     },
   };
+}
+
+/**
+ * The level a reading is judged by: the one its board alerted at, so the
+ * board's motor and the Case agree reading by reading even while a new level
+ * is still reaching the fleet; ROOM_TEMP_ALERT_CELSIUS for a reading from a
+ * board that sends none.
+ */
+function alertLevel(vitals, config) {
+  return vitals.alertTemperature ?? config.roomTempCelsius;
 }
 
 function failDevices(plans, predicate) {
@@ -398,6 +416,7 @@ function roomReadingRow(vitals) {
     humidity_pct: vitals.humidity,
     room: vitals.room,
     source_system: vitals.sourceSystem,
+    alert_temperature_c: vitals.alertTemperature,
   };
 }
 
@@ -475,6 +494,8 @@ function readingItem(vitals, expiresAt) {
     RiskScore: vitals.riskScore,
     PatientState: vitals.patientState,
     SourceSystem: vitals.sourceSystem,
+    // The level the board alerted at; the MCP server and the live card read it.
+    AlertTemperature: vitals.alertTemperature ?? undefined,
     CreatedAt: vitals.timestamp,
     // DynamoDB deletes the row after READING_RETENTION_DAYS (the table's TTL).
     ExpiresAt: expiresAt,
@@ -541,8 +562,10 @@ async function saveState(plan, table) {
  * The Patient_Vitals__c record salesforce-sync upserts. roomTempAlert adds
  * Room_Temperature_Alert__c = true; otherwise the key is left out, so records
  * from a stack with the rule off are exactly what they were before it.
+ * alertLevel, with the rule on, is the level the reading was judged by: one
+ * more field on a record that was going out anyway, so no extra API call.
  */
-function toSalesforceRecord(vitals, previousState, roomTempAlert) {
+function toSalesforceRecord(vitals, previousState, roomTempAlert, alertLevelC = null) {
   const record = {
     // Upsert on a deterministic external ID (deviceId + timestamp), not
     // create: deliveries retry, and a retried create duplicates the record.
@@ -562,6 +585,7 @@ function toSalesforceRecord(vitals, previousState, roomTempAlert) {
     Source_System__c: vitals.sourceSystem,
   };
   if (roomTempAlert) record.Room_Temperature_Alert__c = true;
+  if (Number.isFinite(alertLevelC)) record.Alert_Temperature__c = alertLevelC;
   return record;
 }
 
@@ -598,6 +622,9 @@ function parseVitals(rawPayload) {
         || new Date().toISOString(),
       receivedAt: toIsoTimestamp(data.receivedAt),
       sourceSystem: 'AWS_IoT',
+      // The level the board alerts at, when it sent one the firmware could
+      // hold; null otherwise, and the stack's ROOM_TEMP_ALERT_CELSIUS applies.
+      alertTemperature: alertTemperatureOrNull(data.alertC),
       // Only when the board sent one, so the archive of a board that sends
       // none (the patient monitor today) is exactly what it was.
       ...roomLabel(data.room, data.location),

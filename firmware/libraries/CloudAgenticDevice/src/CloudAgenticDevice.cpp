@@ -302,6 +302,15 @@ void CloudAgenticDevice::handleJobDocument(byte* payload, unsigned int length) {
     handleConfigJob(jobId, jobDocument);
     return;
   }
+  // Any other setting the fleet sends as a job, such as the patient monitor's
+  // SET_ALERT_TEMPERATURE, is the sketch's to carry out: its onCommand handler
+  // gets the job document, and the job is SUCCEEDED or REJECTED by its answer.
+  // Firmware is the one job that is not a setting ("ota", or none).
+  const char* jobOperation = jobDocument["operation"] | "";
+  if (*jobOperation && strcmp(jobOperation, "ota") != 0) {
+    handleSketchJob(jobId, jobDocument, jobOperation);
+    return;
+  }
 
   String url    = execution["jobDocument"]["url"].as<String>();
   String ver    = execution["jobDocument"]["version"].as<String>();
@@ -371,6 +380,21 @@ void CloudAgenticDevice::handleConfigJob(const String& jobId, JsonObject jobDocu
     return;
   }
   reportJobStatus(jobId, "SUCCEEDED", "telemetry every " + String(seconds) + " s");
+}
+
+// A fleet setting the sketch owns. Copied first: the handler takes a
+// document, and the job's lives in the MQTT client's buffer, which the status
+// report reuses. A sketch without a handler, or one that does not know the
+// operation, refuses it, which counts toward the job's abort rule.
+void CloudAgenticDevice::handleSketchJob(const String& jobId, JsonObject jobDocument, const char* operation) {
+  StaticJsonDocument<256> doc;
+  doc.set(jobDocument);
+  String name = operation;
+  if (_commandHandler && _commandHandler(doc)) {
+    reportJobStatus(jobId, "SUCCEEDED", name + " applied");
+  } else {
+    reportJobStatus(jobId, "REJECTED", name + " refused by this firmware");
+  }
 }
 
 /* -------------------------------------------------------------- runtime */

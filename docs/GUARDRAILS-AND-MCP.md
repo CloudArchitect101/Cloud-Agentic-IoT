@@ -84,7 +84,7 @@ cannot show up in a log line or a Salesforce `Status_Detail__c`.
 **Business rules.** `checkBusinessRules` holds what a model cannot waive. Its
 example: closing a high temperature alert (`CLOSE_TEMPERATURE_ALERT`) needs a
 recheck recorded by a person and a newest reading below the re-arm level
-(29 C, SOP-WARD-001); with either number missing it fails closed. Nothing on
+(a degree below the alert temperature, SOP-WARD-001); with either number missing it fails closed. Nothing on
 the device path calls it yet; the guardrails function answers it with
 `phase: "action"`.
 
@@ -121,7 +121,7 @@ Lambda can answer it. Protocol revisions 2025-06-18, 2025-03-26 and
 | Tool | What it does | Reads / calls |
 |---|---|---|
 | `get_room_status` | One monitored device: newest reading and when, `online` / `stale` / `unknown`, its state and risk score, whether the reading is at or above the temperature alert level, and whether a high temperature alert is open | patient-vitals table: newest `VITAL#` item and the `STATE` item |
-| `list_rooms_out_of_range` | Every device whose newest reading is at or above the threshold (30 °C, inclusive, the same `RoomTempAlertCelsius` patient-vitals uses), whose alert is open, or whose monitor has gone quiet (`OfflineAfterMinutes`, 5), with the reasons | the same table, scanned for `STATE` items |
+| `list_rooms_out_of_range` | Every device whose newest reading is at or above its own alert temperature (the level on its newest reading, inclusive; `RoomTempAlertCelsius`, 40 °C, for a reading without one, the same patient-vitals uses), whose alert is open, or whose monitor has gone quiet (`OfflineAfterMinutes`, 5), with the reasons | the same table, scanned for `STATE` items |
 | `send_device_command` | One of `RESTART`, `CASE_ALERT` (with `active`), `SET_TELEMETRY_INTERVAL` (with `seconds`) to one device | the guardrails' agent profile, then **invokes device-command**, which runs the device API's rules again and publishes |
 
 The earlier name `get_device_telemetry` still answers, as `get_room_status`.

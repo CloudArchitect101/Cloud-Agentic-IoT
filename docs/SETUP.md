@@ -805,7 +805,7 @@ the Patient Care Agent keeps its Apex actions.
 
 Optional. Every room reading reaches Data Cloud from the S3 archive, and two
 calculated insights say, per device, how long its room was at or above
-30.0 C each day and whether it has gone quiet.
+its alert temperature each day and whether it has gone quiet.
 [DATA-CLOUD.md](DATA-CLOUD.md) explains the path and how to check each step;
 this is the order to set it up. It needs Data Cloud (Data 360 in newer orgs)
 provisioned in the org, and you signed in as an admin with the **Data Cloud
@@ -905,8 +905,8 @@ there.
      no spaces; it must start with a letter and be unique in the org).
    - A new data lake object, **Room Readings** (`Room_Readings`). Give the
      fields the types in [`datacloud/room-readings.columns.json`](../datacloud/room-readings.columns.json):
-     `reading_ts` and `received_ts` DateTime, `temperature_c` and
-     `humidity_pct` Number, the rest Text. For the two DateTime fields, the
+     `reading_ts` and `received_ts` DateTime, `temperature_c`,
+     `humidity_pct` and `alert_temperature_c` Number, the rest Text. For the two DateTime fields, the
      **Add Date Format** list has no match: choose the manual format and
      type `yyyy-MM-dd'T'HH:mm:ss.SSSXXX`.
    - Category **Engagement**, primary key `reading_id`, event time field

@@ -5,5 +5,5 @@ SELECT
   COUNT(Room_Readings__dlm.reading_id__c) * 0.5 AS minutes_out_of_range__c,
   MAX(Room_Readings__dlm.temperature_c__c) AS max_temperature_c__c
 FROM Room_Readings__dlm
-WHERE Room_Readings__dlm.temperature_c__c >= 30.0
+WHERE Room_Readings__dlm.temperature_c__c >= Room_Readings__dlm.alert_temperature_c__c
 GROUP BY device_id__c, reading_day__c

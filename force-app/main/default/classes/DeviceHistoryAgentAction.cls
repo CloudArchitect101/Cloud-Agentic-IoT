@@ -5,13 +5,14 @@
  * device's temperature has run over the last days, from Data Cloud. It
  * answers the questions the latest reading cannot: "has PatientExternalESP32 been running
  * hot this week, or is today a one-off?", "how long was it at or above
- * 30 C yesterday?", "when did CompanyInternalESP32 last send anything?".
+ * its alert temperature yesterday?", "when did CompanyInternalESP32 last send anything?".
  *
  * Three Data Cloud ANSI SQL queries per device, all read-only, through the
  * same Querier the Home page's Data Cloud value card uses:
  *
  *   Room_Out_Of_Range_Daily__cio  per day: readings and minutes at or above
- *                                 the temperature alert threshold, and the
+ *                                 the alert temperature each reading's board
+ *                                 used (alert_temperature_c), and the
  *                                 highest of them (refreshed every 6 hours)
  *   Room_Readings__dlm            the raw readings of the last 24 hours,
  *                                 counted in the query
@@ -40,13 +41,17 @@ public with sharing class DeviceHistoryAgentAction {
     public static final String SILENCE = 'Room_Device_Silence__cio';
 
     /**
-     * The temperature alert threshold and the boards' reading interval, the
-     * same as datacloud/calculated-insights.json (roomTempAlertCelsius,
-     * telemetrySeconds). test/config/data-cloud-insights.test.js fails when
-     * they differ.
+     * The alert temperature a board uses until the fleet sets another (the
+     * firmware's DEFAULT_ALERT_C and config/<env>.json RoomTempAlertCelsius),
+     * said when Data Cloud has no reading of the last 24 hours to take the
+     * device's own level from. Every count compares a reading with the level
+     * its board used for it (alert_temperature_c), so no count depends on
+     * this number. And the boards' reading interval, the same as
+     * datacloud/calculated-insights.json (telemetrySeconds).
+     * test/config/data-cloud-insights.test.js fails when they differ.
      */
     @TestVisible
-    private static final Decimal ALERT_CELSIUS = 30.0;
+    private static final Decimal ALERT_CELSIUS = 40.0;
     @TestVisible
     private static final Integer TELEMETRY_SECONDS = 30;
 
@@ -202,8 +207,9 @@ public with sharing class DeviceHistoryAgentAction {
         // The last 24 hours, counted from the raw readings in the query.
         List<Map<String, Object>> recent = run(
             'SELECT COUNT(reading_id__c) AS readings__c,'
-            + ' SUM(CASE WHEN temperature_c__c >= ' + ALERT_CELSIUS.toPlainString() + ' THEN 1 ELSE 0 END) AS readings_out_of_range__c,'
+            + ' SUM(CASE WHEN temperature_c__c >= alert_temperature_c__c THEN 1 ELSE 0 END) AS readings_out_of_range__c,'
             + ' MAX(temperature_c__c) AS max_temperature_c__c,'
+            + ' MAX(alert_temperature_c__c) AS alert_temperature_c__c,'
             + ' MAX(reading_ts__c) AS last_reading_ts__c'
             + ' FROM ' + RAW
             + ' WHERE device_id__c = \'' + res.deviceId + '\''
@@ -221,6 +227,17 @@ public with sharing class DeviceHistoryAgentAction {
                 + 'An admin checks that Data Cloud is set up and that this user may query it (docs/DATA-CLOUD.md).';
             return;
         }
+
+        // The device's alert temperature, as its newest readings carry it: what
+        // the summary names. A fleet that just moved may show its two levels
+        // in the last day; the higher is named.
+        if (recent != null && !recent.isEmpty()) {
+            Decimal level = toDecimal(valueOf(recent[0], 'alert_temperature_c__c'));
+            if (level != null) {
+                res.thresholdCelsius = level;
+            }
+        }
+        String threshold = res.thresholdCelsius.setScale(1).toPlainString() + ' C';
 
         // Days.
         res.daysWithAlerts = 0;
@@ -243,7 +260,7 @@ public with sharing class DeviceHistoryAgentAction {
                 res.highestTemperature = highest;
             }
             lines.add(day.formatGmt('yyyy-MM-dd') + ': about ' + round(minutes) + ' minutes at or above '
-                + ALERT_CELSIUS.toPlainString() + ' C (' + readings.intValue() + ' readings)'
+                + threshold + ' (' + readings.intValue() + ' readings)'
                 + (highest == null ? '' : ', highest ' + highest.setScale(1).toPlainString() + ' C'));
         }
         res.dailyLines = String.join(lines, '\n');
@@ -280,7 +297,7 @@ public with sharing class DeviceHistoryAgentAction {
     }
 
     private static String summary(HistoryResult res, List<String> failed) {
-        String threshold = ALERT_CELSIUS.toPlainString() + ' C';
+        String threshold = res.thresholdCelsius.setScale(1).toPlainString() + ' C';
         List<String> parts = new List<String>();
         if (!failed.contains('daily totals')) {
             parts.add(res.daysWithAlerts == 0

@@ -4,7 +4,7 @@
 
 | Sketch | What it does | Thing Groups |
 |---|---|---|
-| `patient-monitor/` | Every board: DHT11 readings, the temperature alert motor at 30 C, and the queue indicator (QUEUE_DEPTH). What a board does is decided by its Asset's record type in Salesforce, not by its build | `canary-patient-monitor` and `internal-devices` inside `fleet-patient-monitor` |
+| `patient-monitor/` | Every board: DHT11 readings, the temperature alert motor at its alert temperature (40 C by default), and the queue indicator (QUEUE_DEPTH). What a board does is decided by its Asset's record type in Salesforce, not by its build | `canary-patient-monitor` and `internal-devices` inside `fleet-patient-monitor` |
 | `libraries/CloudAgenticDevice/` | Shared: NVS credentials and settings, provisioning, WiFi, MQTT with backoff, OTA, live mode, commands and their answers | — |
 
 ## Why a shared library
@@ -67,7 +67,7 @@ from the sketches' pins.
 Each sketch declares its own name, which must match its folder:
 
 ```cpp
-#define FIRMWARE_VERSION "1.0.0"
+#define FIRMWARE_VERSION "1.1.0"
 CloudAgenticDevice device("patient-monitor", FIRMWARE_VERSION, DEFAULT_TELEMETRY_SECONDS);
 ```
 
@@ -94,13 +94,13 @@ A board stores a reading every telemetry interval whether anyone looks or not. W
 From then on the board publishes a reading every `seconds` to `device/<thing>/live`, the first one at once, until `minutes` have passed since the last LIVE command. The card sends it again every 10 minutes while it stays open, so the board streams while someone watches and stops by itself within 15 minutes of the card closing. Stored readings carry on exactly as before; live ones are extra, and nothing stores them.
 
 ```json
-{"deviceId":"CompanyInternalESP32","temperature":22.5,"humidity":41,"firmware":"1.0.0","rssi":-61,"uptime":5321}
+{"deviceId":"CompanyInternalESP32","temperature":22.5,"humidity":41,"alertC":40,"firmware":"1.1.0","rssi":-61,"uptime":5321}
 ```
 
 `rssi` is the Wi-Fi signal in dBm and `uptime` the whole seconds since the board started. When the DHT11 does not answer, the reading says so instead of going quiet, so the card can tell a board that is up but not sensing from one that is offline:
 
 ```json
-{"deviceId":"CompanyInternalESP32","sensorError":"DHT read failed","firmware":"1.0.0","rssi":-61,"uptime":5323}
+{"deviceId":"CompanyInternalESP32","sensorError":"DHT read failed","alertC":40,"firmware":"1.1.0","rssi":-61,"uptime":5323}
 ```
 
 - **Bounds.** `seconds` 1 to 60 and `minutes` 1 to 30 (`MIN_LIVE_SECONDS`, `MAX_LIVE_SECONDS` and `MAX_LIVE_MINUTES` in `DeviceTiming.h`). `{"operation":"LIVE","minutes":0}` ends it at once. Anything else is refused, changes nothing, and the console says `live: refused` with what is allowed; a LIVE that carries a `commandId` is answered `failed` (see [Commands](#commands-what-a-board-takes-and-how-it-answers)).
@@ -143,19 +143,20 @@ The device-command API checks a command against this table before it publishes i
 
 `test/firmware/device_commands_test.cpp` checks the `commandId` rule and the memory of recent commands on the host, and `test/firmware/contract.test.js` checks that the answer topic, the rule and the device-command APIs agree with the firmware.
 
-## Temperature alert: the motor turns while the sensor reads 30 C or more
+## Temperature alert: the motor turns while the sensor reads its alert temperature or more
 
-The sensor can sit wherever the temperature matters: against a patient (the demo puts the DHT11 under an arm, which reads about 33 to 36 C), in a medication fridge, in a room. The motor is the alert: it turns to tell whoever is near that the sensor reads high, and stops when it is back to normal. A monitored board decides by itself. It reads its DHT11 every 5 seconds (and at each stored reading), and its servo sweeps without stopping while a reading is 30.0 C or more, and stops once a reading is below 30.0 C. No Case, no Salesforce and no network is involved, so it reacts within seconds and works offline too.
+The sensor can sit wherever the temperature matters: against a patient (the demo puts the DHT11 under an arm, which reads about 33 to 36 C), in a medication fridge, in a room. The motor is the alert: it turns to tell whoever is near that the sensor reads high, and stops when it is back to normal. A monitored board decides by itself. It reads its DHT11 every 5 seconds (and at each stored reading), and its servo sweeps without stopping while a reading is at its alert temperature or more (40.0 C by default), and stops once a reading is a degree below it (39.0 C). No Case, no Salesforce and no network is involved, so it reacts within seconds and works offline too.
 
 - **The sweep** goes 0 to 180° and back once every 2 seconds (`ServoSweep.h`). The angle comes from the clock, so `loop()` never waits for the servo and MQTT keeps running.
 - **No dose.** The motor only ever means "temperature high" on a monitored board; it dispenses nothing.
 - **Only on a monitored board.** A board that has been sent `QUEUE_DEPTH` is an internal board, and from then on its own DHT11 no longer turns the motor; only the queue does. Salesforce sends `QUEUE_DEPTH` to internal boards only, each time one connects, so after a restart an internal board with a warm sensor can turn for the few seconds until it arrives. Changing a board's record type takes effect at its next restart.
 - **A failed read** changes nothing; a sensor that stops answering stops the motor.
-- **Exactly at the line:** the DHT11 reads in whole degrees, so a sensor sitting at 29 to 30 C can start and stop the motor from one reading to the next. That is the rule as asked; a buffer (for example stop below 29) is a one-line change in `ServoDemand.h`.
+- **The alert temperature is a fleet setting.** `SET_ALERT_TEMPERATURE` with `celsius` (20 to 60), sent to every board by `scripts/ota.sh alert-temp <env> [celsius]` as one continuous job, is kept in NVS (namespace `alert`), so it holds offline and through restarts. Until a board gets one it uses `DEFAULT_ALERT_C`, 40 C. The arm demo sets 30. Every reading carries the level in use as `alertC`, and AWS judges the reading by it ([CHAPTERS.md, the alert temperature](../docs/CHAPTERS.md#alert-temperature)).
+- **A degree of margin:** the motor starts at the alert temperature and stops only below it by `ALERT_MARGIN_C` (1 C), the same point where AWS ends the episode, so a DHT11 sitting on the line does not start and stop it from one reading to the next.
 - **A continuous-rotation servo** (FS90R / SG90-360): uncomment `CONTINUOUS_ROTATION_SERVO` in the sketch. It then spins at about half speed while the temperature is high.
-- **The console** says `temperature 30.0C: 30 C or more, motor turning` and `temperature 29.0C: below 30 C, motor stopped`, only when it changes.
+- **The console** says `alert temperature: 40.0C` at start and when the fleet changes it, then `temperature 40.0C (alert at 40.0C): high, motor turning` and `temperature 38.0C (alert at 40.0C): normal, motor stopped`, only when it changes.
 
-`test/firmware/servo_demand_test.cpp` checks the 30 C rule and `test/firmware/servo_sweep_test.cpp` the sweep on the host.
+`test/firmware/servo_demand_test.cpp` checks the alert temperature's on and off points and its range and `test/firmware/servo_sweep_test.cpp` the sweep on the host.
 
 ## One firmware for every board
 
@@ -163,7 +164,7 @@ Every board runs the patient-monitor build, so one OTA reaches them all. What a 
 
 | Asset record type | Its servo turns while | Readings | Thing Group when Salesforce provisions it |
 |---|---|---|---|
-| Monitoring Device (API name `Patient_Device`; and an Asset with no record type) | its own DHT11 reads 30 C or more | yes: the 30 C temperature alert opens a Case | `fleet-patient-monitor` |
+| Monitoring Device (API name `Patient_Device`; and an Asset with no record type) | its own DHT11 reads its alert temperature or more (40 C by default) | yes: the temperature alert opens a Case | `fleet-patient-monitor` |
 | Internal Device: a ward board, such as a nurse-station indicator, on the ward's Account | any open Case is owned by Care_Team_Queue, on any device or none, faster as the queue fills: `QUEUE_DEPTH` | none needed: an internal board usually has no DHT11, and if it has one, its readings open no Case and do not turn its servo | `internal-devices`, inside `fleet-patient-monitor` |
 
 - **The servo turns if either asks.** Only a board's own role asks (the temperature on a monitored board, the queue on an internal one), so both are on only for the seconds after an internal board restarts warm; then it sweeps at the faster of the two: the temperature sweeps once every 2 s; the queue from about 7 s a sweep at 1 Case (intensity 20, with a full-speed depth of 5) to about 1 s at full speed. It stops only when neither asks. `ServoDemand.h` holds the rule, `ServoSweep.h` the sweep, which can change speed without the arm jumping.

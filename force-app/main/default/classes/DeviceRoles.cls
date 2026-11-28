@@ -7,7 +7,9 @@
  *   Patient_Device   A patient's board, on the patient's Account. Its
  *                    temperature readings feed the patient temperature alert,
  *                    which opens a Case. Its servo spins while its own
- *                    reading is 30 C or more (decided on the board), not for
+ *                    reading is at its alert temperature or more (40 C
+ *                    unless the fleet sets another; decided on the board),
+ *                    not for
  *                    Cases.
  *                    An Asset with no record type, which is every
  *                    Asset made before the record types existed, is one too.

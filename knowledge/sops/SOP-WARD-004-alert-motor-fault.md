@@ -1,9 +1,9 @@
 ---
 id: SOP-WARD-004
 title: Alert motor not turning or not stopping
-version: 2.0
+version: 2.1
 owner: Clinical engineering
-reviewed: 2026-11-10
+reviewed: 2026-11-28
 ---
 
 > Sample procedure for the Smart Ward demo. Fictional, not clinical advice,
@@ -13,8 +13,9 @@ reviewed: 2026-11-10
 
 A monitored device's alert motor does not do what its temperature says: it
 stays still while a high temperature Case is open and the agent shows
-readings of 30.0 C or more, or it keeps turning after readings are below
-30.0 C. The motor is decided on the device itself, from its own sensor
+readings at or above the device's alert temperature (40.0 C by default; the
+reading record's Alert Temperature says the level), or it keeps turning
+after readings are a degree below it. The motor is decided on the device itself, from its own sensor
 every few seconds, so a fault is in the device, its sensor or its wiring,
 not in Salesforce.
 

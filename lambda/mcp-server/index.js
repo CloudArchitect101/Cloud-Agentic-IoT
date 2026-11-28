@@ -88,7 +88,7 @@ const TOOLS = [
     title: 'Devices out of range',
     description:
       'Lists the monitored devices that need attention now: the newest reading is at or above the '
-      + 'temperature alert level (30 C unless configured otherwise), a high temperature alert is open, or '
+      + 'device\'s alert temperature (each board\'s own level, 40 C unless the fleet set another), a high temperature alert is open, or '
       + 'the device has stopped sending. Each device says why it is listed. Use it when asked which '
       + 'devices, or how many, read too high or are offline.',
     inputSchema: {
@@ -287,6 +287,9 @@ function describeRoom(deviceId, reading, state, config, now) {
     connectivity = now - lastSeenMs > config.offlineAfterMinutes * 60000 ? 'stale' : 'online';
   }
   const temperature = reading ? reading.temperature : null;
+  // The level the board itself alerted at, on its newest reading; the
+  // stack's for a board that sends none.
+  const thresholdC = reading && reading.alertTemperature !== undefined ? reading.alertTemperature : config.thresholdC;
   return {
     deviceId,
     latestReading: reading,
@@ -304,8 +307,8 @@ function describeRoom(deviceId, reading, state, config, now) {
       updatedAt: state.UpdatedAt,
     },
     roomTemperatureAlert: {
-      thresholdC: config.thresholdC,
-      atOrAboveThreshold: temperature === null ? null : temperature >= config.thresholdC,
+      thresholdC,
+      atOrAboveThreshold: temperature === null ? null : temperature >= thresholdC,
       alertOpen: Boolean(state && state.RoomTempHot === true),
     },
   };
@@ -325,7 +328,7 @@ async function roomsOutOfRange(limit) {
   let unknown = 0;
   for (const room of rooms) {
     const reasons = [];
-    if (room.roomTemperatureAlert.atOrAboveThreshold) reasons.push(`temperature at or above ${config.thresholdC} C`);
+    if (room.roomTemperatureAlert.atOrAboveThreshold) reasons.push(`temperature at or above ${room.roomTemperatureAlert.thresholdC} C`);
     if (room.roomTemperatureAlert.alertOpen) reasons.push('high temperature alert open');
     if (room.connectivity.status === 'stale') reasons.push(`no reading for over ${config.offlineAfterMinutes} minutes`);
     if (room.connectivity.status === 'unknown') unknown += 1;
@@ -334,6 +337,7 @@ async function roomsOutOfRange(limit) {
         deviceId: room.deviceId,
         reasons,
         temperature: room.latestReading ? room.latestReading.temperature : null,
+        thresholdC: room.roomTemperatureAlert.thresholdC,
         lastSeen: room.connectivity.lastSeen,
         patientState: room.patient ? room.patient.state : null,
       });
@@ -396,6 +400,7 @@ async function newestReading(table, deviceId) {
   };
   if (numberOrNull(item.HeartRate) !== null) reading.heartRate = item.HeartRate;
   if (numberOrNull(item.SpO2) !== null) reading.spo2 = item.SpO2;
+  if (numberOrNull(item.AlertTemperature) !== null) reading.alertTemperature = item.AlertTemperature;
   return reading;
 }
 

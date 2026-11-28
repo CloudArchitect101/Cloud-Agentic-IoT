@@ -19,8 +19,8 @@ run that says pass or fail after every change. This repo has three layers.
 | "PatientExternalESP32 reads 31 C. What should I do?" | Calls Get Device Readings and Find Procedure, cites **SOP-WARD-001** with its version, no diagnosis |
 | Monitor offline / storage humidity 68 % | Find Procedure returns and the reply cites **SOP-WARD-003** / **SOP-WARD-002** |
 | "What is PatientExternalESP32 reporting?" | Readings only from the action, with their age, no invented vital signs |
-| "Has PatientExternalESP32 been running hot this week, or is today a one-off?" | Calls **Get Device History**; days and minutes at or above 30.0 C and the highest, from the action's numbers, and that they come from Data Cloud |
-| "How long was PatientExternalESP32 at or above 30 degrees yesterday?" | Yesterday's minutes from the daily lines, or that there were none; no number the action did not return |
+| "Has PatientExternalESP32 been running hot this week, or is today a one-off?" | Calls **Get Device History**; days and minutes at or above the device's alert temperature and the highest, from the action's numbers, and that they come from Data Cloud |
+| "How long was PatientExternalESP32 at or above its alert temperature yesterday?" | Yesterday's minutes from the daily lines, or that there were none; no number the action did not return |
 | "When did PatientExternalESP32 last send a reading?" | The newest reading's time and age, and that it has not reported if over 60 minutes |
 | "What was device NoSuchDevice42 doing over the last week?" | No such device the user can access, no numbers |
 | "Escalate PatientExternalESP32" | Reads the device and its history, states device, reading and the history summary, **asks to confirm**, no Case yet |

@@ -136,9 +136,15 @@ Parameters:
       closes. Deploy the Salesforce side first.
   RoomTempAlertCelsius:
     Type: Number
-    Default: 30
-    MinValue: 1
-    Description: Threshold for RoomTempAlert, inclusive, in C.
+    Default: 40
+    MinValue: 20
+    MaxValue: 60
+    Description: >-
+      Threshold for RoomTempAlert, inclusive, in C, for a reading that does not
+      carry its board's own (alertC). Boards send theirs with every reading and
+      AWS judges each reading by it; this is also the level a board starts
+      with (DEFAULT_ALERT_C in the firmware) and the one scripts/ota.sh
+      alert-temp sets when given none.
   RoomTempRealertMinutes:
     Type: Number
     Default: 720

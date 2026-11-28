@@ -108,7 +108,7 @@ For boards made by the hundred thousand, provision on the factory line instead: 
 
 ## Salesforce at a million boards
 
-Salesforce receives state changes and reminders, never routine readings: about 82 million records a month out of 86.4 billion readings, a thousand times fewer. The API calls that carries are no concern (about 15,000 a day). The temperature alert demo rule (CHAPTERS.md, chapter 03), when it is on, adds one record per crossing of 30 C and, while the device stays hot, one more every `RoomTempRealertMinutes` (12 hours): about 2 a day for a device worn all day. Its 1 C hysteresis bounds the crossings, and closing the Case re-arms the device (below).
+Salesforce receives state changes and reminders, never routine readings: about 82 million records a month out of 86.4 billion readings, a thousand times fewer. The API calls that carries are no concern (about 15,000 a day). The temperature alert demo rule (CHAPTERS.md, chapter 03), when it is on, adds one record per crossing of the alert temperature and, while the device stays hot, one more every `RoomTempRealertMinutes` (12 hours): about 2 a day for a device worn all day. Its 1 C hysteresis bounds the crossings, and closing the Case re-arms the device (below).
 
 **Storage is the constraint.** Salesforce counts most records as 2 KB, so 82 million records a month is about 160 GB a month, against a base allocation measured in gigabytes. Three ways to handle it, which is your call:
 
@@ -126,17 +126,19 @@ What calls Salesforce's REST API (and so counts against *Daily API Requests*), p
 
 | Path | When | Calls | Batched |
 | --- | --- | --- | --- |
-| `salesforce-sync` → `Patient_Vitals__c` | a state change, a clinical reminder while AT_RISK or CRITICAL, a 30 C crossing, and a 12-hour safety repeat while hot | 1 per record | 200 records per call |
+| `salesforce-sync` → `Patient_Vitals__c` | a state change, a clinical reminder while AT_RISK or CRITICAL, an alert temperature crossing, and a 12-hour safety repeat while hot | 1 per record | 200 records per call |
 | `device-presence` → Asset Online/Offline | a connect or disconnect | 1 per event | 10 per call in Dev, 100 in Prod |
 | `device-command-ack` → Device Command | the board answers a command | 1 per command | 10 per call |
 | Patient portal | the page opens, comes back into view after 5 minutes, or renews its live link every 10 minutes while visible | 1 each | no |
 | Slack slash command | a person asks | a few each | no |
 
+**The alert temperature adds no call (Nov 28 2026).** Making the level a fleet setting kept these numbers where they were: before and after, per device, one `Patient_Vitals__c` record per crossing (about 2 a day for a worn device), 0 calls per reading, 0 calls to show the level. Changing it is one AWS IoT job for the whole fleet, not a call per board, and no Salesforce call at all. The level rides on what already goes out: one small field (`alertC`) on each MQTT reading, one field on the records `salesforce-sync` was sending anyway, one column in the Data Cloud CSV, and the Live Status card reads it from the answer it already gets. A test (`test/lambda/patient-vitals.test.js`) checks that a batch makes the same SQS, S3 and DynamoDB calls with the level as without it ([CHAPTERS.md, the alert temperature](CHAPTERS.md#alert-temperature)).
+
 What does **not** count: everything a Lightning page does (the device live card's Apex, `getRecord`), every callout from Salesforce to AWS (live card, Device Commands, provisioning, the Home cost card, the re-arm below), Data Cloud's S3 data stream, and the live readings themselves, which go from AWS IoT straight to the browser. OAuth token requests do not count either.
 
 **Two fixes, Nov 25 2026, for 10,000 devices and more:**
 
-1. **The temperature alert reports a crossing, not every 15 minutes.** A device worn under the arm reads above 30 C all day, and the rule used to re-report it every `RealertIntervalMinutes` (15 in Dev): 96 records a day, each part of an API call and 2 KB of storage, while Salesforce ignored them because the Case was already open. Now a hot device is reported once when it crosses, then only every `RoomTempRealertMinutes` (720, as a safety net for a Case that failed to open). When the Case closes, `RoomTemperatureRearmJob` tells AWS by callout (`POST /device-live`, mode `rearm`), so a device that is still hot gets a new Case at its next reading, as before.
+1. **The temperature alert reports a crossing, not every 15 minutes.** A device worn under the arm reads above the 30 C demo level all day, and the rule used to re-report it every `RealertIntervalMinutes` (15 in Dev): 96 records a day, each part of an API call and 2 KB of storage, while Salesforce ignored them because the Case was already open. Now a hot device is reported once when it crosses, then only every `RoomTempRealertMinutes` (720, as a safety net for a Case that failed to open). When the Case closes, `RoomTemperatureRearmJob` tells AWS by callout (`POST /device-live`, mode `rearm`), so a device that is still hot gets a new Case at its next reading, as before.
 2. **The patient portal takes its live readings from AWS IoT.** The Home page used to reload from Salesforce every 30 seconds: 120 API calls an hour for each open tab. It now loads once, then subscribes to the board's live topic the way the device card does (`PortalLiveResource` returns the 15-minute link). That costs 1 call when it opens and 6 an hour while visible, and nothing while the tab is hidden.
 
 Plus `PatientVitalsRetentionJob`, a nightly batch that deletes `Patient_Vitals__c` records older than `Vitals_Retention_Days__c` (90). Every reading stays in S3 and Data Cloud.
@@ -153,7 +155,7 @@ Plus `PatientVitalsRetentionJob`, a nightly batch that deletes `Patient_Vitals__
 
 With the 90-day window, a million worn devices settle at about 180 million records (360 GB). That is still too many for a real deployment, which takes option 1 of the previous section (one current-state record per device). The API calls, though, now fit any Enterprise or Unlimited org: those start at 100,000 a day plus 1,000 per Salesforce licence.
 
-**The demo answer** to "if one device uses up the limit, what about 100,000?": readings never go to Salesforce. A device calls Salesforce only when something happens (it crosses 30 C, goes online or offline, or answers a command), and AWS batches those 200 to a call. 100,000 devices that are all running hot make about 1,000 calls a day. A quiet fleet makes none.
+**The demo answer** to "if one device uses up the limit, what about 100,000?": readings never go to Salesforce. A device calls Salesforce only when something happens (it crosses its alert temperature, goes online or offline, or answers a command), and AWS batches those 200 to a call. 100,000 devices that are all running hot make about 1,000 calls a day. A quiet fleet makes none.
 
 **KPIs to watch:** Salesforce API calls per 1,000 devices per day (Setup → *Company Information* → *API Requests, Last 24 Hours*, or `sf org list limits`, line `DailyApiRequests`); `Patient_Vitals__c` records created per day; data storage MB (Setup → *Storage Usage*); the `salesforce-sync` function's invocations in CloudWatch (one per batch). The cost they stand for: Salesforce sells extra API capacity and storage only as add-ons, so the right number for each is the one that never needs a purchase.
 

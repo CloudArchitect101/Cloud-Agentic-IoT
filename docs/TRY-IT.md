@@ -38,7 +38,20 @@ export AWS_PROFILE="$NAME" SF_TARGET_ORG="$NAME"
 ```
 
 > [!TIP]
-> **Ready when** both Assets, `PatientExternalESP32` (the monitored device) and `CompanyInternalESP32` (the corp ticket gauge), show Connection `Online` in the Cloud Agentic IoT app, and both boards run firmware `1.0.0`. Scenario 3 also needs a day of readings in Data Cloud ([step 12c](INSTALL.md#step-12c)).
+> **Ready when** both Assets, `PatientExternalESP32` (the monitored device) and `CompanyInternalESP32` (the corp ticket gauge), show Connection `Online` in the Cloud Agentic IoT app, and both boards run firmware `1.1.0`. Scenario 3 also needs a day of readings in Data Cloud ([step 12c](INSTALL.md#step-12c)).
+
+<a id="demo-alert-temperature"></a>
+
+**Set the demo alert temperature: 30 C.** Every monitored device alerts at **40 C by default**, a real-world level for what the sensor watches. Under an arm the DHT11 reads only about 33 to 36 C, so for the demo (or any home experiment) lower it for the whole fleet with one command. Every board gets it, offline ones when they reconnect and new ones when they are provisioned, and keeps it through restarts:
+
+**Paste into your terminal.**
+
+```bash
+scripts/ota.sh alert-temp Dev 30
+```
+
+> [!TIP]
+> **Ready when** the device's **Live Status** card shows **Alert at 30 °C** (on its next reading, within about 30 s). Back to the default afterwards: `scripts/ota.sh alert-temp Dev` (no number uses the 40 in `config/Dev.json`). Any value from 20 to 60 C works. Why this way: [Chapters, the alert temperature](CHAPTERS.md#alert-temperature).
 
 **For a recording**, shorten the wait between repeat alerts while you film: set `"RealertIntervalMinutes": 2` in `config/Dev.json`, run `scripts/deploy-aws.sh Dev`, and set it back to `15` afterwards. A monitored device on a desk reads as stable, so it gets no other reminders.
 
@@ -57,16 +70,16 @@ Anyone near the monitored device or the corp ticket gauge.
 
 **Do.**
 
-1. Put the DHT11 under your arm (about 33 to 36 C there), or cup your hand around it, until it reads 30 C or more.
+1. Put the DHT11 under your arm (about 33 to 36 C there), or cup your hand around it, until it reads 30 C or more (the [demo alert temperature](#demo-alert-temperature) you set above; 40 C if you did not).
 2. Keep it warm for a minute.
-3. Take it out and let it cool below 30 C (a minute or two from body heat).
+3. Take it out and let it cool below 29 C (a minute or two from body heat).
 4. Close the Case in Care_Team_Queue.
 
 **See.**
 
-1. Within about 5 s the monitored device's own servo starts sweeping. The board decides this itself, so it works even with the network down. Its console prints `temperature 30.0C: 30 C or more, motor turning`.
+1. Within about 5 s the monitored device's own servo starts sweeping. The board decides this itself, so it works even with the network down. Its console prints `temperature 30.0C (alert at 30.0C): high, motor turning`.
 2. Within 1 to 3 stored readings (about 30 s each) a Case `High temperature ... C on PatientExternalESP32` opens in Care_Team_Queue, and the corp ticket gauge sweeps its needle and rings its bell. While the sensor stays warm no second Case opens: Salesforce sees the open one.
-3. The device's sweep stops within about 5 s of the first reading below 30 C. The Case stays open, and the gauge keeps ringing until someone closes the Case or takes it from the queue.
+3. The device's sweep stops within about 5 s of the first reading below 29 C, a degree under the alert temperature, the same point where AWS ends the episode. The Case stays open, and the gauge keeps ringing until someone closes the Case or takes it from the queue.
 4. The gauge stops (when that was the queue's last Case). Warm the sensor again: the device sweeps at once, and a new Case opens once a reading went below 29 C in between.
 
 **Check it.** The Cases the rule opened:
@@ -100,7 +113,7 @@ A nurse or technician in the Cloud Agentic IoT app and the Patient Care Agent.
 **Do.** Open the **Patient Care Agent** from the Lightning header (the install published it and gave you `Patient_Care_Agent`). Ask, one at a time:
 
 1. "What is PatientExternalESP32 reporting?"
-2. "What should I do if a device reads above 30 C?"
+2. "What should I do if a device reads above its alert temperature?"
 3. "Escalate the latest reading for PatientExternalESP32." Then confirm.
 
 **See.**
@@ -122,13 +135,13 @@ Close that Case afterwards, so the gauge stops.
 **Do.** In the Patient Care Agent, ask:
 
 1. "Has PatientExternalESP32 been running hot this week, or is today a one-off?"
-2. "How long was PatientExternalESP32 at or above 30 C yesterday?"
+2. "How long was PatientExternalESP32 at or above its alert temperature yesterday?"
 3. "When did CompanyInternalESP32 last send anything?"
 
 **See.**
 
-1. Days and minutes at or above 30.0 C this week, and the highest reading, with a note that the numbers come from Data Cloud.
-2. Yesterday's minutes at or above 30 C, with a note that the newest hour or two may be missing (Data Cloud takes in the archive in batches).
+1. Days and minutes at or above the device's alert temperature (30.0 C after the demo setting) this week, and the highest reading, with a note that the numbers come from Data Cloud.
+2. Yesterday's minutes at or above it, with a note that the newest hour or two may be missing (Data Cloud takes in the archive in batches).
 3. When the corp ticket gauge last reported, so a silent device reads as a device fault, not a quiet patient.
 
 The agent quotes the numbers the **Get Device History** action returns; it never adds readings up itself. You need the standard **Data Cloud User** permission set, because the action queries Data Cloud as you ([DATA-CLOUD.md](DATA-CLOUD.md#how-the-agent-reads-it)). How the readings get there: [SETUP.md §7](SETUP.md#7-data-cloud-room-readings-for-the-ward).
@@ -240,16 +253,16 @@ scripts/ota.sh try Dev patient-monitor
 scripts/ota.sh status Dev
 ```
 
-Then, with the version `status` printed (for example `1.0.0-try.1`):
+Then, with the version `status` printed (for example `1.1.0-try.1`):
 
 ```bash
-scripts/ota-saga.sh send Dev PatientExternalESP32 patient-monitor 1.0.0-try.1
+scripts/ota-saga.sh send Dev PatientExternalESP32 patient-monitor 1.1.0-try.1
 scripts/ota-saga.sh status Dev PatientExternalESP32
 ```
 
 **See.**
 
-1. `ota.sh try` compiles your working copy as `1.0.0-try.<n>`, uploads it, and prints each board's answer as it comes: SUCCEEDED `running 1.0.0-try.<n>` once the board has restarted into it and reconnected, or FAILED `came back on <version>` if the new build did not start. The serial console shows `OTA: complete, restarting`, then `aws: connected, patient-monitor v1.0.0-try.<n>`. Each board keeps its Wi-Fi and certificate.
+1. `ota.sh try` compiles your working copy as `1.1.0-try.<n>`, uploads it, and prints each board's answer as it comes: SUCCEEDED `running 1.1.0-try.<n>` once the board has restarted into it and reconnected, or FAILED `came back on <version>` if the new build did not start. The serial console shows `OTA: complete, restarting`, then `aws: connected, patient-monitor v1.1.0-try.<n>`. Each board keeps its Wi-Fi and certificate.
 2. The saga's `status` shows the Thing's `otaState` `UPDATING` while it runs, then `ACTIVE` with `otaVersion`. A board already on that version reports it as current. The trace: `aws logs tail /aws/lambda/cloud-agentic-iot-ota-saga --follow`.
 
 **To watch it undo itself**, unplug the board and send the saga again: the job stays `QUEUED`, and after 20 minutes the log shows `cancel_iot_job`, `mark_device_active` and `delete_staged_firmware`, in that order, and the board stays `ACTIVE` on its old version.
@@ -308,7 +321,7 @@ Then open the Cloud Agentic IoT app's **Home** tab and reload it.
 
 1. **Costs and limits**: this month's AWS spend against the project's spend limit, read from the `cloud-agentic-iot-monthly` budget you made in [step 6](INSTALL.md#step-6), and the org's limits by group (API calls, storage).
 2. **Business Value** dashboard (also under Dashboards → Business Value): net value over the last 7 days (staff time value minus Agentforce and AWS cost), chats the agent handled, response time before and after, AWS per device per month, and hours avoided ([BUSINESS-VALUE.md](BUSINESS-VALUE.md)).
-3. **Data Cloud value: monitored devices**: minutes at or above 30 C and the highest temperature over 7 days, how many devices report and which went silent, and the return on Data Cloud: manual checks replaced against Data Cloud's cost ([BUSINESS-VALUE.md, Data Cloud value card](BUSINESS-VALUE.md#data-cloud-value-card)).
+3. **Data Cloud value: monitored devices**: minutes at or above each device's alert temperature and the highest temperature over 7 days, how many devices report and which went silent, and the return on Data Cloud: manual checks replaced against Data Cloud's cost ([BUSINESS-VALUE.md, Data Cloud value card](BUSINESS-VALUE.md#data-cloud-value-card)).
 
 The value side uses the stated as-is numbers shipped with the org (3 minutes a manual check, 12 checks a device a day, $55 a staff hour); change them to your own in Setup → Custom Metadata Types → **Value Assumption** → **Default**, so the dashboard compares measured against your baseline ([Before and after](BUSINESS-VALUE.md#before-and-after-as-is--to-be)).
 

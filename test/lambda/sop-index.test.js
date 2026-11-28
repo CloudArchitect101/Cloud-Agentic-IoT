@@ -123,8 +123,10 @@ test('every SOP an SOP refers to exists', () => {
 // Prod's config), and the demo SOPs describe the demo ward.
 test('SOP-WARD-001 gives the temperature alert rule the numbers AWS runs it with in Dev', () => {
   const sop = ward().find((s) => s.id === 'SOP-WARD-001');
-  const marginLine = fs.readFileSync(path.join(root, 'lambda/patient-vitals/index.js'), 'utf8').match(/ROOM_TEMP_REARM_MARGIN_C = (\d+(?:\.\d+)?)/);
-  assert.ok(marginLine, 'patient-vitals no longer declares ROOM_TEMP_REARM_MARGIN_C');
+  // The margin lives in lambda/shared/vitals.js, shared with the board's
+  // ALERT_MARGIN_C (test/firmware/contract.test.js).
+  const marginLine = fs.readFileSync(path.join(root, 'lambda/shared/vitals.js'), 'utf8').match(/ALERT_REARM_MARGIN_C = (\d+(?:\.\d+)?)/);
+  assert.ok(marginLine, 'lambda/shared/vitals.js no longer declares ALERT_REARM_MARGIN_C');
   for (const env of ['Dev']) {
     const vitals = JSON.parse(fs.readFileSync(path.join(root, `config/${env}.json`), 'utf8')).stacks['patient-vitals'];
     const threshold = Number(vitals.RoomTempAlertCelsius).toFixed(1);
