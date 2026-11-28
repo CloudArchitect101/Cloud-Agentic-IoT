@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 320" role="img" aria-labelledby="t d">
   <title id="t">From a monitored device to the care team</title>
-  <desc id="d">A monitored device measures temperature and sends readings to AWS IoT Core. At 30 C a temperature alert opens one Case for the care team in Salesforce, and an Agentforce agent answers questions in Salesforce, Slack and a portal.</desc>
+  <desc id="d">A monitored device measures temperature and sends readings to AWS IoT Core. At 40 C a temperature alert opens one Case for the care team in Salesforce, and an Agentforce agent answers questions in Salesforce, Slack and a portal.</desc>
   <defs>
     <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
     <style>
@@ -34,7 +34,7 @@
     <path class="ln" d="M92 84l8-8l8 8M100 76v20"/>
     <text class="t" x="100" y="148">AWS IoT Core</text>
     <text class="s" x="100" y="172">mutual TLS, a rule</text>
-    <text class="s" x="100" y="192">flags 30 C or more</text>
+    <text class="s" x="100" y="192">flags 40 C or more</text>
   </g>
   <!-- 3 salesforce -->
   <g transform="translate(520,40)">

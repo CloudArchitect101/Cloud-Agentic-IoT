@@ -15,13 +15,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # (title, subtitle, caption, where in the repo)
 STEPS = [
     ("ESP32 board", "DHT11 + servo",
-     "The board reads 31 C. Its own motor starts turning within about 5 s, decided on the board, so it works offline too.",
+     "The board reads 41 C. Its own motor starts turning within about 5 s, decided on the board, so it works offline too.",
      "firmware/patient-monitor/"),
     ("AWS IoT Core", "mutual TLS",
      "The reading goes to AWS IoT Core over mutual TLS, with a certificate that lives only on the board.",
      "firmware/libraries/CloudAgenticDevice/"),
     ("patient-vitals", "Lambda",
-     "The patient-vitals Lambda stores every reading in DynamoDB and S3, and flags the one that crossed 30 C.",
+     "The patient-vitals Lambda stores every reading in DynamoDB and S3, and flags the one that crossed 40 C.",
      "lambda/patient-vitals/"),
     ("Salesforce Case", "Care_Team_Queue",
      "Salesforce saves the flagged reading and opens one Case for the device in the care team's queue.",
