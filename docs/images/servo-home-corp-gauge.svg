@@ -1,0 +1,45 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 520' width='1000' height='520' role='img' aria-labelledby='t d'>
+<title id='t'>Corp ticket gauge: where the needle sits at 0 degrees</title><desc id='d'>Front view of the dial with the bell on the left. At 0 degrees, the home position, the needle points at the green CLEAR mark at the lower right. With open Cases it sweeps anticlockwise over the top to 180 degrees, where its hammer hits the bell. Steps: no open Cases, board plugged in, wait 10 seconds, press the horn straight on pointing at CLEAR, do not twist, move one tooth if it is off, screw the needle on, create a test Case to check it swings toward the bell.</desc>
+<rect width='1000' height='520' rx='14' fill='#f7f8fa'/>
+<text x='40' y='50' font-family='Helvetica, Arial, sans-serif' font-size='24' font-weight='bold' fill='#1b2430' text-anchor='start'>Corp ticket gauge: fit the needle at 0° (home)</text>
+<text x='40' y='78' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#5b6573' text-anchor='start'>Seen from the front, bell on the left (the default bell-left parts).</text>
+<path d='M100,340 L100,450 L500,450 L500,340 L500,280 A205,205 0 0 0 100,280 L100,340 Z' fill='#bdbbb5' stroke='#9aa3ad'/>
+<path d='M435.8,402.3 A170,170 0 0 0 190.7,169.8' fill='none' stroke='#d8402f' stroke-width='12' opacity='0.9'/>
+<polygon points='238.3,167.7 251.2,168.8 245.8,157.0' fill='#d8402f'/>
+<line x1='411.7' y1='411.7' x2='428.7' y2='428.7' stroke='#238a4b' stroke-width='9'/>
+<text x='392' y='440' font-family='Helvetica, Arial, sans-serif' font-size='22' font-weight='bold' fill='#238a4b' text-anchor='end'>CLEAR</text>
+<path d='M144.2,210.7 Q146.2,180.7 160.2,178.7 Q174.2,180.7 176.2,210.7 Z' fill='#1b2430'/>
+<text x='130.23878574172375' y='170.68237094839156' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#5b6573' text-anchor='start'>bell</text>
+<line x1='300' y1='300' x2='197.5' y2='197.5' stroke='#1b2430' stroke-width='8' stroke-linecap='round' opacity='0.18'/>
+<text x='110' y='250' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#5b6573' text-anchor='start'>180°: rings the bell</text>
+<line x1='300' y1='300' x2='404.7' y2='404.7' stroke='#1b2430' stroke-width='9' stroke-linecap='round'/>
+<circle cx='300' cy='300' r='16' fill='#1b2430'/>
+<text x='340' y='294' font-family='Helvetica, Arial, sans-serif' font-size='16' font-weight='bold' fill='#1b2430' text-anchor='start'>0°: FIT HERE,</text>
+<text x='340' y='312' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#1b2430' text-anchor='start'>needle on CLEAR</text>
+<text x='590' y='140' font-family='Helvetica, Arial, sans-serif' font-size='18' font-weight='bold' fill='#1b2430' text-anchor='start'>How to fit it</text>
+<circle cx='601' cy='175' r='11' fill='#1b2430'/>
+<text x='601' y='180' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>1</text>
+<text x='620' y='180' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>No open Cases in the queue, board plugged in.</text>
+<circle cx='601' cy='205' r='11' fill='#1b2430'/>
+<text x='601' y='210' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>2</text>
+<text x='620' y='210' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Wait 10 s: the servo goes to 0° and holds.</text>
+<circle cx='601' cy='235' r='11' fill='#1b2430'/>
+<text x='601' y='240' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>3</text>
+<text x='620' y='240' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Press the horn straight on, pointing at CLEAR.</text>
+<circle cx='601' cy='265' r='11' fill='#1b2430'/>
+<text x='601' y='270' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>4</text>
+<text x='620' y='270' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Don’t twist it or turn the shaft by hand.</text>
+<circle cx='601' cy='295' r='11' fill='#1b2430'/>
+<text x='601' y='300' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>5</text>
+<text x='620' y='300' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Off by a bit? Pull off, move one tooth (~17°).</text>
+<circle cx='601' cy='325' r='11' fill='#1b2430'/>
+<text x='601' y='330' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>6</text>
+<text x='620' y='330' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Screw the needle on over the horn.</text>
+<circle cx='601' cy='355' r='11' fill='#1b2430'/>
+<text x='601' y='360' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>7</text>
+<text x='620' y='360' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Create a test Case: it must swing up toward</text>
+<text x='620' y='390' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>the bell. If not, it needs the bell-right parts.</text>
+<rect x='590' y='420' width='370' height='58' rx='8' fill='#fff' stroke='#9aa3ad'/>
+<text x='606' y='444' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#5b6573' text-anchor='start'>Every start, update or rollback, and every stop,</text>
+<text x='606' y='464' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#5b6573' text-anchor='start'>sends the needle back to CLEAR.</text>
+</svg>

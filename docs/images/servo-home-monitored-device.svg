@@ -1,0 +1,50 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 520' width='1000' height='520' role='img' aria-labelledby='t d'>
+<title id='t'>Monitored device: where the wiper sits at 0 degrees</title><desc id='d'>End view of the hub with the arm side down. At 0 degrees, the home position, the red "!" wiper points to one side along the arm. It sweeps up through 90 degrees, straight out from the arm, to 180 degrees on the other side, and never points toward the arm. Steps: cuff off the arm, board plugged in, wait 10 seconds, press the horn straight on with the tile to one side, do not twist, move one tooth if it is off, fix with the screw, warm the sensor to check it swings up.</desc>
+<rect width='1000' height='520' rx='14' fill='#f7f8fa'/>
+<text x='40' y='50' font-family='Helvetica, Arial, sans-serif' font-size='24' font-weight='bold' fill='#1b2430' text-anchor='start'>Monitored device: fit the wiper at 0° (home)</text>
+<text x='40' y='78' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#5b6573' text-anchor='start'>Seen from the wiper end of the hub, with the cuff on a table and the arm side down.</text>
+<path d='M70,440 Q300,400 530,440 L530,490 L70,490 Z' fill='#f1d3c2' stroke='#9aa3ad'/>
+<text x='300' y='475' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='bold' fill='#8a4b33' text-anchor='middle'>ARM SIDE: the wiper never points here</text>
+<rect x='230' y='275' width='140' height='110' rx='10' fill='#e9ebee' stroke='#9aa3ad' stroke-width='2'/>
+<text x='300' y='374' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='normal' fill='#5b6573' text-anchor='middle'>hub end wall</text>
+<path d='M150.0,330.0 A150,150 0 0 1 450.0,330.0' fill='none' stroke='#d8402f' stroke-width='3' stroke-dasharray='7 7' opacity='0.7'/>
+<polygon points='450.0,330.0 456.0,319.6 444.0,319.6' fill='#d8402f'/>
+<line x1='300' y1='330' x2='300.0' y2='210.0' stroke='#d8402f' stroke-width='8' stroke-linecap='round' opacity='0.25'/>
+<line x1='300' y1='330' x2='420.0' y2='330.0' stroke='#d8402f' stroke-width='8' stroke-linecap='round' opacity='0.25'/>
+<text x='300.0' y='153.0' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#d8402f' text-anchor='middle'>90°: mid sweep, straight out from the arm</text>
+<text x='469.0' y='335.0' font-family='Helvetica, Arial, sans-serif' font-size='14' font-weight='normal' fill='#d8402f' text-anchor='start'>180°</text>
+<line x1='300' y1='330' x2='180.0' y2='330.0' stroke='#d8402f' stroke-width='10' stroke-linecap='round'/>
+<rect x='158.0' y='308.0' width='30' height='44' rx='4' fill='#d8402f'/>
+<text x='173.0' y='339.0' font-family='Helvetica, Arial, sans-serif' font-size='26' font-weight='bold' fill='#fff' text-anchor='middle'>!</text>
+<circle cx='300' cy='330' r='13' fill='#fff' stroke='#1b2430' stroke-width='3'/>
+<circle cx='300' cy='330' r='3' fill='#1b2430'/>
+<text x='60' y='250' font-family='Helvetica, Arial, sans-serif' font-size='16' font-weight='bold' fill='#1b2430' text-anchor='start'>0°: FIT HERE</text>
+<text x='60' y='268' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#5b6573' text-anchor='start'>tile to one side</text>
+<text x='320' y='318' font-family='Helvetica, Arial, sans-serif' font-size='12' font-weight='normal' fill='#5b6573' text-anchor='start'>servo shaft</text>
+<text x='590' y='140' font-family='Helvetica, Arial, sans-serif' font-size='18' font-weight='bold' fill='#1b2430' text-anchor='start'>How to fit it</text>
+<circle cx='601' cy='175' r='11' fill='#1b2430'/>
+<text x='601' y='180' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>1</text>
+<text x='620' y='180' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Cuff off your arm, board plugged in.</text>
+<circle cx='601' cy='205' r='11' fill='#1b2430'/>
+<text x='601' y='210' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>2</text>
+<text x='620' y='210' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Wait 10 s: the servo goes to 0° and holds.</text>
+<circle cx='601' cy='235' r='11' fill='#1b2430'/>
+<text x='601' y='240' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>3</text>
+<text x='620' y='240' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Press the horn straight on, tile to one side.</text>
+<circle cx='601' cy='265' r='11' fill='#1b2430'/>
+<text x='601' y='270' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>4</text>
+<text x='620' y='270' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Don’t twist it or turn the shaft by hand.</text>
+<circle cx='601' cy='295' r='11' fill='#1b2430'/>
+<text x='601' y='300' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>5</text>
+<text x='620' y='300' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Off by a bit? Pull off, move one tooth (~17°).</text>
+<circle cx='601' cy='325' r='11' fill='#1b2430'/>
+<text x='601' y='330' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>6</text>
+<text x='620' y='330' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Fix it with the horn’s screw.</text>
+<circle cx='601' cy='355' r='11' fill='#1b2430'/>
+<text x='601' y='360' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='bold' fill='#fff' text-anchor='middle'>7</text>
+<text x='620' y='360' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>Warm the sensor: it must swing up, not</text>
+<text x='620' y='390' font-family='Helvetica, Arial, sans-serif' font-size='15' font-weight='normal' fill='#1b2430' text-anchor='start'>toward the arm. If not, fit it on the other side.</text>
+<rect x='590' y='420' width='370' height='58' rx='8' fill='#fff' stroke='#9aa3ad'/>
+<text x='606' y='444' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#5b6573' text-anchor='start'>Every start, update or rollback, and every stop,</text>
+<text x='606' y='464' font-family='Helvetica, Arial, sans-serif' font-size='13' font-weight='normal' fill='#5b6573' text-anchor='start'>sends the servo back to this 0° home.</text>
+</svg>

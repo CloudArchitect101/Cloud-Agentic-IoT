@@ -608,6 +608,8 @@ HOTSPOT='<hotspot name>'
 
 **5. Fit the wiper on the servo,** with the board still plugged in and the cuff off your arm. The servo now holds its home position, 0°. Press the horn straight onto the shaft with the "!" tile pointing to one side of the hub (at mid sweep it then points straight out from the arm), and fix it with the horn's screw.
 
+<a href="images/servo-home-monitored-device.svg"><img src="images/servo-home-monitored-device.svg" alt="Monitored device, seen from the wiper end of the hub with the arm side down. At 0 degrees, the home position, the red ! wiper points to one side along the arm; it sweeps up through 90 degrees, straight out from the arm, to 180 degrees on the other side, and never points toward the arm" width="1000" style="width:100%;height:auto"></a>
+
 <a id="step-12b"></a>
 
 ### 12b. Corp ticket gauge: `CompanyInternalESP32`
@@ -656,6 +658,8 @@ HOTSPOT='<hotspot name>'
 ```
 
 **5. Fit the needle on the servo,** with the board still plugged in. The servo now holds its home position, 0°. Press the horn straight onto the shaft pointing at the green **CLEAR** mark, the needle's lowest position, and screw the needle on over it.
+
+<a href="images/servo-home-corp-gauge.svg"><img src="images/servo-home-corp-gauge.svg" alt="Corp ticket gauge, front view, bell on the left. At 0 degrees, the home position, the needle points at the green CLEAR mark at the lower right; with open Cases it sweeps over the top to 180 degrees, where its hammer hits the bell" width="1000" style="width:100%;height:auto"></a>
 
 <a id="step-12c"></a>
 

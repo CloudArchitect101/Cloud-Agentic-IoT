@@ -32,7 +32,7 @@ Assembly:
 2. Wiring (unchanged): DHT11 leg 1 to 3.3V, leg 2 to P4 (GPIO 4), leg 4 to GND. Servo orange to P5 (GPIO 5), red to 5V, brown to GND. The servo's plug needs 3 male-to-female jumpers to reach those pins.
 3. Drop the servo into the hub (tabs between the ribs), the board into its bay, bring the sensor wires in through the hole low on the side wall, snap the lid on.
 4. Slide the hub onto the cuff's rail until it clicks.
-5. With the board powered and the servo parked, push the horn and wiper on so the tile points to one side of the hub. At mid sweep it should point straight out from the arm. It must never point toward the arm.
+5. With the board powered and the servo parked, push the horn and wiper on so the tile points to one side of the hub. At mid sweep it should point straight out from the arm. It must never point toward the arm. Picture: [servo-home-monitored-device.svg](../../docs/images/servo-home-monitored-device.svg).
 
 Notes: skin under the arm is about 33 to 35 C, so the alert will be on while the cuff is worn. For a demo, set the demo alert temperature first (`scripts/ota.sh alert-temp Dev 30`; the default is 40 C), show it off the arm (below 30 C, wiper still), then put it on. The DHT11 lags a few minutes. This is a demo of a temperature alert, not a medical device.
 
@@ -60,7 +60,7 @@ Assembly:
 2. Board: clip it into the cradle on the back wall, pins facing the front, USB toward the side hole.
 3. A few coins in the pocket under the bell side.
 4. Snap the dial plate into the front of the tub.
-5. With the servo parked, push the horn on pointing at the green CLEAR mark, then screw the needle on over it.
+5. With the servo parked, push the horn on pointing at the green CLEAR mark, then screw the needle on over it. Picture: [servo-home-corp-gauge.svg](../../docs/images/servo-home-corp-gauge.svg).
 6. Mast into the sleeve on the bell side, hanger on the arm, bell on the hook.
 
 ### Which bell to buy (checked on amazon.ca, Nov 20)
