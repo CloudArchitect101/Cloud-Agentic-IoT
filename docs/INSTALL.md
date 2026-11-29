@@ -693,6 +693,9 @@ When it all works, warming the monitored device to its alert temperature opens a
 | Each board's Asset (`PatientExternalESP32`, `CompanyInternalESP32`) | Connection `Online`, a reading every 2 s on the Live Status card |
 | The app's Home tab | This month's AWS spend against the limit, and the org's limits |
 
+> [!TIP]
+> **Check before you go on.** Both boards' Assets show Connection `Online` with a reading every 2 s, and the Home tab shows this month's AWS spend and the org's limits. Warming the monitored device to its alert temperature opens a Case, and the corp ticket gauge sweeps and rings its bell.
+
 <div align="center" class="cta" markdown="1">
 
 [![Test every feature: After install, use case scenarios](images/test-every-feature-button.svg)](TRY-IT.md)
@@ -822,6 +825,9 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
    From then on, a pull request from `Dev` into `Prod` deploys Prod after you approve the run in the Actions tab.
 
 7. **Branch rules.** Settings → **Branches** → add a rule for `Dev` and one for `Prod`: require a pull request, and require the checks to pass (Lambda tests, CloudFormation templates, Shell scripts, Salesforce metadata, Firmware, Patient portal (React)).
+
+> [!TIP]
+> **Check before you go on.** GitHub → Settings → **Environments** lists `Dev` and `Prod`, `gh variable list` shows `AUTO_DEPLOY` as `Dev Prod`, and Actions → **Deploy** has a green run on `Dev` and on `Prod`. A pull request from `Dev` into `Prod` waits for your approval before it deploys.
 
 **Installed. Now test what you built:**
 

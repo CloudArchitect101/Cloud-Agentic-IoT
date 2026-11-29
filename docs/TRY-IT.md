@@ -93,6 +93,9 @@ sf data query --target-org "$NAME" \
 
 **Emergency stop.** Setup → **Custom Settings** → **Integration Control**, at org level: add `PatientVitalsTriggerHandler` to **Bypass Handlers**. No more Cases open, at once, with no deploy. The device's own sweep follows only its sensor: cool the sensor, or unplug the servo.
 
+> [!TIP]
+> **Check before you go on.** The device's servo swept while the sensor was warm and stopped once it cooled, a Case opened in Care_Team_Queue, and the gauge swept and rang until you closed it.
+
 **Value and cost.** The measured KPI is minutes from a high reading to someone acting on it: as is, a reading checked by hand every two hours goes unnoticed for about an hour on average; here the device signals in seconds and the Case opens in under two minutes. The [Business Value dashboard](BUSINESS-VALUE.md) tracks it. AWS costs about $0.08 per device per month for every reading ([COST-MODEL.md](COST-MODEL.md)), and only flagged readings reach Salesforce, so the org's daily API limit is not touched by normal readings.
 
 When it doesn't behave: [Troubleshooting](TROUBLESHOOTING.md#install-steps). Why the rule works this way: [Chapters, chapter 03](CHAPTERS.md#temperature-alert-demo-rule).
@@ -127,6 +130,9 @@ Close that Case afterwards, so the gauge stops.
 > [!NOTE]
 > **Bedrock not enabled for your AWS account yet?** Then question 2 answers that no procedures are indexed yet, and everything else in this scenario, and in every other scenario, works as written. AWS often holds new accounts back from Bedrock. Once your Support case from install step 2 is answered, run `scripts/index-sops.sh Dev --force` and ask question 2 again ([why](INSTALL-GUIDE.md#without-bedrock)).
 
+> [!TIP]
+> **Check before you go on.** The agent gave the device's latest reading, the procedure's steps with their SOP (or, without Bedrock yet, that no procedures are indexed), and a Case number after you confirmed.
+
 **Value and cost.** Each answer replaces a walk to the device or a search through binders. Each agent action is 20 Flex Credits, about $0.10 ([COST-MODEL.md](COST-MODEL.md)); the Bedrock SOP lookup adds a fraction of a cent.
 
 <a id="scenario-3"></a>
@@ -149,6 +155,9 @@ Close that Case afterwards, so the gauge stops.
 
 The agent quotes the numbers the **Get Device History** action returns; it never adds readings up itself. You need the standard **Data Cloud User** permission set, because the action queries Data Cloud as you ([DATA-CLOUD.md](DATA-CLOUD.md#how-the-agent-reads-it)). How the readings get there: [SETUP.md §7](SETUP.md#7-data-cloud-room-readings-for-the-ward).
 
+> [!TIP]
+> **Check before you go on.** The agent gave this week's and yesterday's minutes at or above the alert temperature, and when the corp ticket gauge last reported, from Data Cloud.
+
 **Value and cost.** It turns a week of readings (2,880 a device a day) into the one line that goes into a shift handover. The cost follows questions, not devices: one agent action, about $0.10, plus Data Cloud query credits. Two nurses asking 5 a day is about $22 a month ([COST-MODEL.md §9](COST-MODEL.md#9-device-history-for-the-staff-agent-get-device-history)).
 
 <a id="scenario-4"></a>
@@ -167,6 +176,9 @@ The agent quotes the numbers the **Get Device History** action returns; it never
 1. Connection `Online` and a new reading every 2 s while the card is on screen, straight from AWS IoT to your browser. Readings never pass through Salesforce.
 2. The Device Command shows `Sent` within seconds, then `Acked` once the board answers. The card shows the board offline for a few seconds and back. A board that is offline is sent nothing, and the command shows `Failed` with the reason ([DATA-MODEL.md](DATA-MODEL.md#device-command-lifecycle)).
 
+> [!TIP]
+> **Check before you go on.** The Live Status card showed `Online` with a reading every 2 s, and the `RESTART` command went to `Sent`, then `Acked`.
+
 **Value and cost.** No site visit for a restart. An hour of watching the card costs about a third of a cent in AWS ([LIVE-STATUS.md](LIVE-STATUS.md)); a command is a few API calls.
 
 <a id="scenario-5"></a>
@@ -178,6 +190,9 @@ The agent quotes the numbers the **Get Device History** action returns; it never
 **Do.** Ask any agent: "What is the spec of the ESP32-S3-DevKitC-1?"
 
 **See.** An answer from Espressif's catalogs, with a docs.espressif.com link for the rest ([GUARDRAILS-AND-MCP.md](GUARDRAILS-AND-MCP.md#espressif-mcp-servers-for-the-agents)).
+
+> [!TIP]
+> **Check before you go on.** The agent answered the board's spec with a docs.espressif.com link.
 
 **Value and cost.** No one leaves the conversation to search. Espressif's MCP servers are free and need no sign-in; each question is one or two agent actions, $0.10 to $0.20 ([COST-MODEL.md §8](COST-MODEL.md#8-espressif-mcp-servers-for-the-agents)).
 
@@ -206,6 +221,9 @@ Anyone on the team, from the Slack workspace.
 
 Slack sends no commands to a board: that is [scenario 4](#scenario-4). If Slack says `dispatch_failed`: [Troubleshooting, Slack](TROUBLESHOOTING.md#slack).
 
+> [!TIP]
+> **Check before you go on.** `/patient-status` answered in the channel, visible only to you, and the agent answered your DM.
+
 **Value and cost.** The answer goes where the team already works. Each `/patient-status` is well under a thousandth of a cent in AWS and one Salesforce API call; the free Slack plan is enough.
 
 <a id="patient-portal"></a>
@@ -231,6 +249,9 @@ The test patient, signed in to the patient portal.
 2. A Case opens in Care_Team_Queue, and the gauge rings for it.
 
 The portal agent sees only the signed-in patient's own device, and uses Salesforce's built-in model ([PATIENT-PORTAL.md](PATIENT-PORTAL.md)).
+
+> [!TIP]
+> **Check before you go on.** The portal showed only the patient's own device, the assistant answered from its newest reading, and "I need a nurse" opened a Case that the gauge rang for.
 
 **Value and cost.** The KPI is chats the agent handled without a nurse, each one a nurse visit that did not happen ([BUSINESS-VALUE.md](BUSINESS-VALUE.md)). A portal member is about $10 a month, and each agent action about $0.10 ([COST-MODEL.md §7](COST-MODEL.md#7-patient-portal-react-site-enhanced-chat-and-agentforce-voice)).
 
@@ -270,6 +291,9 @@ scripts/ota-saga.sh status Dev PatientExternalESP32
 
 **To watch it undo itself**, unplug the board and send the saga again: the job stays `QUEUED`, and after 20 minutes the log shows `cancel_iot_job`, `mark_device_active` and `delete_staged_firmware`, in that order, and the board stays `ACTIVE` on its old version.
 
+> [!TIP]
+> **Check before you go on.** `ota.sh status` shows every board `running 1.1.0-try.<n>`, and the saga's `status` ends `ACTIVE` with that `otaVersion`.
+
 **Value and cost.** The KPI is boards on the current version: every update after the first USB flash arrives over the air. A try costs one upload and one job execution per board, a fraction of a cent.
 
 <a id="scenario-9"></a>
@@ -290,6 +314,9 @@ scripts/streams-test.sh Dev PatientExternalESP32
 **See.** The script prints what the alert dispatcher in AWS decided: `CRITICAL_VITALS`. Within a few seconds a Case `Critical vitals on PatientExternalESP32`, Origin **Vital Alert**, opens in Care_Team_Queue on the device's Asset, and the gauge rings for it. Run it again while that Case is open: no second Case. `scripts/streams-test.sh Dev PatientExternalESP32 warning` publishes an `ABNORMAL_TREND` alert that opens nothing, and `normal` is dropped in AWS. Nothing is written to the device's readings, no board is contacted, and the AWS logs label the reading `SYNTHETIC_TEST`.
 
 Close the Case afterwards, so the gauge stops.
+
+> [!TIP]
+> **Check before you go on.** The script printed `CRITICAL_VITALS`, one Case with Origin **Vital Alert** opened in Care_Team_Queue, and running it again opened no second Case.
 
 **Value and cost.** Any new kind of device joins by publishing to the same stream: no new integration. A reading through the stream costs a few millionths of a dollar in AWS.
 
@@ -330,6 +357,9 @@ The value side uses the stated as-is numbers shipped with the org (3 minutes a m
 
 Near the spend limit, AWS stops new Lambda runs and then pauses the project; the spend card then says so and shows the last spend it read, and its Salesforce half keeps working ([Detailed Install Guide, near the limit](INSTALL-GUIDE.md#near-the-limit)).
 
+> [!TIP]
+> **Check before you go on.** The Home tab shows the AWS spend against the limit and the org's limits, the Business Value dashboard shows numbers for the last 7 days, and the Data Cloud value card lists the devices.
+
 **Value and cost.** The one number to say out loud is net value a week. The cost is driven by how often agents act, not by data or infrastructure: AWS is about $0.08 per device per month ([COST-MODEL.md](COST-MODEL.md)). Reading the budget is free, the spend card costs under a cent a month ([SPEND-AND-LIMITS.md](SPEND-AND-LIMITS.md)), and the Data Cloud card reads its insights at most once every 10 minutes per session, to save credits.
 
 <a id="sysadmin"></a>
@@ -369,6 +399,9 @@ aws ssm get-parameters --names /cloud-agentic-iot/deployed-commit/aws /cloud-age
 4. Connection `Online` again within a few seconds, and readings on the card.
 
 Each symptom found while building this, with its cause and fix: [Troubleshooting](TROUBLESHOOTING.md). The hop-by-hop checklist: [Detailed Install Guide, step 13](INSTALL-GUIDE.md#step-13).
+
+> [!TIP]
+> **Check before you go on.** The gauge's Asset went `Offline` within about a minute and back `Online` after you plugged it in, every alarm reads `OK`, and the last lines name the deployed commits.
 
 **Value and cost.** The KPI is coverage: a silent device is a gap in monitoring, and here it shows within a minute instead of at the next manual round. Reading alarms and logs costs nothing extra; the alarms email whoever `ALARM_EMAIL` named.
 
