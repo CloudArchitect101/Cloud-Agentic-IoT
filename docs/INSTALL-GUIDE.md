@@ -136,6 +136,19 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 
 **What it builds.** An AWS **project** on the paid plan with a monthly spend limit, a Support case asking AWS to enable Amazon Bedrock in it, and a free Salesforce **Developer Edition** org. Steps 3 to 13 deploy into these two.
 
+<a id="test-or-real-use"></a>
+
+**Test setup or real use.** Steps 1 to 13 build a **test setup**: an AWS project and a free Developer Edition org, cheap and safe for learning and demos. Real use, and the Dev and Prod pipelines of step 14, need **regular AWS accounts** and **paid Salesforce orgs**:
+
+| | Test setup (steps 1 to 13) | Real use and the pipelines (step 14) |
+|---|---|---|
+| AWS | A project: spend capped, deployed from your laptop | A regular account: GitHub Actions signs in with OIDC, a budget alert watches the spend |
+| Bedrock (SOP answers) | Often held back on a new project ([below](#without-bedrock)); everything else works | Ask AWS to enable it for each account; an account with billing history is usually enabled more readily |
+| Salesforce | A Developer Edition: free, about 5 MB of data and 15,000 API calls a day, a few portal licences, no Agentforce Voice | A paid org: storage, API calls and licences sized to the ward, Agentforce Voice, Salesforce support |
+| Meant for | Learning, demos, your own boards | Real monitored devices, their users and staff, and real data |
+
+A Developer Edition is licensed for development and testing, not for running a business on, and a project's pause at its spend limit stops readings, which a real ward can't accept. The reasons for each choice follow, and step 14 explains the [pipelines](#step-14).
+
 <a id="aws-project-or-regular-account"></a>
 
 <a id="why-a-project-and-what-it-costs-you"></a>
@@ -676,14 +689,14 @@ Expect the Wi-Fi and AWS IoT connection lines, then a reading line every 30 seco
 
 ## 14. Dev and Prod pipelines
 
-**What it builds.** Two environments, each with its own branch, GitHub Environment, regular AWS account and Salesforce org, deployed by GitHub Actions. The names are case-sensitive and must match exactly:
+**What it builds.** Two environments, each with its own branch, GitHub Environment, regular AWS account and paid Salesforce org, deployed by GitHub Actions. The names are case-sensitive and must match exactly:
 
 | | Dev | Prod |
 |---|---|---|
 | Branch | `Dev`, the default branch (already exists) | `Prod`, created from `Dev`, changed only by pull requests from `Dev` |
 | GitHub Environment | `Dev` | `Prod`, with you as the required reviewer |
 | AWS account | A regular account (not a project), `ca-central-1` | A second regular account |
-| Salesforce org | A new Developer Edition org | A separate org |
+| Salesforce org | A paid org (a new Developer Edition is enough to try the pipeline) | A separate paid org |
 | A push deploys when | `AUTO_DEPLOY` contains `Dev` | `AUTO_DEPLOY` contains `Prod`, and you approve the run |
 | Boards | Every Dev board, in `fleet-<type>` | `canary-<type>` first, then `fleet-<type>` |
 

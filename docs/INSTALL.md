@@ -2,6 +2,9 @@
 
 Every feature, from a fresh clone to a working system, in order: copy each block, paste it, and go on. Why each step is done this way: the [Detailed Install Guide](INSTALL-GUIDE.md#quick-install-explained), same step numbers; each step ends with a link to its explanation.
 
+> [!NOTE]
+> **This install is a test setup.** Steps 1 to 13 use an AWS project and a free Salesforce Developer Edition org, which are right for trying the system out. For real use, and for the Dev and Prod pipelines in step 14, use regular AWS accounts and paid Salesforce orgs. Why: [Detailed Install Guide, test setup or real use](INSTALL-GUIDE.md#test-or-real-use).
+
 <a id="step-map"></a>
 
 **Step map.** Not sure which guide to follow? [Start here](START-HERE.md).
@@ -704,7 +707,7 @@ Each feature end to end, one real situation at a time, with what you should see:
 
 ## 14. Dev and Prod pipelines
 
-Two environments, Dev and Prod, each with its own branch, GitHub Environment, regular AWS account and Salesforce org. Do 1 to 5 for `Dev`, then again for `Prod` with the Prod account and org (replace `dev` with `prod` in the names).
+Two environments, Dev and Prod, each with its own branch, GitHub Environment, regular AWS account and paid Salesforce org. Do 1 to 5 for `Dev`, then again for `Prod` with the Prod account and org (replace `dev` with `prod` in the names).
 
 1. **The AWS account, as root.** Create a regular AWS account and turn on MFA for root. IAM → **Policies** → **Create policy** → JSON: paste [`scripts/aws-project-policy.json`](../scripts/aws-project-policy.json), name `cloud-agentic-iot-operator`. IAM → **Users** → **Create user** `iot-operator`, attach that policy, MFA on, then **Security credentials** → **Create access key** (CLI). Then ask AWS to enable Bedrock for this account too, as in step 2.
 2. **The deploy role and the budget.**
