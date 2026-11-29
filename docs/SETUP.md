@@ -978,7 +978,7 @@ each step. Almost all of it is the deploy's job:
    A new account may not be authorized for Bedrock yet (`Operation not
    allowed`, `authorizationStatus` `NOT_AUTHORIZED`): that takes a free
    Support case under Account and billing, and no IAM change fixes it.
-   Until then, `SKIP_SOP_INDEX=yes scripts/deploy-aws.sh Dev` deploys
+   Until then, `scripts/deploy-aws.sh Dev` sees the hold, warns and deploys
    everything else; once the case is resolved, run
    `scripts/index-sops.sh Dev --force` once, as the skipped deploy built
    no index.

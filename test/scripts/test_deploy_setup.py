@@ -146,6 +146,12 @@ FAKE_AWS = textwrap.dedent(r'''
         if state.get('invoke_error'):
             status['FunctionError'] = 'Unhandled'
         print(json.dumps(status))
+    elif call == 'bedrock get-foundation-model-availability':
+        # What AWS says about the SOP embedding model: a new account is often
+        # NOT_AUTHORIZED. Unset, the CLI says nothing (no permission).
+        if 'bedrock_auth' not in state:
+            fail('fake aws: no Bedrock answer prepared', 2)
+        print(state['bedrock_auth'])
     elif call == 'logs create-log-group':
         groups = state.setdefault('log_groups', [])
         if one('log-group-name') in groups:
@@ -629,6 +635,43 @@ class DeployAws(SetupFixture):
         code, out = self.run_script('deploy-aws.sh', 'Dev')
         self.assertNotEqual(code, 0)
         self.assertIn('Titan Text Embeddings V2', out)
+
+    def test_a_new_account_without_bedrock_still_deploys_everything_else(self):
+        self.state['bedrock_auth'] = 'NOT_AUTHORIZED'
+        code, out = self.run_script('deploy-aws.sh', 'Dev')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.lines('invoked.jsonl'), [])
+        self.assertIn('NOT_AUTHORIZED', out)
+        self.assertIn('scripts/index-sops.sh Dev --force', out)
+        self.assertTrue(self.calls('lambda update-function-code'))
+        self.assertEqual(self.value('/cloud-agentic-iot/deployed-commit/aws'), self.head)
+
+    def test_an_authorized_account_is_indexed_and_other_failures_still_stop_the_deploy(self):
+        self.state['bedrock_auth'] = 'AUTHORIZED'
+        code, out = self.run_script('deploy-aws.sh', 'Dev')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.lines('invoked.jsonl')), 1)
+        self.state['invoke_answer'] = {'errorMessage': 'ThrottlingException', 'errorType': 'ThrottlingException'}
+        self.state['invoke_error'] = True
+        code, out = self.run_script('deploy-aws.sh', 'Dev')
+        self.assertNotEqual(code, 0)
+
+    def test_the_pipeline_says_the_index_was_skipped_in_its_summary(self):
+        self.state['bedrock_auth'] = 'NOT_AUTHORIZED'
+        summary = os.path.join(self.tmp, 'summary.md')
+        code, out = self.run_script('deploy-aws.sh', 'Dev', ci=True, GITHUB_STEP_SUMMARY=summary)
+        self.assertEqual(code, 0, out)
+        self.assertIn('::warning::', out)
+        with open(summary) as f:
+            self.assertIn('SOP index skipped', f.read())
+
+    def test_index_sops_on_its_own_names_the_bedrock_hold(self):
+        self.state['bedrock_auth'] = 'NOT_AUTHORIZED'
+        self.state['invoke_answer'] = {'errorMessage': 'Operation not allowed', 'errorType': 'ValidationException'}
+        self.state['invoke_error'] = True
+        code, out = self.run_script('index-sops.sh', 'Dev')
+        self.assertNotEqual(code, 0)
+        self.assertIn('Account and billing', out)
 
     def test_a_bad_sop_stops_the_index_before_any_aws_call(self):
         self.write('knowledge/sops/SOP-WARD-099-broken.md', '---\nid: SOP-WARD-099\ntitle: Broken\n---\n\n## Steps\n\n1. x\n')

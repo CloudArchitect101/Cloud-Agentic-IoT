@@ -156,6 +156,17 @@ assert_aws_environment() {
   fi
 }
 
+# bedrock_authorization - whether AWS has authorized this account for the
+# embedding model the SOP index uses: AUTHORIZED, NOT_AUTHORIZED, or empty
+# when the CLI would not say (no permission, an older CLI). A new account is
+# often held from Bedrock for days or more; IAM can't lift it, a Support case
+# can (docs/TROUBLESHOOTING.md).
+SOP_EMBEDDING_MODEL=amazon.titan-embed-text-v2:0
+bedrock_authorization() {
+  aws bedrock get-foundation-model-availability --model-id "$SOP_EMBEDDING_MODEL" \
+    --query authorizationStatus --output text 2>/dev/null || true
+}
+
 # record_deployed_commit <aws|salesforce> - which commit this environment now
 # runs, in SSM, so a laptop-deployed test account and a pipeline-deployed Dev
 # can be compared by SHA.
