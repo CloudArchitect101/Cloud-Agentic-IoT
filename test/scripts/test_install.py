@@ -50,6 +50,10 @@ FAKE_AWS = textwrap.dedent(r'''
     if args[:2] == ['cloudformation', 'describe-stacks']:
         key = re.search(r"OutputKey=='([^']+)'", opt('--query')).group(1)
         print(state['outputs'].get(opt('--stack-name') + '|' + key, 'None')); sys.exit(0)
+    if args[:2] == ['bedrock', 'get-foundation-model-availability']:
+        if 'bedrock_auth' not in state:
+            sys.exit(254)
+        print(state['bedrock_auth']); sys.exit(0)
     if args[:3] == ['configure', 'get', 'region']:
         print(state.get('region', '')); sys.exit(0)
     sys.stderr.write('fake aws: unexpected call\n'); sys.exit(2)
@@ -168,6 +172,17 @@ class InstallTest(unittest.TestCase):
         self.assertIn('https://abc.execute-api.example/Dev', result.stdout)
         self.assertRegex(result.stdout, r'Step 8a, Slack Request URL +\(not deployed\)')
         self.assertNotIn('None', result.stdout)
+
+    def test_names_the_bedrock_hold_at_the_end_and_still_finishes(self):
+        self.state['bedrock_auth'] = 'NOT_AUTHORIZED'
+        result, calls, _ = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.chained(calls), CHAINED)
+        self.assertIn('scripts/index-sops.sh Dev --force', result.stderr)
+        self.assertIn('Dev is installed', result.stdout)
+        self.state['bedrock_auth'] = 'AUTHORIZED'
+        result, _, _ = self.run_install()
+        self.assertNotIn('index-sops.sh', result.stderr)
 
     def test_offers_the_integration_key_file_when_it_is_there(self):
         self._write(os.path.join(self.repo, 'scripts', 'server-integration.key'), 'not-a-real-key\n')

@@ -134,7 +134,7 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 
 ## 2. Create the AWS project and the Salesforce org
 
-**What it builds.** An AWS **project** on the paid plan with a monthly spend limit, Amazon Bedrock opened in it, and a free Salesforce **Developer Edition** org. Steps 3 to 13 deploy into these two.
+**What it builds.** An AWS **project** on the paid plan with a monthly spend limit, a Support case asking AWS to enable Amazon Bedrock in it, and a free Salesforce **Developer Edition** org. Steps 3 to 13 deploy into these two.
 
 <a id="aws-project-or-regular-account"></a>
 
@@ -174,7 +174,21 @@ Sources for the project's behaviour:
 - [Project Regions](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html)
 - [Connect an AI coding tool](https://docs.aws.amazon.com/accounts/latest/reference/connect-ai-coding-tool.html) and [Login with console credentials](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html): `aws login`, CLI 2.32.0, 12-hour sessions
 
-**Why the Bedrock check comes first.** The staff agent's **Find Procedure** action answers from an index of the ward's procedures (SOPs) that Amazon Bedrock builds with **Titan Text Embeddings V2** during step 6. A new account can be held from Bedrock for up to 72 hours, and the playground's "hello" and `get-foundation-model-availability` printing `AUTHORIZED` both prove the hold is lifted before the deploy needs it. The index and why it is built this way: [SOP-GROUNDING.md](SOP-GROUNDING.md).
+<a id="without-bedrock"></a>
+
+**Why the Bedrock request comes first, and why the install does not wait for it.** Exactly one feature uses Amazon Bedrock: the staff agent's **Find Procedure** action, which answers from an index of the ward's procedures (SOPs) that step 6 builds with **Titan Text Embeddings V2**. AWS often holds a new account back from Bedrock (`authorizationStatus` `NOT_AUTHORIZED`), and may refuse to lift the hold until the account has some history; no IAM permission or console page lifts it. Asking in step 2 gives AWS the most time to answer.
+
+What happens while the hold is on:
+
+| Part | Without Bedrock |
+|---|---|
+| Every CloudFormation stack, including the SOP index bucket and functions | Deploys: they hold IAM permissions for Bedrock, not Bedrock resources |
+| The SOP index (end of `deploy-aws.sh`) | Not built. The deploy checks the account's Bedrock status first, warns, and goes on; any other index failure still stops it |
+| Salesforce, permission sets, the agent's publish, Slack, Data Cloud, the portal and its patient agent, device history, OTA, the Home cards | Installed and working: none of them calls Bedrock |
+| Find Procedure (use case scenario 2, second question), the SOP retrieval eval | Answers "No procedures are indexed yet" until the index is built |
+| The pipelines (step 14) | The same deploy, so the same behaviour; the run's summary says the index was skipped |
+
+`scripts/install.sh` repeats the warning at its very end with the one command to run once AWS enables Bedrock: `scripts/index-sops.sh Dev --force`. Nothing else needs a redeploy. To check the status at any time: `aws bedrock get-foundation-model-availability --model-id amazon.titan-embed-text-v2:0 --query authorizationStatus --output text`. The index and why it is built this way: [SOP-GROUNDING.md](SOP-GROUNDING.md).
 
 **Why a Developer Edition org.** It is free, and a new one comes with Agentforce and Data Cloud, which steps 8 to 11 use, with a limited allowance of credits. Its limits shape the design: about 5 MB of data storage and 15,000 API calls a day. That is less than a day of readings at one every 30 seconds, which is one reason Salesforce receives only the readings someone must act on, and AWS keeps the rest ([COST-MODEL.md §6](COST-MODEL.md#6-can-the-whole-build-run-free-nearly--with-four-traps)). Agentforce Voice in the portal's chat needs a licence a Developer Edition lacks, so this install is text chat only ([PATIENT-PORTAL.md](PATIENT-PORTAL.md#why-enhanced-chat-v2-and-not-a-chat-drawn-in-react)).
 
@@ -247,7 +261,7 @@ Person Accounts can't be turned off once on, which is a reason to turn them on i
 1. Creates Data Cloud's IAM reader user, `cloud-agentic-iot-data-cloud-reader`, when `DATA_CLOUD_READER_USER` names it. It must exist before the deploy, because S3 refuses a bucket policy that names a user who doesn't exist (step 9).
 2. `seed-ssm.sh`. It asks for the integration **username** (5b), the **consumer key** (5c), offers `scripts/server-integration.key` (5a), and asks for the **Slack signing secret** (5d). Nothing you type is shown, and no value passes through a command line: each is written to a private temporary file and handed to the AWS CLI as `file://`. A value you don't have yet is written as `placeholder`, so the stacks still deploy; a value already in SSM is never replaced by a placeholder.
 3. `check.sh`, the local tests: Lambda tests, template lint, shellcheck, Salesforce metadata checks, the portal build and a firmware build. The same parts the pull request checks run.
-4. `deploy-aws.sh`. It validates every template before deploying any, publishes the clinical bands from `config/vital-thresholds.json` to SSM (the Lambdas read them at runtime, so a change needs no code), checks that every SSM parameter a template reads exists, then deploys each stack as `cloud-agentic-iot-<directory>-Dev`, sized by that directory's section of `config/Dev.json`. It ends by building the SOP index with Bedrock (`scripts/index-sops.sh`), and records the commit it shipped in SSM.
+4. `deploy-aws.sh`. It validates every template before deploying any, publishes the clinical bands from `config/vital-thresholds.json` to SSM (the Lambdas read them at runtime, so a change needs no code), checks that every SSM parameter a template reads exists, then deploys each stack as `cloud-agentic-iot-<directory>-Dev`, sized by that directory's section of `config/Dev.json`. It ends by building the SOP index with Bedrock (`scripts/index-sops.sh`), or, in an account AWS has not enabled Bedrock for yet, warns and leaves the index for later ([step 2](#without-bedrock)), and records the commit it shipped in SSM.
 5. `deploy-salesforce.sh`. It builds the React app, then validates and deploys all of `force-app/`. Before anything changes, it checks that the org is the one paired with this AWS account (SSM `/cloud-agentic-iot/salesforce/org-id`, written by the first deploy), so the wrong alias can't deploy over another environment's org. A laptop deploy to Dev skips Apex tests to keep iterating fast; the pipeline, Prod and `--with-tests` always run them.
 6. `bootstrap-salesforce.sh`: creates the `AWS_IoT_Relay_Credential` external credential, the `AWS_IoT_Relay` named credential and the `AWS_IoT_Relay_Callers` permission set with this project's URL and Region (step 7 explains them).
 7. Gives you `Device_Platform_Admin`, `Platform_Usage_Viewer`, `Patient_Care_Agent`, `AWS_IoT_Relay_Credential_Reader` and `AWS_IoT_Relay_Callers`, gives the integration user `Device_Integration`, and gives the hidden **Automated Process** user `AWS_IoT_Relay_Callers` and the reader, because the queue's platform event trigger runs as that user and calls AWS (step 7d).

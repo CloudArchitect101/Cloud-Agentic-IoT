@@ -124,6 +124,9 @@ A nurse or technician in the Cloud Agentic IoT app and the Patient Care Agent.
 
 Close that Case afterwards, so the gauge stops.
 
+> [!NOTE]
+> **Bedrock not enabled for your AWS account yet?** Then question 2 answers that no procedures are indexed yet, and everything else in this scenario, and in every other scenario, works as written. AWS often holds new accounts back from Bedrock. Once your Support case from install step 2 is answered, run `scripts/index-sops.sh Dev --force` and ask question 2 again ([why](INSTALL-GUIDE.md#without-bedrock)).
+
 **Value and cost.** Each answer replaces a walk to the device or a search through binders. Each agent action is 20 Flex Credits, about $0.10 ([COST-MODEL.md](COST-MODEL.md)); the Bedrock SOP lookup adds a fraction of a cent.
 
 <a id="scenario-3"></a>

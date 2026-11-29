@@ -213,11 +213,19 @@ done < <(find lambda -name index.js -not -path "*/node_modules/*" | sort)
 # The ward procedures the Patient Care Agent cites: embedded into the index
 # its Find Procedure action searches, from the knowledge/sops this commit
 # holds. Unchanged SOPs are not embedded again (docs/SOP-GROUNDING.md).
-# SKIP_SOP_INDEX=yes leaves the index as it is, for an account Bedrock
-# has not authorized yet: everything else deploys, and Find Procedure
-# answers that no procedure is indexed until scripts/index-sops.sh runs.
+# An account AWS has not authorized for Bedrock yet (common on new accounts)
+# skips the index instead of failing the deploy: everything else deploys and
+# works, and Find Procedure answers that no procedure is indexed until
+# scripts/index-sops.sh runs once AWS lifts the hold. Any other index failure
+# still stops the deploy. SKIP_SOP_INDEX=yes skips it on purpose.
+sop_index_later="Run scripts/index-sops.sh $ENV --force once AWS enables Bedrock in this account: only the agent's SOP answers (Find Procedure) wait for it."
 if [ "${SKIP_SOP_INDEX:-}" = "yes" ]; then
-  note "SKIP_SOP_INDEX=yes: the ward procedures were not indexed. Run scripts/index-sops.sh $ENV once Bedrock works in this account."
+  note "SKIP_SOP_INDEX=yes: the ward procedures were not indexed. $sop_index_later"
+elif [ "$(bedrock_authorization)" = "NOT_AUTHORIZED" ]; then
+  warn "AWS has not authorized this account for Amazon Bedrock in $AWS_REGION yet (authorizationStatus NOT_AUTHORIZED), so the ward procedures were not indexed. Everything else deploys. $sop_index_later"
+  if in_ci && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '### SOP index skipped\n\nAWS has not authorized the %s account for Amazon Bedrock yet. %s\n' "$ENV" "$sop_index_later" >> "$GITHUB_STEP_SUMMARY"
+  fi
 else
   AWS_ENVIRONMENT_CHECKED="$ENV" scripts/index-sops.sh "$ENV"
 fi
