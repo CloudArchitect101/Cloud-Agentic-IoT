@@ -2,6 +2,9 @@
 
 Every feature, from a fresh clone to a working system, in order: copy each block, paste it, and go on. Why each step is done this way: the [Detailed Install Guide](INSTALL-GUIDE.md#quick-install-explained), same step numbers; each step ends with a link to its explanation.
 
+> [!NOTE]
+> **This install is a test setup.** Steps 1 to 13 use an AWS project and a free Salesforce Developer Edition org, which are right for trying the system out. For real use, and for the Dev and Prod pipelines in step 14, use regular AWS accounts and paid Salesforce orgs. Why: [Detailed Install Guide, test setup or real use](INSTALL-GUIDE.md#test-or-real-use).
+
 <a id="step-map"></a>
 
 **Step map.** Not sure which guide to follow? [Start here](START-HERE.md).
@@ -690,6 +693,9 @@ When it all works, warming the monitored device to its alert temperature opens a
 | Each board's Asset (`PatientExternalESP32`, `CompanyInternalESP32`) | Connection `Online`, a reading every 2 s on the Live Status card |
 | The app's Home tab | This month's AWS spend against the limit, and the org's limits |
 
+> [!TIP]
+> **Check before you go on.** Both boards' Assets show Connection `Online` with a reading every 2 s, and the Home tab shows this month's AWS spend and the org's limits. Warming the monitored device to its alert temperature opens a Case, and the corp ticket gauge sweeps and rings its bell.
+
 <div align="center" class="cta" markdown="1">
 
 [![Test every feature: After install, use case scenarios](images/test-every-feature-button.svg)](TRY-IT.md)
@@ -704,7 +710,7 @@ Each feature end to end, one real situation at a time, with what you should see:
 
 ## 14. Dev and Prod pipelines
 
-Two environments, Dev and Prod, each with its own branch, GitHub Environment, regular AWS account and Salesforce org. Do 1 to 5 for `Dev`, then again for `Prod` with the Prod account and org (replace `dev` with `prod` in the names).
+Two environments, Dev and Prod, each with its own branch, GitHub Environment, regular AWS account and paid Salesforce org. Do 1 to 5 for `Dev`, then again for `Prod` with the Prod account and org (replace `dev` with `prod` in the names).
 
 1. **The AWS account, as root.** Create a regular AWS account and turn on MFA for root. IAM → **Policies** → **Create policy** → JSON: paste [`scripts/aws-project-policy.json`](../scripts/aws-project-policy.json), name `cloud-agentic-iot-operator`. IAM → **Users** → **Create user** `iot-operator`, attach that policy, MFA on, then **Security credentials** → **Create access key** (CLI). Then ask AWS to enable Bedrock for this account too, as in step 2.
 2. **The deploy role and the budget.**
@@ -819,6 +825,9 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
    From then on, a pull request from `Dev` into `Prod` deploys Prod after you approve the run in the Actions tab.
 
 7. **Branch rules.** Settings → **Branches** → add a rule for `Dev` and one for `Prod`: require a pull request, and require the checks to pass (Lambda tests, CloudFormation templates, Shell scripts, Salesforce metadata, Firmware, Patient portal (React)).
+
+> [!TIP]
+> **Check before you go on.** GitHub → Settings → **Environments** lists `Dev` and `Prod`, `gh variable list` shows `AUTO_DEPLOY` as `Dev Prod`, and Actions → **Deploy** has a green run on `Dev` and on `Prod`. A pull request from `Dev` into `Prod` waits for your approval before it deploys.
 
 **Installed. Now test what you built:**
 

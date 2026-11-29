@@ -153,30 +153,37 @@
     wrap.append(btn);
   }
 
-  // The step map on the Quick Install Guide: a sticky row of numbered dots, one per step,
-  // that shows where you are and which steps you ticked as done (kept in this browser only).
-  const stepAnchors = [...body.querySelectorAll('a[id^="step-"]')].filter(a => /^step-\d+$/.test(a.id));
+  // The step map on the Quick Install Guide, and the same for the use case scenarios
+  // (TRY-IT): a sticky row of numbered dots, one per step or scenario, that shows where
+  // you are and which ones you ticked as done (kept in this browser only).
+  const kinds = [
+    { prefix: "step", label: "Steps", aria: "Install steps", titleCol: 1, done: (n) => `I see this: step ${n} is done` },
+    { prefix: "scenario", label: "Scenarios", aria: "Use case scenarios", titleCol: 2, done: (n) => `I see this: scenario ${n} works` },
+  ];
+  for (const kind of kinds) {
+  const pre = kind.prefix + "-";
+  const stepAnchors = [...body.querySelectorAll(`a[id^="${pre}"]`)].filter(a => new RegExp(`^${pre}\\d+$`).test(a.id));
   if (stepAnchors.length > 3) {
-    const KEY = "cai-steps-done:" + location.pathname;
+    const KEY = (kind.prefix === "step" ? "cai-steps-done:" : "cai-scenarios-done:") + location.pathname;
     const load = () => { try { return new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch (e) { return new Set(); } };
     const save = (set) => { try { localStorage.setItem(KEY, JSON.stringify([...set])); } catch (e) {} };
     const done = load();
     const optional = new Set(), titles = {};
     for (const row of body.querySelectorAll("table tr")) {
       const cells = row.querySelectorAll("td");
-      const link = cells[0] && cells[0].querySelector('a[href^="#step-"]');
+      const link = cells[0] && cells[0].querySelector(`a[href^="#${pre}"]`);
       if (link && cells.length >= 4) {
-        const n = link.getAttribute("href").slice(6);
-        titles[n] = cells[1].textContent.trim();
-        if (/optional/i.test(cells[3].textContent)) optional.add(n);
+        const n = link.getAttribute("href").slice(pre.length + 1);
+        titles[n] = cells[kind.titleCol].textContent.trim();
+        if (kind.prefix === "step" && /optional/i.test(cells[3].textContent)) optional.add(n);
       }
     }
     const rail = document.createElement("nav");
     rail.className = "step-rail";
-    rail.setAttribute("aria-label", "Install steps");
-    rail.innerHTML = '<span class="lbl">Steps</span>' + stepAnchors.map(a => {
-      const n = a.id.slice(5);
-      return `<a href="#step-${n}" data-n="${n}" class="${optional.has(n) ? "opt" : ""}" title="${n}. ${(titles[n] || "").replace(/"/g, "&quot;")}${optional.has(n) ? " (optional)" : ""}">${n}</a>`;
+    rail.setAttribute("aria-label", kind.aria);
+    rail.innerHTML = `<span class="lbl">${kind.label}</span>` + stepAnchors.map(a => {
+      const n = a.id.slice(pre.length);
+      return `<a href="#${pre}${n}" data-n="${n}" class="${optional.has(n) ? "opt" : ""}" title="${n}. ${(titles[n] || "").replace(/"/g, "&quot;")}${optional.has(n) ? " (optional)" : ""}">${n}</a>`;
     }).join("") + '<span class="count"></span>';
     const nav = body.querySelector(".site-nav");
     (nav || body.firstChild).after(rail);
@@ -190,7 +197,7 @@
     const blockOf = (a) => (a.parentElement && a.parentElement.tagName === "P" && a.parentElement.textContent.trim() === "") ? a.parentElement : a;
     const starts = new Set(stepAnchors.map(blockOf));
     for (const a of stepAnchors) {
-      const n = a.id.slice(5);
+      const n = a.id.slice(pre.length);
       let el = blockOf(a).nextElementSibling, box = null;
       while (el && !starts.has(el)) {
         if (el.classList && el.classList.contains("callout") && /Check before you go on/.test(el.textContent)) box = el;
@@ -199,7 +206,7 @@
       if (!box) continue;
       const label = document.createElement("label");
       label.className = "step-done";
-      label.innerHTML = `<input type="checkbox"> I see this: step ${n} is done`;
+      label.innerHTML = `<input type="checkbox"> ${kind.done(n)}`;
       const cb = label.querySelector("input");
       cb.checked = done.has(n);
       cb.addEventListener("change", () => { cb.checked ? done.add(n) : done.delete(n); save(done); paint(); });
@@ -209,10 +216,11 @@
     const current = () => {
       let cur = stepAnchors[0];
       for (const a of stepAnchors) if (a.getBoundingClientRect().top < 120) cur = a;
-      for (const d of dots) d.classList.toggle("cur", "step-" + d.dataset.n === cur.id);
+      for (const d of dots) d.classList.toggle("cur", pre + d.dataset.n === cur.id);
     };
     addEventListener("scroll", current, { passive: true });
     paint(); current();
+  }
   }
 
   // Mermaid diagrams, drawn the way GitHub draws them.
