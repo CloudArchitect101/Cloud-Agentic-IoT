@@ -100,11 +100,24 @@ manifest_dir=$(mktemp -d)
 sf project generate manifest --source-dir force-app --output-dir "$manifest_dir" --name package >/dev/null
 # Agent Script agents (aiAuthoringBundles/) are published, not deployed:
 # `sf agent publish authoring-bundle` compiles the script, creates the agent
-# and its version, then deploys the bundle (scripts/publish-portal-agent.sh).
-node -e '
-  const fs = require("fs"); const f = process.argv[1];
-  fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(/\s*<types>(?:(?!<\/types>)[\s\S])*<name>AiAuthoringBundle<\/name>\s*<\/types>/, ""));
-' "$manifest_dir/package.xml"
+# and its version, then deploys the bundle (scripts/publish-agent.sh).
+# A permission set that opens an agent (<agentAccesses>) names the agent's
+# Bot, and Salesforce refuses it, failing the whole deploy, while the org has
+# no such agent: on an empty org, before the first publish. Such a set waits
+# here and scripts/publish-agent.sh deploys it right after the publish. Once
+# the agent exists, every deploy ships it as usual.
+held=()
+while read -r set agents; do
+  [ -n "$set" ] || continue
+  for agent in $agents; do
+    if ! sf_agent_exists "$org" "$agent"; then
+      held+=("$set")
+      note "Permission set $set waits for agent $agent, which $org does not have yet: scripts/publish-agent.sh $ENV $agent deploys it after publishing the agent."
+      break
+    fi
+  done
+done < <(node scripts/lib/agent-access.js list force-app)
+node scripts/lib/agent-access.js strip "$manifest_dir/package.xml" ${held[@]+"${held[@]}"}
 deploy_flags=(--manifest "$manifest_dir/package.xml"
   --post-destructive-changes manifest/destructiveChangesPost.xml --ignore-warnings
   --target-org "$org")

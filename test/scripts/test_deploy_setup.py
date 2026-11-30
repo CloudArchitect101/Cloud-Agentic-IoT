@@ -175,11 +175,17 @@ FAKE_SF = textwrap.dedent(r'''
     if args[:2] == ['org', 'display']:
         print(json.dumps({'status': 0, 'result': {'username': org['username'], 'id': org['id']}}))
     elif args[:3] == ['project', 'deploy', 'start']:
+        if '--manifest' in args:
+            with open(args[args.index('--manifest') + 1]) as f, open(os.path.join(state_dir, 'deployed.xml'), 'w') as out:
+                out.write(f.read())
         print('Deployed.')
     elif args[:3] == ['project', 'deploy', 'validate']:
         print(json.dumps({'status': 0, 'result': {'id': '0AfVALIDATION'}}))
     elif args[:3] in (['project', 'deploy', 'resume'], ['project', 'deploy', 'quick']):
         print('Done.')
+    elif args[:2] == ['data', 'query'] and 'FROM BotDefinition' in args[args.index('--query') + 1]:
+        size = 1 if os.path.exists(os.path.join(state_dir, 'agent-exists')) else 0
+        print(json.dumps({'status': 0, 'result': {'totalSize': size, 'records': []}}))
     elif args[:2] == ['data', 'query']:
         size = 1 if os.path.exists(os.path.join(state_dir, 'callers-exist')) else 0
         print(json.dumps({'status': 0, 'result': {'totalSize': size, 'records': []}}))
@@ -189,8 +195,15 @@ FAKE_SF = textwrap.dedent(r'''
         print('Compiled successfully.')
     elif args[:3] == ['project', 'generate', 'manifest']:
         out = args[args.index('--output-dir') + 1]
+        source = args[args.index('--source-dir') + 1]
+        sets = sorted(n[:-len('.permissionset-meta.xml')] for _, _, files in os.walk(source) for n in files
+                      if n.endswith('.permissionset-meta.xml'))
         with open(os.path.join(out, 'package.xml'), 'w') as f:
-            f.write('<Package/>\n')
+            f.write('<Package>\n')
+            if sets:
+                f.write('    <types>\n' + ''.join(f'        <members>{n}</members>\n' for n in sets)
+                        + '        <name>PermissionSet</name>\n    </types>\n')
+            f.write('</Package>\n')
     else:
         sys.stderr.write('fake sf: no answer prepared for: ' + ' '.join(args) + '\n')
         sys.exit(2)
@@ -413,6 +426,40 @@ class DeploySalesforceGuards(SetupFixture):
             apex = f.read()
         self.assertIn("'Patient_Portal_User', 'Patient_Portal_Agent'", apex)
         self.assertIn('NOT IN (SELECT AssigneeId FROM PermissionSetAssignment WHERE PermissionSetId = :callers)', apex)
+
+    AGENT_SET = ('<?xml version="1.0" encoding="UTF-8"?>\n<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">\n'
+                 '    <label>Patient Care Agent</label>\n    <agentAccesses>\n        <agentName>Patient_Care_Agent</agentName>\n'
+                 '        <enabled>true</enabled>\n    </agentAccesses>\n</PermissionSet>\n')
+
+    def with_agent_set(self):
+        self.write('force-app/main/default/permissionsets/Patient_Care_Agent.permissionset-meta.xml', self.AGENT_SET)
+        self.write('force-app/main/default/permissionsets/Device_Integration.permissionset-meta.xml',
+                   '<PermissionSet><label>Device Integration</label></PermissionSet>\n')
+        subprocess.run(self.git + ['add', '-A'], check=True)
+        subprocess.run(self.git + ['commit', '-q', '--no-verify', '-m', 'agent set'], check=True)
+
+    def deployed_manifest(self):
+        with open(os.path.join(self.state_dir, 'deployed.xml')) as f:
+            return f.read()
+
+    def test_a_permission_set_that_opens_a_missing_agent_waits_for_the_publish(self):
+        # Nov 30, empty org: "In field: botDefinition - no Bot named
+        # Patient_Care_Agent found" failed the whole first deploy.
+        self.with_agent_set()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        manifest = self.deployed_manifest()
+        self.assertIn('<members>Device_Integration</members>', manifest)
+        self.assertNotIn('<members>Patient_Care_Agent</members>', manifest)
+        self.assertIn('scripts/publish-agent.sh Dev Patient_Care_Agent', out)
+
+    def test_once_the_agent_exists_its_permission_set_deploys_as_usual(self):
+        self.with_agent_set()
+        open(os.path.join(self.state_dir, 'agent-exists'), 'w').close()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertIn('<members>Patient_Care_Agent</members>', self.deployed_manifest())
+        self.assertNotIn('waits for agent', out)
 
     def test_without_the_aws_callers_set_no_portal_user_is_touched(self):
         code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')

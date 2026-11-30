@@ -2,8 +2,8 @@
 #
 # install.sh - the Quick install's deploy in one run: seed the settings, check,
 # deploy AWS and Salesforce, give the people their permission sets, publish the
-# agent on a first install, then print every value the remaining Setup steps
-# ask for.
+# agent on a first install (then its permission set, which needs it), then
+# print every value the remaining Setup steps ask for.
 #
 #   scripts/install.sh Dev
 #   DATA_CLOUD_READER_USER=cloud-agentic-iot-data-cloud-reader scripts/install.sh Dev
@@ -133,7 +133,9 @@ if [ "${SKIP_BOOTSTRAP:-}" != "yes" ]; then
 fi
 
 step "Permission sets"
-for set in Device_Platform_Admin Platform_Usage_Viewer Patient_Care_Agent AWS_IoT_Relay_Credential_Reader AWS_IoT_Relay_Callers; do
+# Patient_Care_Agent comes after the agent is published, below: it opens the
+# agent, so on a first install it only exists once the agent does.
+for set in Device_Platform_Admin Platform_Usage_Viewer AWS_IoT_Relay_Credential_Reader AWS_IoT_Relay_Callers; do
   assign "$set"
 done
 integration=$(aws ssm get-parameter --name "/$PROJECT/salesforce/username" --query Parameter.Value --output text 2>/dev/null || true)
@@ -185,6 +187,17 @@ else
     *) note "Patient_Care_Agent already has an active version, so it was not published again. To replace it with the repo's copy (this drops actions added by hand in Agentforce Builder), run again with REPUBLISH_AGENT=yes." ;;
   esac
 fi
+
+# The agent's own permission set: it opens the agent, so Salesforce takes it
+# only once the agent exists. deploy-salesforce.sh holds it back on an org
+# without the agent and publish-agent.sh deploys it after publishing.
+step "The agent's permission set"
+if [ "$(count "SELECT Id FROM PermissionSet WHERE Name = 'Patient_Care_Agent'")" = "0" ]; then
+  warn "The org has no Patient_Care_Agent permission set yet: it deploys right after the agent is published. Publish it (run this script again with REPUBLISH_AGENT=yes), then run this script again."
+else
+  assign Patient_Care_Agent
+fi
+endstep
 
 step "Values for the Setup steps"
 out() {   # out <label> <stack dir> <output key>
