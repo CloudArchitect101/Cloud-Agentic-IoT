@@ -232,6 +232,7 @@ Then on the user's page: **Permission Set License Assignments** → Edit Assignm
 |---|---|
 | Name | `Cloud Agentic IoT Integration` |
 | OAuth | **Enable OAuth**, scopes `api` and `refresh_token, offline_access` |
+| Callback URL | `http://localhost:1717/OauthRedirect` |
 | JWT | **Enable JWT Bearer Flow**, upload `scripts/server-integration.crt` |
 
 Save, and copy its **Consumer Key** for step 6.
