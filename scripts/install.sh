@@ -70,7 +70,7 @@ assign() {   # assign <permission set> [username]: once, and only if the set exi
   local set="$1" user="${2:-}" who
   who="${user:-you}"
   if [ "$(count "SELECT Id FROM PermissionSet WHERE Name = '$set'")" = "0" ]; then
-    warn "The org has no $set yet, so $who did not get it. Create it (docs/INSTALL.md, step 7d), then run this script again."
+    warn "The org has no $set yet, so $who did not get it. It comes from scripts/bootstrap-salesforce.sh, which this script runs first: see its message above, fix what it names and run this script again."
     return 0
   fi
   # For another user, ask first. For you, the CLI's own "Duplicate" answer says so.
@@ -141,6 +141,10 @@ done
 integration=$(aws ssm get-parameter --name "/$PROJECT/salesforce/username" --query Parameter.Value --output text 2>/dev/null || true)
 if [ -n "$integration" ] && [ "$integration" != "placeholder" ]; then
   assign Device_Integration "$integration"
+  # Readings it writes fire triggers that call AWS as this user, through the
+  # AWS_IoT_Relay credential that bootstrap-salesforce.sh made just above.
+  assign AWS_IoT_Relay_Callers "$integration"
+  assign AWS_IoT_Relay_Credential_Reader "$integration"
 else
   warn "No integration username in SSM yet: create the integration user (docs/INSTALL.md, step 5b) and run this script again."
 fi

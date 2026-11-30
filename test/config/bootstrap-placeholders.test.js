@@ -71,7 +71,9 @@ test('the one-time script refuses to run in the pipeline, before it asks the org
   const script = read('scripts/bootstrap-salesforce.sh').split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
   const refusal = script.search(/^in_ci && die /m);
   assert.ok(refusal > 0, 'no in_ci refusal');
-  assert.ok(refusal < script.indexOf('sf data query'), 'the refusal comes after the first org call');
+  const firstOrgCall = script.search(/\bsf (data query|org list metadata)\b/);
+  assert.ok(firstOrgCall > 0, 'no org call found');
+  assert.ok(refusal < firstOrgCall, 'the refusal comes after the first org call');
   assert.ok(refusal < script.indexOf('sf project deploy'), 'the refusal comes after the deploy');
 });
 

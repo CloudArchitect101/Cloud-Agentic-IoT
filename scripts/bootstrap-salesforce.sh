@@ -73,24 +73,33 @@ need sf "Install the Salesforce CLI - see docs/SETUP.md."
 need jq "It reads the CLI's JSON output."
 cd "$REPO_ROOT"
 
-# has <what> <SOQL>: true when the org has a row. A failed or unreadable
-# query stops the script: guessing "missing" could overwrite a working piece.
+# has <what> <metadata type> <name>: true when the org has that component.
+# It asks the Metadata API (listMetadata), which answers for every type this
+# script deploys. A SOQL query does not: on a new Developer Edition org
+# `SELECT ... FROM ExternalCredential` failed, so the first install stopped
+# here (docs/TROUBLESHOOTING.md, Nov 30). A failed or unreadable answer
+# stops the script: guessing "missing" could overwrite a working piece.
 has() {
-  local out n
-  out=$(sf data query --target-org "$ORG" --json --query "$2" 2>/dev/null) \
+  local out found
+  out=$(sf org list metadata --metadata-type "$2" --target-org "$ORG" --json 2>/dev/null) \
     || die "Could not ask $ORG whether it has $1, so nothing was deployed. Is the alias right and are you signed in (sf org display --target-org $ORG)?"
-  n=$(printf '%s' "$out" | jq -r '.result.totalSize // empty' 2>/dev/null) || n=""
-  [[ "$n" =~ ^[0-9]+$ ]] || die "Could not read $ORG's answer about $1, so nothing was deployed."
-  [ "$n" != "0" ]
+  found=$(printf '%s' "$out" | jq -r --arg name "$3" \
+    '.result | if type == "array" then . elif type == "object" then [.] else [] end
+     | map(.fullName) | index($name) != null' 2>/dev/null) || found=""
+  case "$found" in
+    true) return 0 ;;
+    false) return 1 ;;
+    *) die "Could not read $ORG's answer about $1, so nothing was deployed." ;;
+  esac
 }
 
 step "What $ORG already has"
 deploy_external=false; deploy_named=false; deploy_callers=false
 has_external=false
-if has "the external credential $EXTERNAL" "SELECT Id FROM ExternalCredential WHERE DeveloperName = '$EXTERNAL'"; then
+if has "the external credential $EXTERNAL" ExternalCredential "$EXTERNAL"; then
   has_external=true
 fi
-if has "the named credential $CREDENTIAL" "SELECT Id FROM NamedCredential WHERE DeveloperName = '$CREDENTIAL'"; then
+if has "the named credential $CREDENTIAL" NamedCredential "$CREDENTIAL"; then
   # A named credential that works may sit on an external credential of any
   # name, so neither is touched.
   echo "  named credential $CREDENTIAL: exists, left as it is (with its external credential)"
@@ -104,7 +113,7 @@ else
     echo "  external credential $EXTERNAL: missing, will be created"
   fi
 fi
-if has "the permission set $CALLERS" "SELECT Id FROM PermissionSet WHERE Name = '$CALLERS'"; then
+if has "the permission set $CALLERS" PermissionSet "$CALLERS"; then
   echo "  permission set $CALLERS: exists, left as it is"
 elif [ "$has_external" = true ] || [ "$deploy_external" = true ]; then
   deploy_callers=true
@@ -112,7 +121,7 @@ elif [ "$has_external" = true ] || [ "$deploy_external" = true ]; then
 else
   # The set names the principal of an external credential called AWS_IoT_Relay_Credential;
   # this org's has another name, so the set would not deploy.
-  warn "$ORG has no permission set $CALLERS, and its external credential is not named $EXTERNAL, so the set was not created. Make it in Setup (docs/INSTALL.md, step 7d)."
+  warn "$ORG has no permission set $CALLERS, and its external credential is not named $EXTERNAL, so the set was not created. Make it in Setup (docs/TROUBLESHOOTING.md, Making the AWS_IoT_Relay credential by hand)."
 fi
 endstep
 
@@ -172,5 +181,5 @@ fi
 if [ "$deploy_named" = true ] && [ -z "$URL" ]; then
   echo "  - Named Credentials -> $CREDENTIAL: replace the URL $DUMMY_URL with the one install.sh printed as \"Step 7c\"."
 fi
-echo "  - Assign $CALLERS to the integration user, and to each care team member (step 7d)."
+echo "  - scripts/install.sh gives $CALLERS to you and to the integration user; give it to each care team member too (step 7d)."
 note "Running this again is safe: it creates only what is missing and never changes what exists."

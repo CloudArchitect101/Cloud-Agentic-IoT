@@ -21,14 +21,19 @@ FAKE_SF = textwrap.dedent(r'''
     state = json.load(open(os.path.join(out, 'state.json')))
     open(os.path.join(out, 'calls.log'), 'a').write(' '.join(args) + '\n')
     if args[:2] == ['data', 'query']:
-        query = args[args.index('--query') + 1]
-        kind = re.search(r'FROM (\w+)', query).group(1)
-        name = re.search(r"= '([^']+)'", query).group(1)
+        # Nov 30, a new Developer Edition org: SOQL on ExternalCredential failed.
+        sys.stderr.write('INVALID_TYPE: sObject type ExternalCredential is not supported\n'); sys.exit(1)
+    if args[:3] == ['org', 'list', 'metadata']:
+        kind = args[args.index('--metadata-type') + 1]
         if state.get('query_fails') == kind:
             sys.stderr.write('INVALID_SESSION_ID\n'); sys.exit(1)
         if state.get('garbled') == kind:
             print('not json'); sys.exit(0)
-        print(json.dumps({'result': {'totalSize': 1 if name in state.get(kind, []) else 0}}))
+        names = state.get(kind, []) + state.get('others', [])
+        rows = [{'fullName': n, 'type': kind} for n in names]
+        # The CLI answers one component as an object, none as no result at all.
+        result = rows if len(rows) > 1 else (rows[0] if rows else None)
+        print(json.dumps({'status': 0, 'result': result} if result is not None else {'status': 0}))
         sys.exit(0)
     if args[:3] == ['project', 'deploy', 'start']:
         shutil.copytree(args[args.index('--metadata-dir') + 1], os.path.join(out, 'deployed'))
@@ -138,7 +143,7 @@ class BootstrapSalesforceTest(unittest.TestCase):
         result = self.run_script('my-org')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIsNone(self.deployed())
-        self.assertIn('step 7d', result.stderr)
+        self.assertIn('Making the AWS_IoT_Relay credential by hand', result.stderr)
 
     def test_only_the_missing_permission_set_is_created(self):
         self.org(ExternalCredential=['AWS_IoT_Relay_Credential'], NamedCredential=['AWS_IoT_Relay'])
@@ -164,6 +169,29 @@ class BootstrapSalesforceTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIsNone(self.deployed())
                 self.assertIn('nothing was deployed', result.stderr)
+
+    def test_asks_the_metadata_api_never_soql(self):
+        # SOQL on ExternalCredential fails on a new org (the fake refuses it
+        # as the org did); the Metadata API answers for every type.
+        result = self.run_script('my-org')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(call.startswith('data query') for call in self.calls()))
+        self.assertEqual(sorted(c.split('--metadata-type ')[1].split()[0] for c in self.calls()
+                                if c.startswith('org list metadata')),
+                         ['ExternalCredential', 'NamedCredential', 'PermissionSet'])
+
+    def test_a_name_must_match_exactly_among_many(self):
+        # Other components of the same type, one with a longer name, are not ours.
+        self.org(others=['AWS_IoT_Relay_Callers_Old', 'AWS_IoT_Relay_Credential2', 'Device_Integration'])
+        result = self.run_script('my-org')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.deployed()), 4)
+        self.org(ExternalCredential=['AWS_IoT_Relay_Credential'], NamedCredential=['AWS_IoT_Relay'],
+                 PermissionSet=['AWS_IoT_Relay_Callers'], others=['Device_Integration'])
+        shutil.rmtree(os.path.join(self.state, 'deployed'))
+        result = self.run_script('my-org')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(self.deployed())
 
     def test_the_pipeline_cannot_run_it(self):
         result = self.run_script('my-org', GITHUB_ACTIONS='true')
