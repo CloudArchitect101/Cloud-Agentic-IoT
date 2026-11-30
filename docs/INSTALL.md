@@ -332,23 +332,7 @@ aws iam create-access-key --user-name "$CALLER"
 
 **c. Check the named credential.** **Named Credentials** → `AWS_IoT_Relay`: the URL is the named credential URL that step 6 printed, the external credential is the one from b, and **Enabled for Callouts** and **Generate Authorization Header** are both on.
 
-**d. Who may use it.** Give the integration user `AWS_IoT_Relay_Callers` and `AWS_IoT_Relay_Credential_Reader` (step 6 gave both to you):
-
-**Fill in first:**
-- `INTEGRATION_USER='<integration username>'`: the integration user's username from 5b. Example: `INTEGRATION_USER='integration@iot-dev.jsmith.com'`. To look it up, paste this into your terminal:
-
-  ```bash
-  sf data query --target-org "$NAME" \
-    --query "SELECT Username FROM User WHERE Profile.Name = 'Salesforce API Only System Integrations' AND IsActive = true"
-  ```
-
-**Paste into your terminal.** Once per org.
-
-```bash
-INTEGRATION_USER='<integration username>'
-sf org assign permset --name AWS_IoT_Relay_Callers --on-behalf-of "$INTEGRATION_USER" --target-org "$NAME"
-sf org assign permset --name AWS_IoT_Relay_Credential_Reader --on-behalf-of "$INTEGRATION_USER" --target-org "$NAME"
-```
+**d. Who may use it.** Nothing to do: step 6 gave `AWS_IoT_Relay_Callers` and `AWS_IoT_Relay_Credential_Reader` to you and to the integration user. If step 6 warned that the org has no `AWS_IoT_Relay_Callers`, run `scripts/install.sh Dev` again.
 
 Every care team member who uses the agent also needs it: `sf org assign permset --name AWS_IoT_Relay_Callers --on-behalf-of '<username>' --target-org "$NAME"`.
 

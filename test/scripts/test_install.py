@@ -259,8 +259,9 @@ class InstallTest(unittest.TestCase):
     def test_assigns_permission_sets_once_and_reports_a_missing_one(self):
         result, _, state = self.run_install()
         self.assertEqual(result.returncode, 0, result.stderr)
-        for name in ['Device_Platform_Admin', 'Platform_Usage_Viewer', 'Patient_Care_Agent', 'AWS_IoT_Relay_Credential_Reader']:
+        for name in ['Device_Platform_Admin', 'Platform_Usage_Viewer', 'Patient_Care_Agent']:
             self.assertEqual(state['assigned'][name], ['me'])
+        self.assertEqual(sorted(state['assigned']['AWS_IoT_Relay_Credential_Reader']), ['integration@iot-dev.example.com', 'me'])
         self.assertEqual(state['assigned']['Device_Integration'], ['integration@iot-dev.example.com'])
         self.assertNotIn('AWS_IoT_Relay_Callers', state['assigned'])
         self.assertIn('no AWS_IoT_Relay_Callers yet', result.stderr)
@@ -272,10 +273,12 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(state['assigned']['Device_Platform_Admin'], ['me'])
         self.assertEqual(state['assigned']['Device_Integration'], ['integration@iot-dev.example.com'])
-        self.assertEqual(sorted(state['assigned']['AWS_IoT_Relay_Callers']), ['autoproc', 'me'])
+        self.assertEqual(sorted(state['assigned']['AWS_IoT_Relay_Callers']),
+                         ['autoproc', 'integration@iot-dev.example.com', 'me'])
         # The Automated Process user's callouts need the credential Read too,
         # which lives in the repo set, not in AWS_IoT_Relay_Callers.
-        self.assertEqual(sorted(state['assigned']['AWS_IoT_Relay_Credential_Reader']), ['autoproc', 'me'])
+        self.assertEqual(sorted(state['assigned']['AWS_IoT_Relay_Credential_Reader']),
+                         ['autoproc', 'integration@iot-dev.example.com', 'me'])
         self.assertIn('already holds Device_Platform_Admin', result.stdout)
 
         # A third run changes nothing.
@@ -283,6 +286,22 @@ class InstallTest(unittest.TestCase):
         result, calls, _ = self.run_install()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(c.startswith('sf apex run') for c in calls))
+
+    def test_one_run_on_an_empty_org_gives_the_aws_callers_set_to_you_and_the_integration_user(self):
+        # Nov 30, a new org: the set comes from bootstrap-salesforce.sh, which
+        # runs after the deploy, so the assignments must come after it too.
+        self._write(os.path.join(self.repo, 'scripts', 'bootstrap-salesforce.sh'), STUB + textwrap.dedent('''\
+            python3 - <<'PY'
+            import json, os
+            p = os.path.join(os.environ['FAKE_STATE'], 'state.json')
+            s = json.load(open(p)); s['permsets'].append('AWS_IoT_Relay_Callers'); json.dump(s, open(p, 'w'))
+            PY
+            '''))
+        result, _, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(state['assigned']['AWS_IoT_Relay_Callers']),
+                         ['autoproc', 'integration@iot-dev.example.com', 'me'])
+        self.assertNotIn('no AWS_IoT_Relay_Callers yet', result.stderr)
 
     def test_the_agents_permission_set_is_assigned_after_the_agent_is_published(self):
         # Salesforce takes Patient_Care_Agent only once the agent exists

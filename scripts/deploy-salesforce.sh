@@ -167,7 +167,8 @@ if [ "$paired" = true ]; then record_deployed_commit salesforce; fi
 # The integration user writes the readings, so the triggers they fire (a
 # temperature alert Case moving the queue indicator) call AWS as that
 # user, through the hand-made AWS_IoT_Relay credential. Give it the callers'
-# permission set once that exists (docs/INSTALL-GUIDE.md, Stage 2 part d).
+# permission set once that exists (scripts/bootstrap-salesforce.sh creates it;
+# install.sh runs that right after this deploy).
 if [ "$paired" = true ]; then
   step "Let the integration user call AWS"
   integration=$(aws ssm get-parameter --name "/$PROJECT/salesforce/username" --query Parameter.Value --output text 2>/dev/null || true)
@@ -176,7 +177,7 @@ if [ "$paired" = true ]; then
   if [ -z "$integration" ] || [ "$integration" = "placeholder" ]; then
     warn "No integration username in SSM yet, so AWS_IoT_Relay_Callers was not assigned. Run scripts/seed-ssm.sh $ENV, then deploy again."
   elif [ "$callers" = "0" ]; then
-    warn "The org has no AWS_IoT_Relay_Callers permission set yet (an admin creates it once, with one command: docs/INSTALL-GUIDE.md, Stage 2). Until it does and $integration holds it, a temperature alert Case cannot move the queue indicator: \"couldn't access the credential\"."
+    warn "The org has no AWS_IoT_Relay_Callers permission set yet. scripts/install.sh creates it right after this deploy and gives it to $integration. Until $integration holds it, a temperature alert Case cannot move the queue indicator: \"couldn't access the credential\"."
   else
     held=$(sf data query --target-org "$org" --json \
       --query "SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name = 'AWS_IoT_Relay_Callers' AND Assignee.Username = '$integration'" 2>/dev/null | jq -r '.result.totalSize // 0' || echo 0)
