@@ -106,18 +106,18 @@ sf project generate manifest --source-dir force-app --output-dir "$manifest_dir"
 # no such agent: on an empty org, before the first publish. Such a set waits
 # here and scripts/publish-agent.sh deploys it right after the publish. Once
 # the agent exists, every deploy ships it as usual.
-held=()
+waiting_sets=()
 while read -r set agents; do
   [ -n "$set" ] || continue
   for agent in $agents; do
     if ! sf_agent_exists "$org" "$agent"; then
-      held+=("$set")
+      waiting_sets+=("$set")
       note "Permission set $set waits for agent $agent, which $org does not have yet: scripts/publish-agent.sh $ENV $agent deploys it after publishing the agent."
       break
     fi
   done
 done < <(node scripts/lib/agent-access.js list force-app)
-node scripts/lib/agent-access.js strip "$manifest_dir/package.xml" ${held[@]+"${held[@]}"}
+node scripts/lib/agent-access.js strip "$manifest_dir/package.xml" ${waiting_sets[@]+"${waiting_sets[@]}"}
 deploy_flags=(--manifest "$manifest_dir/package.xml"
   --post-destructive-changes manifest/destructiveChangesPost.xml --ignore-warnings
   --target-org "$org")
