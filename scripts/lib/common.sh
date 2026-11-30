@@ -202,6 +202,15 @@ assert_sf_org() {   # assert_sf_org <alias> <org id> [--dry-run]
   fi
 }
 
+# Agents are published, not deployed, so a permission set that opens one can
+# only deploy once the org has its Bot (scripts/lib/agent-access.js).
+sf_agent_exists() {   # sf_agent_exists <org> <agent>: true when the org has that agent
+  local out
+  out=$(sf data query --target-org "$1" --json \
+    --query "SELECT Id FROM BotDefinition WHERE DeveloperName = '$2'" 2>/dev/null) || return 1
+  [ "$(jq -r '.result.totalSize // 0' <<< "$out" 2>/dev/null)" != "0" ]
+}
+
 stack_output() {   # stack_output <stack> <output key>
   aws cloudformation describe-stacks --stack-name "$1" \
     --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text 2>/dev/null || true

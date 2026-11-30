@@ -5,7 +5,10 @@
     <hasActivationRequired>false</hasActivationRequired>
     <!-- Which employee agent assigned users may open (PermissionSet
          agentAccesses, API 63.0 and later). The agent ships as Agent Script
-         in aiAuthoringBundles/Patient_Care_Agent. -->
+         in aiAuthoringBundles/Patient_Care_Agent. Salesforce refuses this
+         whole set while the org has no agent of that name, so on an empty
+         org deploy-salesforce.sh holds it back and publish-agent.sh deploys
+         it after publishing (scripts/lib/agent-access.js). -->
     <agentAccesses>
         <agentName>Patient_Care_Agent</agentName>
         <enabled>true</enabled>

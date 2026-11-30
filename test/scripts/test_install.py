@@ -284,6 +284,24 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(c.startswith('sf apex run') for c in calls))
 
+    def test_the_agents_permission_set_is_assigned_after_the_agent_is_published(self):
+        # Salesforce takes Patient_Care_Agent only once the agent exists
+        # (publish-agent.sh deploys it), so it is assigned after the publish.
+        result, calls, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        publish = next(i for i, c in enumerate(calls) if c.startswith('publish-agent.sh'))
+        assign = next(i for i, c in enumerate(calls) if c.startswith('sf org assign permset --name Patient_Care_Agent '))
+        self.assertLess(publish, assign)
+        self.assertEqual(state['assigned']['Patient_Care_Agent'], ['me'])
+
+    def test_without_the_agents_permission_set_the_install_says_how_to_get_it(self):
+        self.state['permsets'].remove('Patient_Care_Agent')
+        result, _, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('Patient_Care_Agent', state['assigned'])
+        self.assertIn('deploys right after the agent is published', result.stderr)
+        self.assertNotIn('no Patient_Care_Agent yet, so you did not get it', result.stderr)
+
     def test_waits_for_a_real_integration_username(self):
         self.state['ssm'] = {'/cloud-agentic-iot/salesforce/username': 'placeholder'}
         result, _, state = self.run_install()
