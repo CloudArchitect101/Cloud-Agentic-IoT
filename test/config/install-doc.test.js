@@ -96,3 +96,17 @@ test('the Quick install reads as one straight path: no optional steps, choices o
   assert.match(fs.readFileSync(path.join(__dirname, '../../docs/TROUBLESHOOTING.md'), 'utf8'), /<a id="install-steps"><\/a>/);
   assert.match(fs.readFileSync(path.join(__dirname, '../../docs/INSTALL-GUIDE.md'), 'utf8'), /<a id="quick-install-explained"><\/a>/);
 });
+
+// Nov 30: with enhanced domains (every org since Winter '24) Salesforce names
+// the Experience Cloud site from My Domain, and Enable Digital Experiences
+// shows no domain field. No doc may ask you to pick one.
+test('no doc asks you to pick a domain when enabling Digital Experiences', () => {
+  const docs = path.join(__dirname, '../../docs');
+  for (const name of fs.readdirSync(docs).filter((f) => f.endsWith('.md'))) {
+    const text = fs.readFileSync(path.join(docs, name), 'utf8');
+    if (name === 'TROUBLESHOOTING.md') continue; // records the old wording
+    assert.doesNotMatch(text, /pick a domain/i, `${name} still says "pick a domain"`);
+  }
+  const quick = fs.readFileSync(file, 'utf8');
+  assert.match(quick, /\*\*Enable Digital Experiences\*\*, then turn on \*\*Allow using standard external profiles/);
+});

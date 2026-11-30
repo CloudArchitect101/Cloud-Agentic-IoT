@@ -304,6 +304,12 @@ Check the install: `aws agent-toolkit list-available-skills --region us-east-1 -
 | Nov 30 | Vitaly, reading the Quick Install Guide's tools table ("uv ... MCP server (step 11)"), asked whether any doc explains how that MCP server works | The server itself was documented ([GUARDRAILS-AND-MCP.md](GUARDRAILS-AND-MCP.md#the-mcp-server)), but nothing said that `uvx` downloads AWS's MCP Proxy for AWS and a Python to uv's cache on your computer, that nothing is installed in AWS by step 11, what the proxy can do with your credentials, what it costs, or how to check and remove it | Added [How the `smart-ward` connection runs on your computer](INSTALL-GUIDE.md#mcp-on-your-computer) to the Detailed Install Guide, step 11 | `test/config/mcp-proxy-docs.test.js` checks that the section covers the download, its location, security, cost, checking and removal, and that the Quick Install Guide uses the version-pinned `mcp-proxy-for-aws-cli` with `--service lambda` |
 | Nov 30 | Step 11a said "Once per computer", but `smart-ward` showed up only when Claude Code started in the repo folder | `claude mcp add` without `--scope` saves the server in **local** scope, which belongs to the folder it was run in | Step 11a now says "Once, in the repo folder". Local scope is kept on purpose: the device tools load only where you work on this project | The same test pins the wording |
 
+## Digital Experiences domain (Nov 30)
+
+| Date | Problem | Cause | Fix | Guard |
+|---|---|---|---|---|
+| Nov 30 | Step 3 said "Enable Digital Experiences, pick a domain", but Vitaly's new Developer Edition org had no domain field to fill | Older orgs asked for an Experience Cloud domain when you enabled Digital Experiences. Enhanced domains are now on in every org (required since Winter '24), so Salesforce takes the site domain from My Domain (`<My Domain>.my.site.com`) and shows no field. Digital Experiences itself is still off in every new org, production included | Removed "pick a domain" from the Quick Install Guide and PATIENT-PORTAL.md; the Detailed Install Guide, step 3, explains where the domain comes from. The enable switch and the external-profiles switch stay | `test/config/install-doc.test.js` fails if any doc asks you to pick a domain |
+
 ## Docs and navigation (newcomer audit, Nov 19)
 
 | When | Symptom | Root cause | Fix | What prevents it now |

@@ -145,8 +145,9 @@ that have no metadata, in order. Each one is also in
 1. **Licences.** Run the query above. You need at least one Customer
    Community (or Customer Community Login) licence per test patient.
 2. **Digital Experiences.** Setup > Digital Experiences > Settings > Enable
-   Digital Experiences, and pick a domain. The site's metadata deploys only
-   after this. Then Setup > Digital Experiences > Settings > turn on "Allow
+   Digital Experiences. There is no domain to pick: with enhanced domains
+   Salesforce names the site `<My Domain>.my.site.com`. The site's metadata
+   deploys only after this. Then Setup > Digital Experiences > Settings > turn on "Allow
    using standard external profiles for self-registration, user creation, and
    login".
    Without it the portal Apex tests fail with `FIELD_INTEGRITY_EXCEPTION`
