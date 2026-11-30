@@ -513,7 +513,7 @@ Every care team member who uses the agent also needs it: `sf org assign permset 
 - `MCP_URL`: the "Step 11, MCP endpoint" URL step 6 printed. Example: `'https://abc123.lambda-url.us-east-2.on.aws/'`.
 - `REGION`: your Region. Example: `'us-east-2'`.
 
-**Paste into your terminal.** Once per computer.
+**Paste into your terminal.** Once, in the repo folder.
 
 ```bash
 MCP_URL='<MCP endpoint>'
