@@ -121,7 +121,7 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 | AWS CLI 2.32.0+ | Deploys the CloudFormation stacks. 2.32.0 is the first version with `aws login`, the browser sign-in step 4 uses, so no access key is stored on your computer ([AWS docs: Login with console credentials](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html)) |
 | jq | Reads the JSON the two CLIs print, inside the scripts |
 | arduino-cli | Builds and flashes the firmware. `scripts/firmware.sh` wraps it, and the over-the-air pipeline builds with the same script, so the binary you flash and the one the pipeline sends come from one command |
-| uv | Runs `uvx mcp-proxy-for-aws`, which signs Claude Code's calls to the MCP server in step 11 |
+| uv | Runs `uvx mcp-proxy-for-aws-cli`, AWS's open-source proxy that signs Claude Code's calls to the MCP server in step 11. It runs on your computer, not in AWS ([how it works](#mcp-on-your-computer)) |
 | GitHub CLI `gh` | Stores the pipelines' secrets and variables in step 14 without a browser |
 
 **The firmware's libraries.** `esp32:esp32` is Espressif's board support for Arduino. `PubSubClient` is the MQTT client that talks to AWS IoT Core, `ArduinoJson` reads commands and builds readings, `DHT sensor library` reads the DHT11, and `ESP32Servo` drives the servo. The repo's own library, `firmware/libraries/CloudAgenticDevice`, is compiled in from the repo: it holds the connection, the Wi-Fi slots, commands, live mode and over-the-air updates ([firmware/README.md](../firmware/README.md)).
@@ -516,6 +516,62 @@ An Agentforce **service agent** runs as its own agent user, not as the patient, 
 | `send_device_command` | `RESTART`, `CASE_ALERT` or `SET_TELEMETRY_INTERVAL` to one device, through the guardrails |
 
 The tool names still say "room"; they are renamed later. Its function URL's auth type is **`AWS_IAM`**: Lambda checks each request's SigV4 signature before the code runs. MCP clients don't sign SigV4 themselves, so AWS's open-source **MCP Proxy for AWS** (`uvx mcp-proxy-for-aws-cli`) runs locally as a stdio MCP server and signs each request with your `test-cloud-agentic-iot` profile. The stack also creates `McpClientRole`, which may call this URL and nothing else, for a client that should hold no other rights ([GUARDRAILS-AND-MCP.md](GUARDRAILS-AND-MCP.md#the-mcp-server)).
+
+<a id="mcp-on-your-computer"></a>
+
+<details markdown="1">
+<summary><strong>How the <code>smart-ward</code> connection runs on your computer</strong>: what <code>uvx</code> downloads, where it lives, what Claude can do with it, its cost, and how to check or remove it</summary>
+
+**The chain.** Nothing in step 11a is installed in AWS: the Lambda and its function URL were already made by step 6. Step 11a only tells Claude Code how to reach them.
+
+```text
+Claude Code ──stdio──> MCP Proxy for AWS ──HTTPS, SigV4──> function URL ──> mcp-server Lambda
+(your computer)        (your computer, started by uvx)     (AWS, step 6)      (AWS, step 6)
+```
+
+**What `claude mcp add` writes.** One entry named `smart-ward` in `~/.claude.json`: the command `uvx mcp-proxy-for-aws-cli@latest` and its arguments. No key or secret is written, only your profile's name. Without `--scope`, Claude Code saves it in **local** scope: it is yours only, and it loads when Claude Code starts in the repo folder, not in other folders.
+
+**What `uvx` downloads, and where.** When Claude Code starts a session in the repo folder, it runs that command as a child process on your computer. `uvx` runs a Python tool in a throwaway environment without installing it for the whole system:
+
+- **The package**: [`mcp-proxy-for-aws-cli`](https://pypi.org/project/mcp-proxy-for-aws-cli/) from PyPI, AWS's own open-source [MCP Proxy for AWS](https://github.com/aws/mcp-proxy-for-aws) (Apache-2.0). It is the version-pinned build: every dependency is frozen to versions AWS tested, so a fresh download cannot pull in a newer, possibly compromised, dependency. 2.0.0 was the newest on Nov 30, 2026.
+- **Python 3.11 or newer**, which the proxy needs. macOS ships an older `python3`, so the first run may also download a Python that only uv uses.
+- **Where they go**: uv's cache (`uv cache dir` prints it, usually `~/.cache/uv`) and uv's Pythons (`uv python dir`). Together they take a few hundred MB at most. Nothing goes into `/usr/local`, your shell profile or the repo.
+- **`@latest`**: uvx checks PyPI for a newer release when it starts the proxy, and uses the cached copy when there is none. That keeps security fixes coming without a step. To freeze it, write a version instead, for example `mcp-proxy-for-aws-cli@2.0.0`.
+
+**What it does while it runs.** The proxy speaks MCP to Claude Code over stdin and stdout, so it opens no port on your computer. For each request it reads your profile's temporary credentials from `~/.aws`, signs the request with SigV4 for the `lambda` service and your Region, and sends it to the function URL. Your credentials never leave your computer, only the signature does. It stops when Claude Code exits.
+
+**What Claude can do with it.** Only the server's three tools: two read-only lookups (`get_room_status`, `list_rooms_out_of_range`) and `send_device_command` with three commands, one device at a time, checked by the guardrails in `device-command` (below). Claude Code asks you before each tool call unless you allow the tool. The proxy itself adds no tools in this setup.
+
+**Permissions and security.**
+
+| What | How it is limited |
+|---|---|
+| Who can call the URL | Only SigV4-signed requests from an identity with `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`; there is no resource policy, so no other account and nothing unsigned |
+| The profile the proxy signs with | Step 11a uses your `test-cloud-agentic-iot` profile, which can do much more than call this URL. The proxy only signs requests to the URL you gave it, but for a client that should hold nothing else, sign with a profile that assumes `McpClientRole` ([GUARDRAILS-AND-MCP.md](GUARDRAILS-AND-MCP.md#connect-an-mcp-client)) |
+| Commands to boards | Add `--read-only` to the `claude mcp add` line to hide `send_device_command` entirely |
+| What the proxy reports | Its only "telemetry" is the User-Agent header, which names the proxy and the MCP client (for example Claude Code) and goes to our own function URL, nowhere else. `--disable-telemetry` drops the client's name |
+| Device data in answers | `maskPii` and `checkOutput` run on every tool answer before it leaves the Lambda |
+
+**Cost.** The proxy, uv and Python are free. Each tool call is one Lambda run and a few DynamoDB reads, a fraction of a cent, inside the free tier for a test install; `list_rooms_out_of_range` scans the table and is capped by `MaxRoomsScanned`. Claude's own usage is billed by your Claude plan, as any Claude Code session ([COST-MODEL.md](COST-MODEL.md)).
+
+**Check it.**
+
+```bash
+claude mcp list              # smart-ward ... ✓ Connected
+claude mcp get smart-ward    # the command, its arguments and the scope
+uv cache dir                 # where the proxy was downloaded
+```
+
+Inside Claude Code, `/mcp` shows `smart-ward` and its three tools. Ask "which devices are out of range?".
+
+**Remove it.** Nothing in AWS changes; the MCP server stack stays until you delete it.
+
+```bash
+claude mcp remove smart-ward                 # from the repo folder, since it is in local scope
+uv cache clean mcp-proxy-for-aws-cli         # optional: the downloaded proxy
+```
+
+</details>
 
 **Why the guardrails sit where they do.** Every command to a board, from Salesforce or from the MCP server, ends in the `device-command` Lambda, which runs `checkCommand` from `lambda/shared/guardrails.js` before it publishes anything. The rule set fails closed: only the five commands a board takes, only each command's own fields, only the ranges the firmware accepts, at most 200 devices a request. An agent outside Salesforce gets a narrower profile: three commands, one device at a time, and never `WIFI_UPDATE`, which carries credentials. The alternatives were weighed:
 

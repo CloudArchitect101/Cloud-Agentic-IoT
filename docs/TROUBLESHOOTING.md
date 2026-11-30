@@ -46,6 +46,8 @@ The step-by-step "if a step fails" tables stay next to their feature:
 | 9 | The agent answers that the device history can't be read right now | The person asking lacks the **Data Cloud User** permission set (step 9), or the insights have not run yet ([DATA-CLOUD.md](DATA-CLOUD.md#how-the-agent-reads-it)) |
 | 10 | `sf org assign permset` prints a warning for a set the user already holds | That's fine: carry on |
 | 10 | The patient's **My monitor** page shows a reading that is days old | The patient lacks `AWS_IoT_Relay_Callers`. Assign it (step 10, item 8), or run `scripts/install.sh Dev`, which gives it to any patient who lacks it |
+| 11 | `claude mcp list` shows no `smart-ward` | It was added for the repo folder only. Start Claude Code, or run `claude mcp list`, in the repo folder ([how it runs](INSTALL-GUIDE.md#mcp-on-your-computer)) |
+| 11 | `smart-ward` shows `✗ Failed to connect`, or its tools answer `403` | The AWS session expired: run `aws login --profile "$NAME"` again. If it still fails, `claude mcp get smart-ward` must show the URL and Region step 6 printed and `--service lambda`; fix them with `claude mcp remove smart-ward` and step 11a again |
 | 11 | An agent's Espressif link shows as `URL_Redacted` | Setup → **Trusted URLs** must list `docs.espressif.com` and `www.espressif.com` (step 6 deploys both) |
 | 12 | Salesforce refuses to save the Asset | A Patient Device needs a Person Account, an Internal Device a business account; every Asset needs an Account and a Wi-Fi Network |
 | 12 | The flash or provisioning block stops partway | The bundle stays in `~/Downloads`. Fix what the message says, then paste the block again |
@@ -294,6 +296,13 @@ for the test-cloudarchitect101 project (new AWS experience, us-east-2).
 
 Check the install: `aws agent-toolkit list-available-skills --region us-east-1 --profile test-cloudarchitect101`
 (the toolkit service runs only in us-east-1) listed 126 skills on Nov 18.
+
+## Claude Code and our MCP server (docs review, Nov 30)
+
+| When | Symptom | Root cause | Fix | What prevents it now |
+| --- | --- | --- | --- | --- |
+| Nov 30 | Vitaly, reading the Quick Install Guide's tools table ("uv ... MCP server (step 11)"), asked whether any doc explains how that MCP server works | The server itself was documented ([GUARDRAILS-AND-MCP.md](GUARDRAILS-AND-MCP.md#the-mcp-server)), but nothing said that `uvx` downloads AWS's MCP Proxy for AWS and a Python to uv's cache on your computer, that nothing is installed in AWS by step 11, what the proxy can do with your credentials, what it costs, or how to check and remove it | Added [How the `smart-ward` connection runs on your computer](INSTALL-GUIDE.md#mcp-on-your-computer) to the Detailed Install Guide, step 11 | `test/config/mcp-proxy-docs.test.js` checks that the section covers the download, its location, security, cost, checking and removal, and that the Quick Install Guide uses the version-pinned `mcp-proxy-for-aws-cli` with `--service lambda` |
+| Nov 30 | Step 11a said "Once per computer", but `smart-ward` showed up only when Claude Code started in the repo folder | `claude mcp add` without `--scope` saves the server in **local** scope, which belongs to the folder it was run in | Step 11a now says "Once, in the repo folder". Local scope is kept on purpose: the device tools load only where you work on this project | The same test pins the wording |
 
 ## Docs and navigation (newcomer audit, Nov 19)
 
