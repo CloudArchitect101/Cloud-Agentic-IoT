@@ -56,3 +56,8 @@
 .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1.5rem; }
 .group { margin-bottom: 1rem; }
 .loading { min-height: 3rem; }
+/* "Spend limit (hard cap): N/A" and its info icon on one line */
+.spend-limit {
+    display: flex;
+    align-items: center;
+}

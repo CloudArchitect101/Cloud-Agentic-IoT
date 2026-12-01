@@ -2,7 +2,8 @@
 
 // The aws-spend function (lambda/aws-spend): this month's AWS spend and its
 // limit for the usage card on the app's Home page. A budget gives both, read
-// on every page load at no charge. With no budget, Cost Explorer is asked
+// on every page load at no charge. The account's plan says why no project
+// spend limit shows (AWS publishes no API for its amount). With no budget, Cost Explorer is asked
 // only when it is turned on, and only after a claim on the cache parameter
 // was written, so a failing SSM can never turn page loads into paid requests.
 // Budgets, Cost Explorer and SSM are faked.
@@ -43,6 +44,19 @@ const NOTICE = {
   cePending: 'Cost Explorer is being asked right now. Reload the page in a minute.',
 };
 
+// Why no spend limit shows, by status: the function's own words, pinned.
+const SPEND_LIMIT = {
+  'free-plan': 'This account is on the AWS Free plan. AWS does not charge a Free-plan account, '
+    + 'and spend limits need the Paid plan.',
+  'no-plan': 'This is a regular AWS account, not an AWS Settings project: AWS reports no Free or Paid plan for it. '
+    + 'Spend limits exist only for projects in AWS Settings.',
+  'paid-not-readable': "This account is on the AWS Paid plan. AWS publishes no API that returns a project's spend limit, "
+    + 'so the card cannot read it. If this is an AWS Settings project, see or set its spend limit in AWS Settings, '
+    + 'Billing, Cost by project. A regular Paid account has no spend limit.',
+  denied: 'AWS would not say which plan this account is on (AccessDeniedException). '
+    + 'Deploy the current queue-relay stack: AwsSpendRole needs freetier:GetAccountPlanState.',
+};
+
 const budget = (name, amount, extra = {}) => ({
   BudgetName: name,
   BudgetType: 'COST',
@@ -63,7 +77,7 @@ const later = (iso, millis) => new Date(Date.parse(iso) + millis).toISOString();
  *   get/put   throw from these to fail SSM reads or writes
  */
 function load(t, {
-  budgets = [], describe, ce, kept, get, put, env = {},
+  budgets = [], describe, ce, kept, get, put, env = {}, plan = () => ({ accountId: ACCOUNT, accountPlanType: 'FREE', accountPlanStatus: 'ACTIVE' }),
 } = {}) {
   withEnv(t, { ...SETTINGS, ...env });
   const calls = [];
@@ -77,6 +91,13 @@ function load(t, {
   const c = fakeAwsSdk('CostExplorerClient', ['GetCostAndUsageCommand'], (command, input) => {
     record(command, input);
     return ce ? ce(input) : { ResultsByTime: [{ Total: { UnblendedCost: { Amount: '3.4249', Unit: 'USD' } }, Estimated: true }] };
+  });
+  // The plan is asked on every page load that gets past the request checks,
+  // so its calls go in a list of their own and the others stay comparable.
+  const planCalls = [];
+  const f = fakeAwsSdk('FreeTierClient', ['GetAccountPlanStateCommand'], (command, input) => {
+    planCalls.push({ command, input });
+    return plan(input);
   });
   const s = fakeAwsSdk('SSMClient', ['GetParameterCommand', 'PutParameterCommand'], (command, input) => {
     record(command, input);
@@ -92,7 +113,7 @@ function load(t, {
 
   // Each client's settings, by client name, as the function built them.
   const configs = {};
-  for (const [fake, name] of [[b, 'BudgetsClient'], [c, 'CostExplorerClient'], [s, 'SSMClient']]) {
+  for (const [fake, name] of [[b, 'BudgetsClient'], [c, 'CostExplorerClient'], [f, 'FreeTierClient'], [s, 'SSMClient']]) {
     const Base = fake.sdk[name];
     fake.sdk[name] = class extends Base {
       constructor(config) {
@@ -105,11 +126,13 @@ function load(t, {
   const { handler } = loadWithFakes(HANDLER, {
     '@aws-sdk/client-budgets': b.sdk,
     '@aws-sdk/client-cost-explorer': c.sdk,
+    '@aws-sdk/client-freetier': f.sdk,
     '@aws-sdk/client-ssm': s.sdk,
   });
   return {
     handler,
     calls,
+    planCalls,
     configs,
     store,
     commands: () => calls.map((call) => call.command),
@@ -140,6 +163,7 @@ test('a budget gives both numbers, to the cent, from one free call', async (t) =
       amount: 20, source: 'budget', name: OURS, chosenBy: 'name',
     },
     notices: [],
+    spendLimit: { amount: null, plan: 'FREE', status: 'free-plan', reason: SPEND_LIMIT['free-plan'] },
   });
   assert.deepEqual(fn.calls, [{
     command: 'DescribeBudgetsCommand',
@@ -275,6 +299,7 @@ test('no budget and Cost Explorer off: no spend, a notice, and nothing asked tha
     },
     limit: null,
     notices: [NOTICE.noBudget],
+    spendLimit: { amount: null, plan: 'FREE', status: 'free-plan', reason: SPEND_LIMIT['free-plan'] },
   });
   assert.deepEqual(fn.commands(), budgetCalls, 'no Cost Explorer and no SSM');
 });
@@ -320,6 +345,7 @@ test('no budget and Cost Explorer on: a claim is written, then one request, and 
     },
     limit: null,
     notices: [],
+    spendLimit: { amount: null, plan: 'FREE', status: 'free-plan', reason: SPEND_LIMIT['free-plan'] },
   });
 });
 
@@ -580,4 +606,52 @@ test('a missing or malformed setting is 500 misconfigured, naming it, before any
     assert.ok(body.error.length <= 200, body.error);
     assert.equal(fn.calls.length, 0, name);
   }
+});
+
+test('the spend limit says why it shows N/A: Free plan, no plan (a regular account), or Paid', async (t) => {
+  captureConsole(t);
+  at(t, NOW);
+  const cases = [
+    ['FREE', () => ({ accountId: ACCOUNT, accountPlanType: 'FREE', accountPlanStatus: 'ACTIVE' }), 'free-plan', 'FREE'],
+    ['PAID', () => ({ accountId: ACCOUNT, accountPlanType: 'PAID', accountPlanStatus: 'ACTIVE' }), 'paid-not-readable', 'PAID'],
+    ['no plan', () => { throw awsError('ResourceNotFoundException', `No plan for ${ACCOUNT}`); }, 'no-plan', null],
+    ['denied', () => { throw awsError('AccessDeniedException', `arn:aws:sts::${ACCOUNT}:assumed-role/r/s`); }, 'denied', null],
+  ];
+  for (const [label, plan, status, planType] of cases) {
+    const fn = load(t, { budgets: [budget(OURS, 20)], plan });
+    const res = await ask(fn.handler);
+    assert.equal(res.statusCode, 200, label);
+    const body = answer(res);
+    assert.deepEqual(body.spendLimit, { amount: null, plan: planType, status, reason: SPEND_LIMIT[status] }, label);
+    assert.equal(body.limit.amount, 20, `${label}: the budget still shows`);
+    assert.ok(!res.body.includes(ACCOUNT), `${label}: ${res.body}`);
+    assert.deepEqual(fn.planCalls, [{ command: 'GetAccountPlanStateCommand', input: {} }], `${label}: one call`);
+  }
+});
+
+test('a plan AWS will not give, or one the card does not know, never fails the card', async (t) => {
+  captureConsole(t);
+  at(t, NOW);
+  const busy = load(t, { budgets: [budget(OURS, 20)], plan: () => { throw awsError('ThrottlingException', `Rate exceeded for ${ACCOUNT}`); } });
+  const odd = load(t, { budgets: [budget(OURS, 20)], plan: () => ({ accountPlanType: 'ENTERPRISE' }) });
+
+  const busyRes = await ask(busy.handler);
+  const oddRes = await ask(odd.handler);
+
+  assert.equal(busyRes.statusCode, 200);
+  assert.deepEqual(answer(busyRes).spendLimit, {
+    amount: null, plan: null, status: 'unknown',
+    reason: 'AWS did not say which plan this account is on (ThrottlingException). Reload the page later.',
+  });
+  assert.ok(!busyRes.body.includes(ACCOUNT), busyRes.body);
+  assert.equal(oddRes.statusCode, 200);
+  assert.equal(answer(oddRes).spendLimit.status, 'unknown');
+  assert.equal(answer(oddRes).spendLimit.amount, null);
+});
+
+test('the plan is not asked for a request that is refused', async (t) => {
+  captureConsole(t);
+  const fn = load(t);
+  await fn.handler({ body: 'nope' });
+  assert.equal(fn.planCalls.length, 0);
 });

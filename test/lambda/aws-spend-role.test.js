@@ -26,6 +26,7 @@ const NEEDS = {
     'aws-portal:ViewBilling on *',
   ],
   GetCostAndUsage: ['ce:GetCostAndUsage on *'],
+  GetAccountPlanState: ['freetier:GetAccountPlanState on *'],
   GetParameter: [`ssm:GetParameter on !Sub ${CACHE}`],
   PutParameter: [`ssm:PutParameter on !Sub ${CACHE}`],
 };
@@ -79,14 +80,16 @@ test('AwsSpendCache is the one parameter the SSM grant names, and starts empty',
   assert.equal(cache.Properties.Value, '{}');
 });
 
-test('both billing clients ask us-east-1, and Cost Explorer is never retried by the SDK', () => {
+test('the billing clients ask us-east-1, and Cost Explorer is never retried by the SDK', () => {
   const code = source(SOURCE);
   assert.match(code, /new BudgetsClient\(\{ region: 'us-east-1' \}\)/);
+  assert.match(code, /new FreeTierClient\(\{ region: 'us-east-1' \}\)/);
   // Each Cost Explorer request costs $0.01.
   assert.match(code, /new CostExplorerClient\(\{ region: 'us-east-1', maxAttempts: 1 \}\)/);
   const dependencies = JSON.parse(source('lambda/aws-spend/package.json')).dependencies;
   assert.deepEqual(Object.keys(dependencies).sort(),
-    ['@aws-sdk/client-budgets', '@aws-sdk/client-cost-explorer', '@aws-sdk/client-ssm', '@cloud-agentic-iot/shared']);
+    ['@aws-sdk/client-budgets', '@aws-sdk/client-cost-explorer', '@aws-sdk/client-freetier', '@aws-sdk/client-ssm',
+      '@cloud-agentic-iot/shared']);
   // The first client that sends ShowFilterExpression; an older one drops it.
   assert.equal(dependencies['@aws-sdk/client-budgets'], '^3.793.0');
 });

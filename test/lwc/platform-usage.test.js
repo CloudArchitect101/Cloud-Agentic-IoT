@@ -68,16 +68,16 @@ test('AWS spend against the named budget: amount, limit, bar, what it counts, an
   assert.equal(view.hasAnswer, true);
   assert.equal(view.month, 'November 2026 (UTC)');
   assert.equal(view.spent, '$3.42');
-  assert.equal(view.limitText, 'of $20.00, budget cloud-agentic-iot-monthly');
+  assert.equal(view.limitText, 'of $20.00 budget (alert only): cloud-agentic-iot-monthly');
   assert.deepEqual(view.bar, {
     key: 'aws',
-    label: 'Spend against the limit',
+    label: 'Spend against the budget (alert only)',
     percent: 17,
     ariaNow: 17,
     shown: '17%',
     fillClass: 'fill fill_ok',
     fillStyle: 'width: 17%',
-    text: '17% of the limit',
+    text: '17% of the budget',
   });
   assert.equal(view.basisText, 'Before credits, refunds and tax, as a spend limit counts.');
   assert.equal(view.noLimit, null);
@@ -91,15 +91,15 @@ test('the largest budget says so, and each basis and the estimated flag have the
   const largest = usage.awsView(budgetAnswer({ amount: 41, basis: 'net' }, {
     amount: 50, source: 'budget', name: 'alerts', chosenBy: 'largest',
   }), ...EN);
-  assert.equal(largest.limitText, 'of $50.00, the largest budget (alerts)');
+  assert.equal(largest.limitText, 'of $50.00 budget (alert only): alerts, the largest');
   assert.equal(largest.basisText, 'After credits and refunds, with tax: the budget has no charge-type filter.');
   assert.equal(largest.bar.fillClass, 'fill fill_high', '82% is red');
-  assert.equal(largest.bar.text, '82% of the limit');
+  assert.equal(largest.bar.text, '82% of the budget');
 
   const unknown = usage.awsView(budgetAnswer({ amount: 12, basis: 'unknown' }, OURS), ...EN);
   assert.equal(unknown.basisText, "What this counts depends on the budget's charge-type filter.");
   assert.equal(unknown.bar.fillClass, 'fill fill_warn', '60% is amber');
-  assert.equal(usage.awsView(budgetAnswer({ amount: 30 }, { ...OURS, amount: 20 }), ...EN).bar.text, '150% of the limit');
+  assert.equal(usage.awsView(budgetAnswer({ amount: 30 }, { ...OURS, amount: 20 }), ...EN).bar.text, '150% of the budget');
 
   const explorer = usage.awsView({
     answer: {
@@ -152,11 +152,11 @@ test('no limit, no amount, no source, and several notices', () => {
   const notYet = usage.awsView(budgetAnswer({ amount: null }, OURS, ["AWS has not calculated this budget's spend yet."]), ...EN);
   assert.equal(notYet.spent, '—');
   assert.equal(notYet.bar, null);
-  assert.equal(notYet.limitText, 'of $20.00, budget cloud-agentic-iot-monthly');
+  assert.equal(notYet.limitText, 'of $20.00 budget (alert only): cloud-agentic-iot-monthly');
   assert.equal(notYet.noLimit, null);
   assert.equal(notYet.notices.length, 1);
 
-  assert.match(usage.NO_LIMIT, /^No limit found\. .*cloud-agentic-iot-monthly.*AWS Settings\.$/);
+  assert.match(usage.NO_LIMIT, /^No budget found\. .*cloud-agentic-iot-monthly.*never stops spending.*AWS Settings\.$/);
 });
 
 test('when AWS does not answer: the error, and the last spend AWS did report, with and without a limit', () => {
@@ -302,7 +302,7 @@ test("amounts and times follow the user's locale, and a locale the browser does 
   assert.match(french.spent, /^1\s234,50\s\$\s?US$/);
   const unknown = usage.awsView(budgetAnswer({ amount: 3.42 }, OURS), 'not a locale', 'Not/AZone');
   assert.equal(unknown.spent, 'US$3.42');
-  assert.equal(unknown.limitText, 'of US$20.00, budget cloud-agentic-iot-monthly');
+  assert.equal(unknown.limitText, 'of US$20.00 budget (alert only): cloud-agentic-iot-monthly');
   assert.equal(unknown.month, '2026-11 (UTC)');
   assert.match(unknown.caption, /^Read at .+\. AWS recalculates budgets about every 8 to 12 hours\.$/);
   const limits = usage.salesforceView({ asOf: '2026-11-06T17:20:05.000Z', orgLimits: [{ name: 'DailyApiRequests', used: 1234, max: 15000 }] },
@@ -384,4 +384,27 @@ test("the card is this app's Home page, on desktop, and nowhere else", () => {
   assert.match(overrides[0], /<content>Cloud_Agentic_IoT_Home<\/content>/);
   assert.match(overrides[0], /<formFactor>Large<\/formFactor>/);
   assert.match(overrides[0], /<pageOrSobjectType>standard-home<\/pageOrSobjectType>/);
+});
+
+test('the spend limit shows its amount when AWS gives one, else N/A with the reason for the info icon', () => {
+  const reason = 'This account is on the AWS Free plan. AWS does not charge a Free-plan account, and spend limits need the Paid plan.';
+  const withReason = (spendLimit) => {
+    const result = budgetAnswer({ amount: 3.42 }, OURS);
+    result.answer.spendLimit = spendLimit;
+    return usage.awsView(result, ...EN);
+  };
+  assert.deepEqual(withReason({ amount: null, plan: 'FREE', status: 'free-plan', reason }).spendLimit, { text: 'N/A', reason });
+  assert.deepEqual(withReason({ amount: 50, plan: 'PAID', status: 'set', reason: null }).spendLimit, { text: '$50.00', reason: null });
+  assert.deepEqual(withReason(undefined).spendLimit, { text: 'N/A', reason: usage.SPEND_LIMIT_OLD_FUNCTION },
+    'an older aws-spend function sends no spend limit');
+  assert.equal(usage.awsView({ answer: null, error: 'AWS did not answer.', lastKnown: null }, ...EN).spendLimit, null,
+    'no answer, no spend limit line');
+});
+
+test('the card labels the budget as alert only and the spend limit as the hard cap, with an info icon for N/A', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname,
+    '../../force-app/main/default/lwc/platformUsageCard/platformUsageCard.html'), 'utf8');
+  assert.match(html, /Spend limit \(hard cap\): \{aws\.spendLimit\.text\}/);
+  assert.match(html, /<lightning-helptext[^>]*content=\{aws\.spendLimit\.reason\}/);
+  assert.match(usage.awsView(budgetAnswer({ amount: 3.42 }, OURS), ...EN).limitText, /budget \(alert only\)/);
 });
