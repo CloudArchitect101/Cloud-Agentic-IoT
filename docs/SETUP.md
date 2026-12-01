@@ -1042,8 +1042,10 @@ Salesforce side, as an admin:
    Slack side, as the workspace owner:
 
 3. **Tools & settings** → **Manage Salesforce Organizations** → **Connect
-   Salesforce Org**: the org's My Domain URL, account mapping field
-   **Email**, **Automatic account mapping** off, **Request Connection**.
+   Salesforce Org**: paste the org's My Domain URL, leave **Map user
+   accounts automatically** off, **Request Connection**. (The **Email** /
+   **SAML NameID** mapping choice only appears when automatic mapping is on;
+   this install maps members by hand in step 4.)
    Approve it in Salesforce (**Setup** → Quick Find **Slack** → **Manage
    Slack Connection**), then back in **Manage Salesforce Organizations**
    open the pending connection and **Activate** it.
