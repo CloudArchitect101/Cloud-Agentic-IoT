@@ -354,7 +354,7 @@ aws iam create-access-key --user-name "$CALLER"
 
 1. In Slack, as the workspace owner: **Tools & settings** → **Manage Salesforce Organizations** → **Connect Salesforce Org**: paste your My Domain URL, leave **Map user accounts automatically** off (you map users yourself in step 3) → **Request Connection**.
 2. In Salesforce: Setup → Quick Find **Slack** → **Manage Slack Connection** → approve. Back in Slack's **Manage Salesforce Organizations**, open the pending connection → **Activate**.
-3. Same page → the org → **Users** → **Add Individually**: each Slack member who may use the agent. Each needs one Salesforce user with the same email, and two permission sets:
+3. Same page → the org → **Users** → **Add Individually**: each Slack member who may use the agent. Each needs one Salesforce user with the same email, and two permission sets, **Slack Access** and **Patient Care Agent**:
 
    **Fill in first:**
    - `MEMBER='<username>'`: that member's Salesforce username (Setup → **Users**, the **Username** column). Example: `MEMBER='nurse.lee@iot-dev.jsmith.com'`.
@@ -363,7 +363,7 @@ aws iam create-access-key --user-name "$CALLER"
 
    ```bash
    MEMBER='<username>'
-   sf org assign permset --name SlackSalesCloud --on-behalf-of "$MEMBER" --target-org "$NAME"
+   sf org assign permset --name SlackAccess --on-behalf-of "$MEMBER" --target-org "$NAME"
    sf org assign permset --name Patient_Care_Agent --on-behalf-of "$MEMBER" --target-org "$NAME"
    ```
 
