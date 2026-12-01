@@ -408,6 +408,16 @@ aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,Attribut
 
 **b. How the agent in Slack works.** Connecting the org to Slack lets Slack pass a member's messages to Agentforce as that member's Salesforce user. Slack finds the user by **email**, so each Slack member's email must match exactly one active Salesforce user; that is why every service and test user has its own plus address. Members are added individually, so each is linked to the user you choose. Each needs two permission sets: `SlackAccess` (label **Slack Access**), which lets the user reach Salesforce from Slack, and `Patient_Care_Agent`, which opens the agent. The agent's own permission set alone is not enough: Slack then answers "You don't have permission to message this app" ([Troubleshooting, Slack](TROUBLESHOOTING.md#slack)). Because it is an employee agent, it answers in Slack with exactly the access the member has in Salesforce.
 
+**Adding more Slack members later.** The Quick Install Guide tests with one user, you: step 6's install gives your Salesforce user both permission sets, so 8b.3 only adds you. For each other member, give their Salesforce user (same email as their Slack account) both sets, then add them in Slack's **Manage Salesforce Organizations** → the org → **Users** → **Add Individually**. They quit and reopen Slack afterwards.
+
+`MEMBER='<username>'` is that member's Salesforce username (Setup → **Users**, the **Username** column), for example `MEMBER='nurse.lee@iot-dev.jsmith.com'`:
+
+```bash
+MEMBER='<username>'
+sf org assign permset --name SlackAccess --on-behalf-of "$MEMBER" --target-org "$NAME"
+sf org assign permset --name Patient_Care_Agent --on-behalf-of "$MEMBER" --target-org "$NAME"
+```
+
 **Design choices.** The slash command is **headless**: a Slack user never signs in to Salesforce, so the integration user's access, not each nurse's, decides what it can read, which is why it is read-only. The agent is the opposite: each member's own user, so its answers respect their sharing. Both together show the two patterns an integration can take.
 
 **Security.** A request without Slack's valid signature is refused before any work. The signing secret lives in SSM, read at runtime. The slash command reads and never writes.
