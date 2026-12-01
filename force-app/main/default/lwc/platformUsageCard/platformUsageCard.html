@@ -32,6 +32,15 @@
                                 <div>
                                     <p class="big">{aws.spent}</p>
                                     <p class="tile-note">{aws.limitText}</p>
+                                    <template lwc:if={aws.spendLimit}>
+                                        <p class="tile-note spend-limit">
+                                            <span>Spend limit (hard cap): {aws.spendLimit.text}</span>
+                                            <template lwc:if={aws.spendLimit.reason}>
+                                                <lightning-helptext class="slds-m-left_xx-small" content={aws.spendLimit.reason}
+                                                    alternative-text="Why no spend limit shows"></lightning-helptext>
+                                            </template>
+                                        </p>
+                                    </template>
                                     <p class="tile-note">{aws.month}</p>
                                 </div>
                             </div>

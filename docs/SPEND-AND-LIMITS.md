@@ -23,7 +23,7 @@ any figure. Other apps, and the org's own Home page, are unchanged.
 
 | Section | Content |
 |---|---|
-| AWS this month | Spend so far this UTC month, in US dollars, against the limit and how that limit was chosen (the budget `cloud-agentic-iot-monthly`, or the largest monthly cost budget). A coloured bar, a line on what the amount counts, any notices, and when it was read. |
+| AWS this month | Spend so far this UTC month, in US dollars, against the budget (labelled "alert only") and how that budget was chosen (`cloud-agentic-iot-monthly`, or the largest monthly cost budget). Below it, "Spend limit (hard cap)": the AWS Settings project's spend limit, or **N/A** with an (i) icon whose hover text says why (see [Budget or spend limit](#budget-or-spend-limit)). A coloured bar, a line on what the amount counts, any notices, and when it was read. |
 | Salesforce org limits | Every `OrgLimits` entry with a maximum above 0, grouped: Storage (data and files), API, Apex, Platform events and streaming, Email and flows, Analytics and Einstein, and Other. Within a group, the most used come first. |
 | CPU and memory | "Salesforce does not report CPU time or memory (heap) for the whole org, only per request." Below it, as plain text with no bars, what loading the card used of each per-request limit: CPU, heap, SOQL queries, rows queried, DML statements and callouts. |
 | AI tokens and credits | Usage-based entitlement rows, if the org has any, or the error type when they cannot be read. Always a note on where token counts live. |
@@ -93,6 +93,33 @@ project owner can see or set the spend limit, in AWS Settings. Regular
 accounts (Dev and Prod) have no spend limit: the same budget is simply the
 monthly amount to watch, and the card calls it a budget, not a cap.
 
+### Budget or spend limit
+
+| | Budget (`cloud-agentic-iot-monthly`) | Spend limit |
+|---|---|---|
+| What it does | Sends alerts as spend climbs. Never stops anything. | The hard cap: at it, AWS pauses the project and stops its resources. |
+| Who has one | Any account | Only an AWS Settings project on the Paid plan ([AWS docs](https://docs.aws.amazon.com/accounts/latest/reference/create-spend-limit.html)) |
+| Where it is set | `aws budgets create-budget` (below) | AWS Settings, Billing, Cost by project |
+| On the card | "of $20.00 budget (alert only): cloud-agentic-iot-monthly" | "Spend limit (hard cap): …" |
+
+AWS publishes no API that returns a spend limit's amount (checked Dec 1,
+2026: the Budgets API's `Budget` type has no spend-limit field, and the
+current Budgets SDK names no spend limit or project). So the function asks
+the Free Tier API's `GetAccountPlanState` which plan the account is on, at the
+same time as the budgets, and the card shows **N/A** with the reason on hover:
+
+| AWS answers | Hover text, in short |
+|---|---|
+| `accountPlanType` `FREE` | Free plan: AWS does not charge it, and spend limits need the Paid plan. |
+| `ResourceNotFoundException` (no plan) | A regular AWS account, not an AWS Settings project: spend limits exist only for projects. |
+| `accountPlanType` `PAID` | Paid plan: AWS has no API for the spend limit; see or set it in AWS Settings, Billing, Cost by project. A regular Paid account has none. |
+| `AccessDeniedException` | AwsSpendRole needs `freetier:GetAccountPlanState`: deploy the current queue-relay stack. |
+| Anything else | AWS did not say which plan (the error's name). |
+
+The plan call never fails the card: the budget and spend still show. If AWS
+adds an API for the amount later, the function can fill `spendLimit.amount`
+and the card already shows it in place of N/A.
+
 **Salesforce.** `PlatformUsageController.salesforceLimits` reads
 `System.OrgLimits` for the org's limits, `System.Limits` for what this request
 used, and `TenantUsageEntitlement` for usage-based entitlements.
@@ -124,6 +151,7 @@ Per AWS account, at 100 page loads a day (3,000 a month):
 | Lambda requests | $0.20 per million | $0.0006 |
 | Lambda compute (about 375 GB-s) | inside the free 400,000 GB-s | $0 |
 | `DescribeBudgets` | AWS lists no charge (budgets without actions are free) | $0 |
+| Free Tier `GetAccountPlanState`, once per load, alongside the budgets | AWS publishes no price for the Free Tier API | $0 |
 | SSM standard parameter | no charge | $0 |
 | CloudWatch Logs (about 3 MB) | $0.50 per GB | about $0.002 |
 | **Total, budget path or Cost Explorer off** | | **under $0.01** |
@@ -220,6 +248,9 @@ it.
 | "Salesforce could not reach AWS" (HTTP 0) | The credential, or STS | INSTALL-GUIDE.md, "If a callout fails". |
 | "has no aws-spend route yet" (404) | The queue-relay stack predates this card | Deploy queue-relay: `scripts/deploy-aws.sh <env>`. |
 | "AWS refused the AWS_IoT_Relay credential" (401 or 403) | The Named Credential or its IAM role | INSTALL-GUIDE.md Stage 2, parts b and c. |
+| "Spend limit (hard cap): N/A" | Expected on the Free plan, in a regular account, and on the Paid plan (no API returns the amount) | Hover the (i) icon for which one. In a Paid project, see the limit in AWS Settings. |
+| (i) says "needs freetier:GetAccountPlanState" | The queue-relay stack predates the spend-limit line | Deploy queue-relay: `scripts/deploy-aws.sh <env>`. |
+| (i) says "does not report spend limits yet" | The aws-spend function's code predates the card | Run `scripts/deploy-aws.sh <env>`. |
 | "Check AwsSpendRole" | The function's role, or `aws-portal:ViewBilling` in an account created before 6 March 2023 | Look for the denied call in CloudTrail. |
 | "See the cloud-agentic-iot-aws-spend log" | Budgets refused for another reason | CloudWatch log group `/aws/lambda/cloud-agentic-iot-aws-spend`. |
 | "AWS Budgets is busy" | Throttling or an AWS fault | Reload in a minute. |

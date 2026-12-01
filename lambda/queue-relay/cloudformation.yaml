@@ -574,6 +574,11 @@ Resources:
               - Effect: Allow
                 Action: ce:GetCostAndUsage
                 Resource: '*'
+              # The account's plan (Free or Paid), read only, to say why no
+              # spend limit shows. Free Tier has no resource to scope to.
+              - Effect: Allow
+                Action: freetier:GetAccountPlanState
+                Resource: '*'
               # The one parameter that holds the kept reading.
               - Effect: Allow
                 Action:

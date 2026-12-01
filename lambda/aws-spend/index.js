@@ -2,6 +2,7 @@
 
 const { BudgetsClient, DescribeBudgetsCommand } = require('@aws-sdk/client-budgets');
 const { CostExplorerClient, GetCostAndUsageCommand } = require('@aws-sdk/client-cost-explorer');
+const { FreeTierClient, GetAccountPlanStateCommand } = require('@aws-sdk/client-freetier');
 const { SSMClient, GetParameterCommand, PutParameterCommand } = require('@aws-sdk/client-ssm');
 const { BadRequest, parseBody, respond, isTransient } = require('@cloud-agentic-iot/shared/api');
 const { requiredEnv, numberEnv } = require('@cloud-agentic-iot/shared/env');
@@ -11,6 +12,8 @@ const budgets = new BudgetsClient({ region: 'us-east-1' });
 // Each Cost Explorer request costs $0.01, so the SDK must never retry one on its own.
 const costExplorer = new CostExplorerClient({ region: 'us-east-1', maxAttempts: 1 });
 const ssm = new SSMClient({});
+// The account's plan (Free or Paid) is answered in us-east-1 too.
+const freeTier = new FreeTierClient({ region: 'us-east-1' });
 
 // What a project's spend limit leaves out, and so what this leaves out too.
 const NOT_COUNTED = ['Credit', 'Refund', 'Tax'];
@@ -36,15 +39,35 @@ const NOTICE = {
   cePending: 'Cost Explorer is being asked right now. Reload the page in a minute.',
 };
 
+// Why the card shows no spend limit, by status. A spend limit is the hard cap
+// an AWS Settings project can have (settings.aws.com, Billing, Cost by
+// project): AWS pauses the project when spend reaches it. A budget only alerts.
+const SPEND_LIMIT = {
+  'free-plan': 'This account is on the AWS Free plan. AWS does not charge a Free-plan account, '
+    + 'and spend limits need the Paid plan.',
+  'no-plan': 'This is a regular AWS account, not an AWS Settings project: AWS reports no Free or Paid plan for it. '
+    + 'Spend limits exist only for projects in AWS Settings.',
+  'paid-not-readable': 'This account is on the AWS Paid plan. AWS publishes no API that returns a project\'s spend limit, '
+    + 'so the card cannot read it. If this is an AWS Settings project, see or set its spend limit in AWS Settings, '
+    + 'Billing, Cost by project. A regular Paid account has no spend limit.',
+  denied: 'AWS would not say which plan this account is on (AccessDeniedException). '
+    + 'Deploy the current queue-relay stack: AwsSpendRole needs freetier:GetAccountPlanState.',
+};
+
 /**
  * This month's AWS spend and its limit, for the usage card on the Cloud
  * Agentic IoT Home page in Salesforce. See docs/SPEND-AND-LIMITS.md.
  *
  * Both numbers come from one AWS budget: the one named SPEND_LIMIT_BUDGET_NAME
  * when it exists, else the largest monthly cost budget over $1 that counts
- * every service. In an AWS project that named budget mirrors the spend limit,
- * which no API returns. AWS lists no charge for reading budgets, so they are
- * read on every page load.
+ * every service. A budget only sends alerts. AWS lists no charge for reading
+ * budgets, so they are read on every page load.
+ *
+ * Next to it, the spend limit: the hard cap an AWS Settings project on the
+ * Paid plan can have. AWS publishes no API that returns its amount, so the
+ * answer says why there is none to show, from the account's plan (Free Tier
+ * API GetAccountPlanState, asked alongside the budgets): Free plan, no plan
+ * (a regular account, not a project), or Paid.
  *
  * With no budget, spend comes from Cost Explorer only when SPEND_COST_EXPLORER
  * is "true". It costs $0.01 a request, so a request is made only after a claim
@@ -84,6 +107,8 @@ exports.handler = async (event) => {
   const month = now.toISOString().slice(0, 7); // "2026-11": AWS bills by the UTC month
 
   let answer;
+  // Asked alongside the budgets; it never throws, so it never fails the card.
+  const planAsked = spendLimitOf();
   try {
     const chosen = chooseBudget(await listBudgets(settings.accountId), settings.preferredName);
     if (chosen) answer = fromBudget(chosen, month, now);
@@ -103,13 +128,37 @@ exports.handler = async (event) => {
     return respond(502, { error: `AWS Budgets refused the request (${err.name}). See the cloud-agentic-iot-aws-spend log.`, reason: 'budgets-error' });
   }
   if (now.getUTCDate() === 1) answer.notices.push(NOTICE.newMonth);
+  answer.spendLimit = await planAsked;
 
-  console.log('aws spend', { source: answer.spent.source, amount: answer.spent.amount !== null, limit: answer.limit !== null });
+  console.log('aws spend', {
+    source: answer.spent.source, amount: answer.spent.amount !== null, limit: answer.limit !== null, spendLimit: answer.spendLimit.status,
+  });
   return respond(200, answer);
 };
 
 function busy(err) {
   return isTransient(err) || BUSY.has(err.name);
+}
+
+/**
+ * The spend limit, or why there is none to show: { amount, plan, status, reason }.
+ * Only the plan type is kept from AWS's answer, never the account ID in it.
+ */
+async function spendLimitOf() {
+  const none = (status, plan, reason = SPEND_LIMIT[status]) => ({ amount: null, plan, status, reason });
+  let type;
+  try {
+    ({ accountPlanType: type } = await freeTier.send(new GetAccountPlanStateCommand({})));
+  } catch (err) {
+    // "Attempt to fetch plan state ... for an account without account plan", in AWS's examples.
+    if (err.name === 'ResourceNotFoundException') return none('no-plan', null);
+    console.error('Could not read the account plan', { name: err.name });
+    if (err.name === 'AccessDeniedException') return none('denied', null);
+    return none('unknown', null, `AWS did not say which plan this account is on (${err.name}). Reload the page later.`);
+  }
+  if (type === 'FREE') return none('free-plan', 'FREE');
+  if (type === 'PAID') return none('paid-not-readable', 'PAID');
+  return none('unknown', null, 'AWS reported a plan the card does not know, so it shows no spend limit.');
 }
 
 /** The account's budgets. NotFoundException is how Budgets may say "none". */

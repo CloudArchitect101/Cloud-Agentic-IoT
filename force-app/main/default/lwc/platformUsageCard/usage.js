@@ -7,8 +7,11 @@ export const WARN_PERCENT = 50;
 export const HIGH_PERCENT = 80;
 
 export const NOT_ALLOWED = 'Costs and limits are for admins. Ask an admin for the Platform Usage Viewer permission set.';
-export const NO_LIMIT = "No limit found. An AWS project's spend limit shows here only through a budget of the same amount "
-    + 'named cloud-agentic-iot-monthly. A project owner sees the spend limit in AWS Settings.';
+export const NO_LIMIT = 'No budget found. A monthly cost budget named cloud-agentic-iot-monthly shows here and sends '
+    + "alerts as spend climbs; it never stops spending. A project's spend limit, the hard cap, is in AWS Settings.";
+// When the aws-spend function deployed in AWS is older than this card and sends no spend limit.
+export const SPEND_LIMIT_OLD_FUNCTION = 'The aws-spend function in AWS does not report spend limits yet. '
+    + 'Deploy the current queue-relay stack.';
 export const ORG_CPU_NOTE = 'Salesforce does not report CPU time or memory (heap) for the whole org, only per request. '
     + 'These are what loading this card used, against what any one request may use.';
 export const TOKENS_NOTE = 'Salesforce gives Apex no AI token count without Data 360: token counts need Data 360 with '
@@ -122,14 +125,15 @@ export function awsView(result, locale, timeZone) {
     const hasAmount = isNumber(spent.amount);
     let bar = null;
     if (awsLimit && awsLimit.amount > 0 && hasAmount) {
-        bar = { key: 'aws', label: 'Spend against the limit', ...barOf(spent.amount, awsLimit.amount) };
-        bar.text = bar.shown + ' of the limit';
+        bar = { key: 'aws', label: 'Spend against the budget (alert only)', ...barOf(spent.amount, awsLimit.amount) };
+        bar.text = bar.shown + ' of the budget';
     }
     return {
         hasAnswer: Boolean(answer),
         month: answer ? monthOf(answer.month, locale, ' (UTC)') : '',
         spent: hasAmount ? money(spent.amount, locale) : '—',
         limitText: awsLimit ? limitTextOf(awsLimit, locale) : '',
+        spendLimit: answer ? spendLimitOf(answer.spendLimit, locale) : null,
         bar,
         basisText: answer ? basisOf(spent) : '',
         // No limit to show; with no amount either, the notice already says why.
@@ -142,10 +146,22 @@ export function awsView(result, locale, timeZone) {
 }
 
 function limitTextOf(awsLimit, locale) {
-    const amount = 'of ' + money(awsLimit.amount, locale);
+    const amount = 'of ' + money(awsLimit.amount, locale) + ' budget (alert only): ';
     return awsLimit.chosenBy === 'largest'
-        ? amount + ', the largest budget (' + awsLimit.name + ')'
-        : amount + ', budget ' + awsLimit.name;
+        ? amount + awsLimit.name + ', the largest'
+        : amount + awsLimit.name;
+}
+
+/**
+ * The project's spend limit, the hard cap at which AWS pauses the project:
+ * its amount, or "N/A" and the reason the info icon shows on hover.
+ */
+export function spendLimitOf(spendLimit, locale) {
+    if (spendLimit && isNumber(spendLimit.amount)) {
+        return { text: money(spendLimit.amount, locale), reason: null };
+    }
+    const reason = (spendLimit && typeof spendLimit.reason === 'string' && spendLimit.reason) || SPEND_LIMIT_OLD_FUNCTION;
+    return { text: 'N/A', reason };
 }
 
 function basisOf(spent) {
