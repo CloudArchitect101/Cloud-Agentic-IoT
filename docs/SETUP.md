@@ -1042,8 +1042,10 @@ Salesforce side, as an admin:
    Slack side, as the workspace owner:
 
 3. **Tools & settings** → **Manage Salesforce Organizations** → **Connect
-   Salesforce Org**: the org's My Domain URL, account mapping field
-   **Email**, **Automatic account mapping** off, **Request Connection**.
+   Salesforce Org**: paste the org's My Domain URL, leave **Map user
+   accounts automatically** off, **Request Connection**. (The **Email** /
+   **SAML NameID** mapping choice only appears when automatic mapping is on;
+   this install maps members by hand in step 4.)
    Approve it in Salesforce (**Setup** → Quick Find **Slack** → **Manage
    Slack Connection**), then back in **Manage Salesforce Organizations**
    open the pending connection and **Activate** it.
@@ -1054,10 +1056,11 @@ Salesforce side, as an admin:
    one active Salesforce user; if the row says **Authentication failed**
    ("multiple users in Salesforce with the same email"), give the other
    users their own emails, or **Add Individually** by Salesforce username.
-   Each member's Salesforce user also needs the **Sales Cloud for Slack**
-   permission set (`SlackSalesCloud`, which grants Slack capabilities) as
-   well as `Patient_Care_Agent`:
-   `sf org assign permset --name SlackSalesCloud --on-behalf-of <username> --target-org "$SF_TARGET_ORG"`.
+   Each member's Salesforce user also needs the **Slack Access**
+   permission set (`SlackAccess`, which grants Allow Slack Access) as
+   well as `Patient_Care_Agent`. `scripts/install.sh` gives both to the
+   user who runs it; for anyone else:
+   `sf org assign permset --name SlackAccess --on-behalf-of <username> --target-org "$SF_TARGET_ORG"`.
    Quit and reopen Slack after changing either.
 5. **Admin** → **Manage Agentforce** → **Review agent** → **Install Agent**.
 6. DM the agent, or mention it in a channel: "What is PatientExternalESP32 reading?"

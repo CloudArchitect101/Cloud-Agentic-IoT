@@ -201,6 +201,13 @@ if [ "$(count "SELECT Id FROM PermissionSet WHERE Name = 'Patient_Care_Agent'")"
 else
   assign Patient_Care_Agent
 fi
+# Slack Access lets you reach the agent from Slack (docs/INSTALL.md, step 8b).
+# Salesforce ships it; an org without it gets a note, not a stop.
+if [ "$(count "SELECT Id FROM PermissionSet WHERE Name = 'SlackAccess'")" = "0" ]; then
+  note "The org has no SlackAccess (Slack Access) permission set, so you did not get it. Step 8b needs it only to use the agent from Slack."
+else
+  assign SlackAccess
+fi
 endstep
 
 step "Values for the Setup steps"
