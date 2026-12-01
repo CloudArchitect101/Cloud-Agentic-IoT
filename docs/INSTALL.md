@@ -354,19 +354,7 @@ aws iam create-access-key --user-name "$CALLER"
 
 1. In Slack, as the workspace owner: **Tools & settings** → **Manage Salesforce Organizations** → **Connect Salesforce Org**: paste your My Domain URL, leave **Map user accounts automatically** off (you map users yourself in step 3) → **Request Connection**.
 2. In Salesforce: Setup → Quick Find **Slack** → **Manage Slack Connection** → approve. Back in Slack's **Manage Salesforce Organizations**, open the pending connection → **Activate**.
-3. Same page → the org → **Users** → **Add Individually**: yourself, and each other Slack member who may use the agent. Each needs one Salesforce user with the same email, and two permission sets, **Slack Access** and **Patient Care Agent**. The install already gave both to you.
-
-   **Fill in first:**
-   - `MEMBER='<username>'`: another member's Salesforce username (Setup → **Users**, the **Username** column). Example: `MEMBER='nurse.lee@iot-dev.jsmith.com'`.
-
-   **Paste into your terminal.** Once per other Slack member.
-
-   ```bash
-   MEMBER='<username>'
-   sf org assign permset --name SlackAccess --on-behalf-of "$MEMBER" --target-org "$NAME"
-   sf org assign permset --name Patient_Care_Agent --on-behalf-of "$MEMBER" --target-org "$NAME"
-   ```
-
+3. Same page → the org → **Users** → **Add Individually**: yourself. The install already gave your Salesforce user **Slack Access** and **Patient Care Agent**.
 4. Slack **Admin** → **Manage Agentforce** → **Review agent** → **Install Agent**. Quit and reopen Slack.
 5. DM the agent: "What is PatientExternalESP32 reading?"
 
