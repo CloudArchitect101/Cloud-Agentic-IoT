@@ -345,9 +345,10 @@ aws iam create-access-key --user-name "$CALLER"
 
 **a. The `/patient-status` command** (the Ward Bot app from 5d):
 
-1. In the app: **Slash Commands** → **Create New Command**: Command `/patient-status`, Request URL = the Slack Request URL step 6 printed, usage hint `PatientExternalESP32`.
-2. **Install App** → **Install to Workspace** → **Allow**.
-3. In any channel: `/patient-status PatientExternalESP32`.
+1. In your browser (not the Slack app), open [api.slack.com/apps](https://api.slack.com/apps) → **Ward Bot**.
+2. Left menu, under **Features**: **Slash Commands** → **Create New Command**: Command `/patient-status`, Request URL = the Slack Request URL step 6 printed, usage hint `PatientExternalESP32` → **Save**.
+3. Left menu, under **Settings**: **Install App** → **Install to Workspace** (the button shows your workspace's name) → **Allow**.
+4. In the Slack app, in any channel: `/patient-status PatientExternalESP32`.
 
 **b. The Patient Care Agent in Slack:**
 
