@@ -26,11 +26,15 @@ test('sets for Customer Community users never grant that Read', () => {
 });
 
 test('the install docs never put that Read in AWS_IoT_Relay_Callers', () => {
-  for (const doc of ['docs/INSTALL.md', 'docs/INSTALL-GUIDE.md']) {
-    const part = read(doc).match(/d\. Who may use it\.[\s\S]*?(?=\n\n)/)[0];
-    assert.doesNotMatch(part, /Also give it \*\*Read\*\*|, and \*\*Read\*\* on \*\*User External Credentials\*\*/, doc);
-    assert.match(part, /AWS_IoT_Relay_Credential_Reader/, doc);
-  }
+  const wrongRead = /Also give it \*\*Read\*\*|, and \*\*Read\*\* on \*\*User External Credentials\*\*/;
+  // The Detailed guide explains who gets which set (step 7d).
+  const part = read('docs/INSTALL-GUIDE.md').match(/d\. Who may use it\.[\s\S]*?(?=\n\n)/)[0];
+  assert.doesNotMatch(part, wrongRead);
+  assert.match(part, /AWS_IoT_Relay_Credential_Reader/);
+  // The Quick Install Guide leaves the sets to install.sh: step 7 only types the key.
+  const quick = read('docs/INSTALL.md').match(/## 7\. Let Salesforce call AWS[\s\S]*?(?=\n## 8\.)/)[0];
+  assert.doesNotMatch(quick, wrongRead);
+  assert.doesNotMatch(quick, /sf org assign permset/);
 });
 
 test('the deploy hands out the reader and strips the Read before assigning portal users', () => {

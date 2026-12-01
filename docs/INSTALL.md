@@ -309,6 +309,8 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 
 ## 7. Let Salesforce call AWS
 
+Step 6 made the named credential and gave the permission sets. What is left is the key, which only you can make and type in.
+
 **a. The caller IAM user and its key.**
 
 **Paste into your terminal.** Once per AWS account. It creates the IAM user Salesforce signs its calls with and prints its access key once.
@@ -328,13 +330,7 @@ aws iam create-access-key --user-name "$CALLER"
 **b. Type the key and the role into the external credential.** Setup → **Named Credentials** → **External Credentials** → `AWS_IoT_Relay_Credential`:
 
 1. **Edit**: type the key from a into **STS Access Key** and **STS Access Secret**, then **Save**.
-2. Under **Principals**, edit `SalesforceCaller`: type the role ARN that step 6 printed into **IAM Role ARN** (it has `:role/`, not `:user/`), then **Save**.
-
-**c. Check the named credential.** **Named Credentials** → `AWS_IoT_Relay`: the URL is the named credential URL that step 6 printed, the external credential is the one from b, and **Enabled for Callouts** and **Generate Authorization Header** are both on.
-
-**d. Who may use it.** Nothing to do: step 6 gave `AWS_IoT_Relay_Callers` and `AWS_IoT_Relay_Credential_Reader` to you and to the integration user. If step 6 warned that the org has no `AWS_IoT_Relay_Callers`, run `scripts/install.sh Dev` again.
-
-Every care team member who uses the agent also needs it: `sf org assign permset --name AWS_IoT_Relay_Callers --on-behalf-of '<username>' --target-org "$NAME"`.
+2. Under **Principals**, edit `SalesforceCaller`: type the role ARN into **IAM Role ARN**, then **Save**. It is the `Step 7b, IAM Role ARN` line step 6 printed, the same one a printed, and it has `:role/`, not `:user/`.
 
 > [!TIP]
 > **Check before you go on.** Open the app's **Home** tab: the cost card shows this month's AWS spend against your limit, as in the [picture on Start here](START-HERE.md#what-success-looks-like).
