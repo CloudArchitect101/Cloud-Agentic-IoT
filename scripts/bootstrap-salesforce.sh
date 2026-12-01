@@ -21,7 +21,7 @@
 # of deploying.
 #
 # The two options replace placeholders with values that are not secret:
-# install.sh prints the URL ("Step 7c"). Leave them out and the placeholders
+# install.sh passes the stack's QueueDepthEndpoint. Leave them out and the placeholders
 # go in, for you to change in Setup.
 #
 # Three values are never an option, a file or an environment variable,
@@ -63,7 +63,7 @@ done
 # either would have to escape gets through.
 if [ -n "$URL" ]; then
   [[ "$URL" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9_/-]*)?$ ]] \
-    || die "--url must be the API's https URL (install.sh prints it as \"Step 7c\")."
+    || die "--url must be the API's https URL (the queue-relay stack's QueueDepthEndpoint output)."
   URL="${URL%/}"
 fi
 if [ -n "$REGION" ]; then
@@ -179,7 +179,7 @@ if [ "$deploy_external" = true ]; then
   fi
 fi
 if [ "$deploy_named" = true ] && [ -z "$URL" ]; then
-  echo "  - Named Credentials -> $CREDENTIAL: replace the URL $DUMMY_URL with the one install.sh printed as \"Step 7c\"."
+  echo "  - Named Credentials -> $CREDENTIAL: replace the URL $DUMMY_URL with the queue-relay stack's QueueDepthEndpoint output."
 fi
-echo "  - scripts/install.sh gives $CALLERS to you and to the integration user; give it to each care team member too (step 7d)."
+echo "  - scripts/install.sh gives $CALLERS to you and to the integration user; give it to each care team user you add later (docs/INSTALL-GUIDE.md, step 7d)."
 note "Running this again is safe: it creates only what is missing and never changes what exists."

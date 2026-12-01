@@ -40,7 +40,7 @@ The step-by-step "if a step fails" tables stay next to their feature:
 | 6 | An `Error` line above the values `install.sh` prints at the end | Read the line: it names the part and what to fix. Fix it and run `scripts/install.sh Dev` again |
 | 7a | `echo "$ROLE_ARN"` prints an empty line | The stack name or the Region is wrong: check `aws configure get region` and that step 6 finished |
 | 7b | The external credential's Region is `us-east-1` while your project is elsewhere | The script could not read your Region. Change it on the credential |
-| 7c | The named credential's URL reads `https://dummy-replace-me.example.com` | The script could not read the real one from your stack. Replace it with the URL step 6 printed |
+| 7 | The named credential's URL reads `https://dummy-replace-me.example.com` | The script could not read the real one from your stack. Replace it with the `queue-relay` stack's `QueueDepthEndpoint` output (the command [below](#relay-credential-by-hand) prints it) |
 | 7 | Step 6 said it could not create the credential, or you ran it with `SKIP_BOOTSTRAP=yes` | Make it by hand, [below](#relay-credential-by-hand) |
 | 7 | The Home tab's cost card shows an error, or a callout fails with `HTTP 0` or `403` | [Detailed Install Guide, step 7](INSTALL-GUIDE.md#callout-fails), "If a callout fails", lists each cause and its fix |
 | 8 | `/patient-status` answers with Slack's `dispatch_failed` | The Request URL is not the Slack Request URL step 6 printed, or the app was not reinstalled after adding the command |
@@ -60,17 +60,18 @@ The step-by-step "if a step fails" tables stay next to their feature:
 
 <a id="relay-credential-by-hand"></a>
 
-**Making the `AWS_IoT_Relay` credential by hand.** Either run the one-time script yourself, as an admin of the org, with the URL step 6 printed as "Step 7c, named credential URL" and your Region:
+**Making the `AWS_IoT_Relay` credential by hand.** Either run the one-time script yourself, as an admin of the org, with the stack's URL and your Region:
 
 ```bash
-API_URL='https://abc123.execute-api.us-east-2.amazonaws.com/Dev'   # yours, from step 6
-REGION='us-east-2'                                                 # yours
+API_URL=$(aws cloudformation describe-stacks --stack-name cloud-agentic-iot-queue-relay-Dev \
+  --query "Stacks[0].Outputs[?OutputKey=='QueueDepthEndpoint'].OutputValue" --output text)
+REGION=$(aws configure get region)
 scripts/bootstrap-salesforce.sh "$NAME" --url "$API_URL" --region "$REGION"
 ```
 
-It creates the external credential, the named credential and the permission set, each only when the org has none, and changes nothing that exists. Then do steps 7b and 7c.
+It creates the external credential, the named credential and the permission set, each only when the org has none, and changes nothing that exists. Then do step 7b.
 
-Or click it together: Setup → **Named Credentials** → **External Credentials** → **New** with Name `AWS_IoT_Relay_Credential`, the settings in the table in step 7b and a principal named `SalesforceCaller`; then **Named Credentials** → **New** with Name `AWS_IoT_Relay`, the URL from step 6, that external credential, and **Enabled for Callouts** and **Generate Authorization Header** both on; then a permission set `AWS_IoT_Relay_Callers` with **External Credential Principal Access** to the principal (and nothing else). Then run `scripts/install.sh Dev` again: it gives the permission set to you and to the hidden Automated Process user.
+Or click it together: Setup → **Named Credentials** → **External Credentials** → **New** with Name `AWS_IoT_Relay_Credential`, the settings in the table in step 7b and a principal named `SalesforceCaller`; then **Named Credentials** → **New** with Name `AWS_IoT_Relay`, the URL the `API_URL` command above prints, that external credential, and **Enabled for Callouts** and **Generate Authorization Header** both on; then a permission set `AWS_IoT_Relay_Callers` with **External Credential Principal Access** to the principal (and nothing else). Then run `scripts/install.sh Dev` again: it gives the permission set to you and to the hidden Automated Process user.
 
 ## Salesforce to AWS: identity and permissions
 

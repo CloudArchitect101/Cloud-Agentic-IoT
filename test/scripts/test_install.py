@@ -169,7 +169,10 @@ class InstallTest(unittest.TestCase):
             if call.split()[0] in CHAINED:
                 self.assertIn('org=test-me', call)
         self.assertIn('Values for the Setup steps', result.stdout)
-        self.assertIn('https://abc.execute-api.example/Dev', result.stdout)
+        self.assertRegex(result.stdout, r'Step 7b, IAM Role ARN +' + ROLE)
+        # The named credential is made for you, so its URL is not a value to type.
+        self.assertNotIn('named credential URL', result.stdout)
+        self.assertNotIn('Step 7c', result.stdout)
         self.assertRegex(result.stdout, r'Step 8a, Slack Request URL +\(not deployed\)')
         self.assertNotIn('None', result.stdout)
 

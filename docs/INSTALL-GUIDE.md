@@ -279,7 +279,7 @@ Person Accounts can't be turned off once on, which is a reason to turn them on i
 6. `bootstrap-salesforce.sh`: creates the `AWS_IoT_Relay_Credential` external credential, the `AWS_IoT_Relay` named credential and the `AWS_IoT_Relay_Callers` permission set with this project's URL and Region (step 7 explains them).
 7. Gives you `Device_Platform_Admin`, `Platform_Usage_Viewer`, `AWS_IoT_Relay_Credential_Reader` and `AWS_IoT_Relay_Callers`, gives the integration user `Device_Integration`, `AWS_IoT_Relay_Callers` and `AWS_IoT_Relay_Credential_Reader`, and gives the hidden **Automated Process** user `AWS_IoT_Relay_Callers` and the reader, because the queue's platform event trigger runs as that user and calls AWS (step 7d).
 8. `publish-agent.sh`: publishes and activates the Patient Care Agent, on a first install only, then deploys the `Patient_Care_Agent` permission set, which opens the agent. Salesforce refuses that set while the org has no agent of that name, so on an empty org step 5 holds it back for this step ([Troubleshooting](TROUBLESHOOTING.md#salesforce-metadata-and-apex)). Then it gives you `Patient_Care_Agent`.
-9. Prints every value the next steps ask for: the role ARN and URL for step 7, the Slack Request URL, the Data Cloud bucket and folder, and the MCP endpoint and client role.
+9. Prints every value the next steps ask for: the role ARN for step 7b, the Slack Request URL, the Data Cloud bucket and folder, and the MCP endpoint and client role.
 
 Every part is safe to run again: a permission set that is already assigned is left alone, one the org lacks is reported, not failed, and what `bootstrap-salesforce.sh` finds is never changed.
 
@@ -339,11 +339,27 @@ The Lambda check at the end prints the username AWS signs in to Salesforce as, r
 
 **Why STS and a role, not the user's key directly.** Each call is signed with a temporary session of a role that can do one thing, so the long-lived key Salesforce holds can do nothing on its own except ask for that session. Rotating the key or narrowing the role changes nothing in Salesforce but the key itself.
 
-**c. The named credential.** Name `AWS_IoT_Relay`, URL = the stack's `QueueDepthEndpoint` output (the API's base URL; Apex adds `/provision-device`, `/device-command` and the other routes), the external credential from part b, and **Enabled for Callouts** and **Generate Authorization Header** both on. The name is a setting, `Named_Credential__c` on `Device_Platform_Setting__mdt.Default`, so an org can use another.
+**c. The named credential.** `scripts/install.sh` creates it in step 6, so the Quick Install Guide has no part c. Name `AWS_IoT_Relay`, URL = the stack's `QueueDepthEndpoint` output (the API's base URL; Apex adds `/provision-device`, `/device-command` and the other routes), the external credential from part b, and **Enabled for Callouts** and **Generate Authorization Header** both on. The name is a setting, `Named_Credential__c` on `Device_Platform_Setting__mdt.Default`, so an org can use another.
 
 **Why the three pieces live in `bootstrap/`, not `force-app/`.** A deploy sets every value a file names. If the pipeline deployed these files on every merge, it would put placeholder values back over the URL and Region you set. So they ship in [`bootstrap/`](../bootstrap/README.md), outside every package directory, and `scripts/bootstrap-salesforce.sh` creates each one only when the org lacks it, never changes one that exists, and refuses to run in the pipeline. Without the URL and Region options it puts in placeholders (`https://dummy-replace-me.example.com`, Region `us-east-1`) for you to replace in Setup.
 
-**d. Who may use it.** The permission set `AWS_IoT_Relay_Callers` gives **External Credential Principal Access** to the principal `SalesforceCaller` and nothing else, because portal patients hold it too, and their Customer Community licence refuses **Read** on **User External Credentials** ("Read ExternalDataConnector"), which a callout also needs. That Read comes from the repo's `AWS_IoT_Relay_Credential_Reader`, which `deploy-salesforce.sh` gives to every internal holder of `AWS_IoT_Relay_Callers` and to the Automated Process user; `Device_Integration` and `Patient_Portal_Agent` carry it too. A callout runs as the user whose action caused it: a Device Command is sent as the user who created it, a change to an Asset or a Wi-Fi Network as whoever saved it, a live card as whoever opened it. So the set goes to every user whose actions reach a device, to the integration user, to the portal agent's user and to each patient (step 10). The queue's platform event trigger runs as the Automated Process user, which Setup's user list doesn't show, so `install.sh` assigns that one through the API.
+**d. Who may use it.** `scripts/install.sh` assigns it in step 6, so the Quick Install Guide has no part d. The permission set `AWS_IoT_Relay_Callers` gives **External Credential Principal Access** to the principal `SalesforceCaller` and nothing else, because portal patients hold it too, and their Customer Community licence refuses **Read** on **User External Credentials** ("Read ExternalDataConnector"), which a callout also needs. That Read comes from the repo's `AWS_IoT_Relay_Credential_Reader`, which `deploy-salesforce.sh` gives to every internal holder of `AWS_IoT_Relay_Callers` and to the Automated Process user; `Device_Integration` and `Patient_Portal_Agent` carry it too. A callout runs as the user whose action caused it: a Device Command is sent as the user who created it, a change to an Asset or a Wi-Fi Network as whoever saved it, a live card as whoever opened it. So the set goes to every user whose actions reach a device, to the integration user, to the portal agent's user and to each patient (step 10). The queue's platform event trigger runs as the Automated Process user, which Setup's user list doesn't show, so `install.sh` assigns that one through the API.
+
+<a id="relay-callers-new-user"></a>
+
+**Adding care team users later.** `install.sh` covers you, the integration user and the Automated Process user. Each care team user you add afterwards who uses the agent, sends Device Commands or opens the live card needs both sets.
+
+Fill in first:
+
+- `CARE_USER='<username>'`: the new user's Salesforce username. Example: `CARE_USER='nurse@iot-dev.jsmith.com'`.
+
+```bash
+CARE_USER='<username>'
+sf org assign permset --name AWS_IoT_Relay_Callers --on-behalf-of "$CARE_USER" --target-org "$NAME"
+sf org assign permset --name AWS_IoT_Relay_Credential_Reader --on-behalf-of "$CARE_USER" --target-org "$NAME"
+```
+
+Or run `scripts/install.sh Dev` again: `deploy-salesforce.sh` gives the reader to every internal holder of `AWS_IoT_Relay_Callers`.
 
 `test/config/relay-callers-license.test.js` keeps the Read out of `AWS_IoT_Relay_Callers` and out of the patients' set, and checks that the deploy hands out the reader before it assigns portal users.
 

@@ -31,7 +31,7 @@ After it runs, three values are always left for a person to type into the extern
 
 | Placeholder | In | Replace with |
 |---|---|---|
-| `https://dummy-replace-me.example.com` | Named credential, URL | The stack's `QueueDepthEndpoint` ("Step 7c") |
+| `https://dummy-replace-me.example.com` | Named credential, URL | The `queue-relay` stack's `QueueDepthEndpoint` output |
 | `us-east-1` | External credential, Region | Your project's Region |
 
 Until they are replaced, every Salesforce to AWS call fails, which is the safe way to be wrong: nothing is sent anywhere real.

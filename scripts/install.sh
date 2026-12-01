@@ -211,7 +211,6 @@ out() {   # out <label> <stack dir> <output key>
   printf '  %-34s %s\n' "$1" "${value:-(not deployed)}"
 }
 out "Step 7b, IAM Role ARN"            queue-relay        SalesforceCallerRoleArn
-out "Step 7c, named credential URL"    queue-relay        QueueDepthEndpoint
 out "Step 8a, Slack Request URL"       slack-integration  SlackCommandsUrl
 out "Step 9, Data Cloud bucket"        patient-vitals     ArchiveBucketName
 out "Step 9, Data Cloud folder"        patient-vitals     DataCloudFolder
