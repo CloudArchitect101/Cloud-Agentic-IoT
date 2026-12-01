@@ -316,6 +316,18 @@ class InstallTest(unittest.TestCase):
         self.assertLess(publish, assign)
         self.assertEqual(state['assigned']['Patient_Care_Agent'], ['me'])
 
+    def test_gives_you_slack_access_when_the_org_has_it(self):
+        self.state['permsets'].append('SlackAccess')
+        result, _, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state['assigned']['SlackAccess'], ['me'])
+
+    def test_an_org_without_slack_access_still_installs(self):
+        result, _, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('SlackAccess', state['assigned'])
+        self.assertIn('no SlackAccess (Slack Access)', result.stdout + result.stderr)
+
     def test_without_the_agents_permission_set_the_install_says_how_to_get_it(self):
         self.state['permsets'].remove('Patient_Care_Agent')
         result, _, state = self.run_install()

@@ -1058,7 +1058,8 @@ Salesforce side, as an admin:
    users their own emails, or **Add Individually** by Salesforce username.
    Each member's Salesforce user also needs the **Slack Access**
    permission set (`SlackAccess`, which grants Allow Slack Access) as
-   well as `Patient_Care_Agent`:
+   well as `Patient_Care_Agent`. `scripts/install.sh` gives both to the
+   user who runs it; for anyone else:
    `sf org assign permset --name SlackAccess --on-behalf-of <username> --target-org "$SF_TARGET_ORG"`.
    Quit and reopen Slack after changing either.
 5. **Admin** → **Manage Agentforce** → **Review agent** → **Install Agent**.
