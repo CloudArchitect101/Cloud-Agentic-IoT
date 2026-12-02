@@ -19,12 +19,12 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ROLE = 'arn:aws:iam::123456789012:role/cloud-agentic-iot-salesforce-caller-Dev'
-CHAINED = ['seed-ssm.sh', 'check.sh', 'deploy-aws.sh', 'deploy-salesforce.sh', 'bootstrap-salesforce.sh',
-           'publish-agent.sh', 'setup-portal-agent.sh']
+CHAINED = ['setup-integration-user.sh', 'seed-ssm.sh', 'check.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
+           'bootstrap-salesforce.sh', 'publish-agent.sh', 'setup-portal-agent.sh']
 
 STUB = textwrap.dedent('''\
     #!/usr/bin/env bash
-    printf '%s\\n' "$(basename "$0") $* org=${SF_TARGET_ORG:-} key=${SF_INTEGRATION_JWT_KEY_FILE:-} reader=${DATA_CLOUD_READER_USER:-}" >> "$FAKE_STATE/calls.log"
+    printf '%s\\n' "$(basename "$0") $* org=${SF_TARGET_ORG:-} key=${SF_INTEGRATION_JWT_KEY_FILE:-} reader=${DATA_CLOUD_READER_USER:-} user=${SF_INTEGRATION_USERNAME:-}" >> "$FAKE_STATE/calls.log"
     ''')
 
 FAKE_AWS = textwrap.dedent(r'''
@@ -116,6 +116,9 @@ class InstallTest(unittest.TestCase):
         shutil.copy(os.path.join(REPO, 'scripts', 'lib', 'common.sh'), os.path.join(self.repo, 'scripts', 'lib'))
         for name in CHAINED:
             self._write(os.path.join(self.repo, 'scripts', name), STUB)
+        # Its stdout is the username install.sh hands to seed-ssm.sh.
+        self._write(os.path.join(self.repo, 'scripts', 'setup-integration-user.sh'),
+                    STUB + 'echo "${INTEGRATION_USER:-integration.made@example.com}"\n')
         self.state_dir = os.path.join(self.tmp, 'state')
         self.bin = os.path.join(self.tmp, 'bin')
         os.makedirs(self.state_dir)
@@ -199,8 +202,19 @@ class InstallTest(unittest.TestCase):
 
     def test_skips_check_and_agent_when_asked(self):
         _, calls, _ = self.run_install(SKIP_CHECK='yes', SKIP_AGENT='yes')
-        self.assertEqual(self.chained(calls), ['seed-ssm.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
+        self.assertEqual(self.chained(calls), ['setup-integration-user.sh', 'seed-ssm.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
                                                'bootstrap-salesforce.sh'])
+
+    def test_seeds_the_integration_user_it_found_or_made(self):
+        _, calls, _ = self.run_install()
+        self.assertIn('user=integration@iot-dev.example.com', next(c for c in calls if c.startswith('seed-ssm.sh')))
+        del self.state['ssm']['/cloud-agentic-iot/salesforce/username']
+        _, calls, _ = self.run_install()
+        self.assertIn('user=integration.made@example.com', next(c for c in calls if c.startswith('seed-ssm.sh')))
+        # A username you name yourself is used as it is.
+        _, calls, _ = self.run_install(SF_INTEGRATION_USERNAME='mine@example.com')
+        self.assertNotIn('setup-integration-user.sh', self.chained(calls))
+        self.assertIn('user=mine@example.com', next(c for c in calls if c.startswith('seed-ssm.sh')))
 
     def test_creates_the_credential_pieces_with_this_environments_values(self):
         _, calls, _ = self.run_install(SF_TARGET_ORG='test-me')

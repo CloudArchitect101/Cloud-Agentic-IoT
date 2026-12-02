@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# install.sh - the Quick install's deploy in one run: seed the settings, check,
+# install.sh - the Quick install's deploy in one run: find or make the
+# integration user, seed the settings, check,
 # deploy AWS and Salesforce, give the people their permission sets, publish the
 # agent on a first install (then its permission set, which needs it), set up
 # the patient portal's agent and its user, then
@@ -105,6 +106,15 @@ if [ -n "${DATA_CLOUD_READER_USER:-}" ]; then
   fi
   export DATA_CLOUD_READER_USER
   endstep
+fi
+
+# The integration user (docs/INSTALL.md, step 5b): found or made in the org,
+# then named to seed-ssm.sh, so nobody types it.
+if [ -z "${SF_INTEGRATION_USERNAME:-}" ]; then
+  current=$(aws ssm get-parameter --name "/$PROJECT/salesforce/username" --query Parameter.Value --output text 2>/dev/null || true)
+  SF_INTEGRATION_USERNAME=$(INTEGRATION_USER="$current" "$scripts/setup-integration-user.sh" "$org") \
+    || die "Could not find or make the integration user in $org: see the message above."
+  export SF_INTEGRATION_USERNAME
 fi
 
 step "Settings into SSM"

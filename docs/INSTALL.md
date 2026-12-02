@@ -214,17 +214,7 @@ openssl req -x509 -sha256 -nodes -days 3650 -newkey rsa:2048 \
   -subj "/CN=CloudAgenticIoT-Integration/O=Personal/C=CA"
 ```
 
-**b. The integration user.** Setup → **Users** → **New User**:
-
-| Field | Value |
-|---|---|
-| Last name | `Integration` |
-| Email | Your own plus address, for example `you+integration@…` (never the admin's address) |
-| Username | `integration@iot-dev.<yourdomain>` |
-| User License | **Salesforce Integration** |
-| Profile | **Salesforce API Only System Integrations** |
-
-Then on the user's page: **Permission Set License Assignments** → Edit Assignments → **Salesforce API Integration**. Step 6 gives it the `Device_Integration` permission set.
+**b. The integration user.** Nothing to do: step 6 makes it, `integration.<org id>@<your domain>` with the **Salesforce Integration** licence, and your plus address `you+integration@…` as its email.
 
 **c. The External Client App.** Setup → **External Client App Manager** → **New External Client App**:
 
@@ -258,7 +248,7 @@ node scripts/portal-chat-jwk.mjs "$CRT" patient-portal-chat-1 > ~/Downloads/pati
 ```
 
 > [!TIP]
-> **Check before you go on.** `ls scripts/server-integration.key scripts/server-integration.crt` lists both files. In Setup, the Integration user is active with the **Salesforce Integration** licence, and you have the External Client App's **Consumer Key**, the Slack **Signing Secret**, and `~/Downloads/patient-portal-chat-key.json`.
+> **Check before you go on.** `ls scripts/server-integration.key scripts/server-integration.crt` lists both files. You have the External Client App's **Consumer Key**, the Slack **Signing Secret**, and `~/Downloads/patient-portal-chat-key.json`.
 
 [← 4. Clone and sign in](#step-4) · [Step map](#step-map) · [6. Deploy everything in one run →](#step-6) · [Why: Detailed guide, step 5](INSTALL-GUIDE.md#step-5)
 
