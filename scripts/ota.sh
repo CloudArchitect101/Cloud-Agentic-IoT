@@ -9,6 +9,7 @@
 #   scripts/ota.sh status <Dev|Prod>                         recent jobs, board by board
 #   scripts/ota.sh interval <Dev|Prod> <sketch> [seconds]    how often every board of a type reports
 #   scripts/ota.sh alert-temp <Dev|Prod> [celsius]           the temperature every patient monitor alerts at
+#   scripts/ota.sh servo-range <Dev|Prod> <fleet|thing> [min_us max_us]  how far the servos turn
 #
 # Where a release goes depends on the environment:
 #
@@ -29,7 +30,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 usage() {
-  sed -n '3,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 1
 }
 
@@ -63,6 +64,14 @@ MAX_TELEMETRY_SECONDS=86400
 # firmware/patient-monitor/ServoDemand.h, and lambda/shared/vitals.js for AWS).
 MIN_ALERT_C=20
 MAX_ALERT_C=60
+# The servo pulse range a board accepts (SERVO_LIMIT_MIN_US, SERVO_LIMIT_MAX_US
+# and SERVO_MIN_SPAN_US in firmware/patient-monitor/ServoPulse.h) and its
+# default (DEFAULT_SERVO_MIN_US, DEFAULT_SERVO_MAX_US).
+SERVO_LIMIT_MIN_US=400
+SERVO_LIMIT_MAX_US=2700
+SERVO_MIN_SPAN_US=1000
+DEFAULT_SERVO_MIN_US=500
+DEFAULT_SERVO_MAX_US=2500
 
 known_sketch() {
   grep -qxF "$1" <<< "$(sketches)" || die "No sketch named '$1'. Sketches: $(sketches | tr '\n' ' ')"
@@ -479,6 +488,58 @@ cmd_alert_temp() {
   note "Each board shows it on its next reading (Alert Temperature on its readings, Alert at on its Live Status card)."
 }
 
+# How far the servos turn: the pulse in microseconds for 0 and for 180
+# degrees. Widen it when an arm stops short of an end (a gauge needle short of
+# the bell, a cuff wiper short on one side); narrow it when a servo buzzes or
+# strains at an end. "fleet" sends one continuous job to fleet-patient-monitor,
+# which reaches every board, the internal ones too, now and when they join; a
+# thing name sends it to that board alone, for one servo that differs. Each
+# board keeps it in NVS. Left out, the range is the firmware's default.
+cmd_servo_range() {
+  local env="$1" target="${2:-}" min_us="${3:-$DEFAULT_SERVO_MIN_US}" max_us="${4:-$DEFAULT_SERVO_MAX_US}"
+  local sketch=patient-monitor arn selection label job_id doc old
+  refuse_local_prod "$env" "Prod boards are set from the pipeline, not from a laptop."
+  [ -n "$target" ] || die "Usage: scripts/ota.sh servo-range <Dev|Prod> <fleet|thing> [min_us max_us]"
+  need jq "It builds the job document."
+  { [[ "$min_us" =~ ^[0-9]+$ ]] && [[ "$max_us" =~ ^[0-9]+$ ]] \
+      && [ "$min_us" -ge "$SERVO_LIMIT_MIN_US" ] && [ "$max_us" -le "$SERVO_LIMIT_MAX_US" ] \
+      && [ $((max_us - min_us)) -ge "$SERVO_MIN_SPAN_US" ]; } \
+    || die "The servo range must be whole microseconds from $SERVO_LIMIT_MIN_US to $SERVO_LIMIT_MAX_US, at least $SERVO_MIN_SPAN_US apart, the range the firmware accepts (got '$min_us $max_us')."
+  [[ "$target" =~ ^[A-Za-z0-9_:-]+$ ]] || die "No board or group named '$target'."
+  aws_whoami
+  assert_aws_environment "$env"
+
+  if [ "$target" = fleet ]; then
+    label="fleet"
+    arn="arn:aws:iot:$AWS_REGION:$AWS_ACCOUNT_ID:thinggroup/fleet-$sketch"
+    selection=CONTINUOUS
+  else
+    aws iot describe-thing --thing-name "$target" > /dev/null 2>&1 || die "No board named '$target' in $env."
+    label="$target"
+    arn="arn:aws:iot:$AWS_REGION:$AWS_ACCOUNT_ID:thing/$target"
+    selection=SNAPSHOT
+  fi
+  job_id="servo-range-$label-$min_us-$max_us-$(date +%s)"
+  doc=$(mktemp)
+  jq -n --argjson minUs "$min_us" --argjson maxUs "$max_us" '{operation: "SET_SERVO_RANGE", minUs: $minUs, maxUs: $maxUs}' > "$doc"
+
+  step "Servo range $min_us-$max_us us on $label ($env)"
+  aws iot create-job \
+    --job-id "$job_id" \
+    --targets "$arn" \
+    --target-selection "$selection" \
+    --document "file://$doc" \
+    --description "$sketch servo range $min_us-$max_us us on $label ($env, $(git -C "$REPO_ROOT" rev-parse --short HEAD))" \
+    --timeout-config "$(ota_config "$env" .ota.fleet.timeout)" > /dev/null
+  rm -f "$doc"
+  for old in $(aws iot list-jobs --status IN_PROGRESS \
+                 --query "jobs[?starts_with(jobId, 'servo-range-$label-')].jobId" --output text); do
+    [ "$old" = "$job_id" ] || aws iot cancel-job --job-id "$old" --comment "Replaced by $job_id" > /dev/null
+  done
+  endstep
+  note "Job $job_id sets $min_us-$max_us us on $label. The console says 'servo range: $min_us-$max_us us'."
+}
+
 cmd="${1:-}"
 env="${2:-}"
 [ -n "$cmd" ] || usage
@@ -492,5 +553,6 @@ case "$cmd" in
   status)  cmd_status "$env" ;;
   interval) cmd_interval "$env" "$@" ;;
   alert-temp) cmd_alert_temp "$env" "$@" ;;
+  servo-range) cmd_servo_range "$env" "$@" ;;
   *)       usage ;;
 esac

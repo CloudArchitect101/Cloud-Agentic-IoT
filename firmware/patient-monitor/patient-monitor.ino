@@ -30,13 +30,14 @@
 #include <ESP32Servo.h>
 #include <Preferences.h>
 #include "ServoSweep.h"
+#include "ServoPulse.h"
 #include "ServoDemand.h"
 #include "SensorPresence.h"
 
 // Raise this to ship a change. The pipeline publishes each version once and a
 // board installs only a version it is not already running, so a change under
 // the same number never reaches a board; the pull request checks fail it.
-#define FIRMWARE_VERSION "1.1.0"
+#define FIRMWARE_VERSION "1.0.0"
 
 // Seconds between readings until the fleet sets its own. The fleet's value
 // (scripts/ota.sh interval, or SET_TELEMETRY_INTERVAL through the device
@@ -58,17 +59,26 @@ CloudAgenticDevice device("patient-monitor", FIRMWARE_VERSION, DEFAULT_TELEMETRY
 // #define CONTINUOUS_ROTATION_SERVO
 
 DHT dht(DHT_PIN, DHT11);
-Servo motor;
+// The servo's pulse, written by the sketch (ServoPulse.h): the ESP32Servo
+// library's Servo class would keep it to 500-2500 us, too little for some
+// SG90s to reach the full 180 degrees.
+ESP32PWM motor;
+#define SERVO_PWM_BITS 16
 pm::SensorPresence sensor;
 
-// The sketch keeps one thing in NVS, the alert temperature the fleet set
-// (SET_ALERT_TEMPERATURE), so a board that restarts with no network still
-// alerts at the fleet's level. The sensor is read again within seconds, and
+// The sketch keeps two things in NVS, the alert temperature the fleet set
+// (SET_ALERT_TEMPERATURE) and the servo's pulse range (SET_SERVO_RANGE), so a
+// board that restarts with no network still alerts at the fleet's level and
+// turns as far as it was set to. The sensor is read again within seconds, and
 // Salesforce sends the queue's depth every time the board connects.
 pm::ServoDemand demand;
 Preferences alertPrefs;
 #define NVS_ALERT "alert"
 float alertC = pm::DEFAULT_ALERT_C;
+Preferences servoPrefs;
+#define NVS_SERVO "servo"
+int servoMinUs = pm::DEFAULT_SERVO_MIN_US;   // the pulse for 0 degrees
+int servoMaxUs = pm::DEFAULT_SERVO_MAX_US;   // the pulse for 180 degrees
 
 // How often the board reads its DHT11 for the motor, between the readings it
 // stores. The DHT11 answers at most once a second.
@@ -76,13 +86,18 @@ float alertC = pm::DEFAULT_ALERT_C;
 uint32_t lastRoomCheck = 0;
 pm::ServoSweep sweep;
 
+// Puts the servo at an angle, 0 to 180, within the board's pulse range.
+void writeAngle(int angle) {
+  motor.write(pm::dutyForPulse(pm::pulseForAngle(angle, servoMinUs, servoMaxUs), SERVO_PWM_BITS));
+}
+
 // Where the servo rests: arm home on a positional servo, standing still on a
 // continuous one.
 void park() {
 #ifdef CONTINUOUS_ROTATION_SERVO
-  motor.write(pm::CONTINUOUS_STOP);
+  writeAngle(pm::CONTINUOUS_STOP);
 #else
-  motor.write(0);
+  writeAngle(0);
 #endif
 }
 
@@ -97,7 +112,7 @@ void applyDemand() {
     sweep.set(false, now);
   }
 #ifdef CONTINUOUS_ROTATION_SERVO
-  motor.write(demand.continuousWrite());
+  writeAngle(demand.continuousWrite());
 #else
   if (!demand.active()) park();
 #endif
@@ -144,6 +159,46 @@ bool setAlertTemperature(JsonDocument& doc) {
   return true;
 }
 
+// The servo's pulse range the fleet or this board was set to, or the default
+// before one was. A stored pair outside the range is ignored.
+void loadServoRange() {
+  servoPrefs.begin(NVS_SERVO, false);   // read-write creates the namespace, so no "not found" log
+  int minUs = servoPrefs.getInt("minUs", -1);
+  int maxUs = servoPrefs.getInt("maxUs", -1);
+  servoPrefs.end();
+  if (pm::validServoRange(minUs, maxUs)) {
+    servoMinUs = minUs;
+    servoMaxUs = maxUs;
+  }
+  Serial.printf("servo range: %d-%d us\n", servoMinUs, servoMaxUs);
+}
+
+// SET_SERVO_RANGE: the pulse for 0 and for 180 degrees, from
+// scripts/ota.sh servo-range, for the whole fleet or one board. Widen it when
+// the arm stops short of an end, narrow it when the servo buzzes at one.
+// Kept in NVS, written only when it changes. The arm moves to the new
+// angles at its next step, or now if it is resting.
+bool setServoRange(JsonDocument& doc) {
+  long minUs = doc["minUs"] | -1L;
+  long maxUs = doc["maxUs"] | -1L;
+  if (!pm::validServoRange(minUs, maxUs)) {
+    Serial.printf("servo range: refused, must be %d-%d us and at least %d us wide\n",
+                  pm::SERVO_LIMIT_MIN_US, pm::SERVO_LIMIT_MAX_US, pm::SERVO_MIN_SPAN_US);
+    return false;
+  }
+  if (minUs != servoMinUs || maxUs != servoMaxUs) {
+    servoPrefs.begin(NVS_SERVO, false);
+    servoPrefs.putInt("minUs", (int)minUs);
+    servoPrefs.putInt("maxUs", (int)maxUs);
+    servoPrefs.end();
+    servoMinUs = (int)minUs;
+    servoMaxUs = (int)maxUs;
+    if (!demand.active()) park();
+  }
+  Serial.printf("servo range: %d-%d us\n", servoMinUs, servoMaxUs);
+  return true;
+}
+
 // QUEUE_DEPTH: how many Cases wait in the queue this board follows, and how
 // fast to turn for them (0 stops it). The queue-depth API sends no commandId,
 // so nothing answers it.
@@ -167,7 +222,7 @@ void setQueue(JsonDocument& doc) {
 void driveServo() {
 #ifndef CONTINUOUS_ROTATION_SERVO
   int angle = sweep.next(millis());
-  if (angle >= 0) motor.write(angle);
+  if (angle >= 0) writeAngle(angle);
 #endif
 }
 
@@ -188,6 +243,7 @@ bool onCommand(JsonDocument& doc) {
     return true;
   }
   if (strcmp(op, "SET_ALERT_TEMPERATURE") == 0) return setAlertTemperature(doc);
+  if (strcmp(op, "SET_SERVO_RANGE") == 0) return setServoRange(doc);
   return false;
 }
 
@@ -215,7 +271,8 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
   dht.begin();
-  motor.attach(SERVO_PIN);
+  loadServoRange();
+  motor.attachPin(SERVO_PIN, pm::SERVO_FRAME_HZ, SERVO_PWM_BITS);
   park();
   loadAlertTemperature();
 

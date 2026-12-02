@@ -67,7 +67,7 @@ from the sketches' pins.
 Each sketch declares its own name, which must match its folder:
 
 ```cpp
-#define FIRMWARE_VERSION "1.1.0"
+#define FIRMWARE_VERSION "1.0.0"
 CloudAgenticDevice device("patient-monitor", FIRMWARE_VERSION, DEFAULT_TELEMETRY_SECONDS);
 ```
 
@@ -94,13 +94,13 @@ A board stores a reading every telemetry interval whether anyone looks or not. W
 From then on the board publishes a reading every `seconds` to `device/<thing>/live`, the first one at once, until `minutes` have passed since the last LIVE command. The card sends it again every 10 minutes while it stays open, so the board streams while someone watches and stops by itself within 15 minutes of the card closing. Stored readings carry on exactly as before; live ones are extra, and nothing stores them.
 
 ```json
-{"deviceId":"CompanyInternalESP32","temperature":22.5,"humidity":41,"alertC":40,"firmware":"1.1.0","rssi":-61,"uptime":5321}
+{"deviceId":"CompanyInternalESP32","temperature":22.5,"humidity":41,"alertC":40,"firmware":"1.0.0","rssi":-61,"uptime":5321}
 ```
 
 `rssi` is the Wi-Fi signal in dBm and `uptime` the whole seconds since the board started. When the DHT11 does not answer, the reading says so instead of going quiet, so the card can tell a board that is up but not sensing from one that is offline:
 
 ```json
-{"deviceId":"CompanyInternalESP32","sensorError":"DHT read failed","alertC":40,"firmware":"1.1.0","rssi":-61,"uptime":5323}
+{"deviceId":"CompanyInternalESP32","sensorError":"DHT read failed","alertC":40,"firmware":"1.0.0","rssi":-61,"uptime":5323}
 ```
 
 - **Bounds.** `seconds` 1 to 60 and `minutes` 1 to 30 (`MIN_LIVE_SECONDS`, `MAX_LIVE_SECONDS` and `MAX_LIVE_MINUTES` in `DeviceTiming.h`). `{"operation":"LIVE","minutes":0}` ends it at once. Anything else is refused, changes nothing, and the console says `live: refused` with what is allowed; a LIVE that carries a `commandId` is answered `failed` (see [Commands](#commands-what-a-board-takes-and-how-it-answers)).
@@ -148,6 +148,7 @@ The device-command API checks a command against this table before it publishes i
 The sensor can sit wherever the temperature matters: against a patient (the demo puts the DHT11 under an arm, which reads about 33 to 36 C), in a medication fridge, in a room. The motor is the alert: it turns to tell whoever is near that the sensor reads high, and stops when it is back to normal. A monitored board decides by itself. It reads its DHT11 every 5 seconds (and at each stored reading), and its servo sweeps without stopping while a reading is at its alert temperature or more (40.0 C by default), and stops once a reading is a degree below it (39.0 C). No Case, no Salesforce and no network is involved, so it reacts within seconds and works offline too.
 
 - **The sweep** goes 0 to 180° and back once every 2 seconds (`ServoSweep.h`). The angle comes from the clock, so `loop()` never waits for the servo and MQTT keeps running.
+- **How far it turns** is the servo's pulse range (`ServoPulse.h`): 500 us for 0° and 2500 us for 180° by default, the SG90's own range, wider than the ESP32Servo library's 544 to 2400 us, which turned it only about 150°. The sketch writes the pulse itself (ESP32PWM, 50 Hz), so a servo that still stops short can be given more: `scripts/ota.sh servo-range <env> fleet <min_us> <max_us>` for every board, or a thing name for one board, from 400 to 2700 us and at least 1000 us wide. `SET_SERVO_RANGE` is kept in NVS (namespace `servo`). Narrow it by 50 us if a servo buzzes or strains at an end; if the whole sweep sits off to one side, move the horn one spline tooth instead.
 - **No dose.** The motor only ever means "temperature high" on a monitored board; it dispenses nothing.
 - **Only on a monitored board.** A board that has been sent `QUEUE_DEPTH` is an internal board, and from then on its own DHT11 no longer turns the motor; only the queue does. Salesforce sends `QUEUE_DEPTH` to internal boards only, each time one connects, so after a restart an internal board with a warm sensor can turn for the few seconds until it arrives. Changing a board's record type takes effect at its next restart.
 - **A failed read** changes nothing; a sensor that stops answering stops the motor.
@@ -156,7 +157,7 @@ The sensor can sit wherever the temperature matters: against a patient (the demo
 - **A continuous-rotation servo** (FS90R / SG90-360): uncomment `CONTINUOUS_ROTATION_SERVO` in the sketch. It then spins at about half speed while the temperature is high.
 - **The console** says `alert temperature: 40.0C` at start and when the fleet changes it, then `temperature 40.0C (alert at 40.0C): high, motor turning` and `temperature 38.0C (alert at 40.0C): normal, motor stopped`, only when it changes.
 
-`test/firmware/servo_demand_test.cpp` checks the alert temperature's on and off points and its range and `test/firmware/servo_sweep_test.cpp` the sweep on the host.
+`test/firmware/servo_demand_test.cpp` checks the alert temperature's on and off points and its range, `test/firmware/servo_sweep_test.cpp` the sweep and `test/firmware/servo_pulse_test.cpp` the pulse range on the host.
 
 ## One firmware for every board
 

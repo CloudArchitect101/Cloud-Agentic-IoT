@@ -38,7 +38,7 @@ export AWS_PROFILE="$NAME" SF_TARGET_ORG="$NAME"
 ```
 
 > [!TIP]
-> **Ready when** both Assets, `PatientExternalESP32` (the monitored device) and `CompanyInternalESP32` (the corp ticket gauge), show Connection `Online` in the Cloud Agentic IoT app, and both boards run firmware `1.1.0`. Scenario 3 also needs a day of readings in Data Cloud ([step 12c](INSTALL.md#step-12c)).
+> **Ready when** both Assets, `PatientExternalESP32` (the monitored device) and `CompanyInternalESP32` (the corp ticket gauge), show Connection `Online` in the Cloud Agentic IoT app, and both boards run firmware `1.0.0`. Scenario 3 also needs a day of readings in Data Cloud ([step 12c](INSTALL.md#step-12c)).
 
 <a id="demo-alert-temperature"></a>
 
@@ -292,22 +292,22 @@ scripts/ota.sh try Dev patient-monitor
 scripts/ota.sh status Dev
 ```
 
-Then, with the version `status` printed (for example `1.1.0-try.1`):
+Then, with the version `status` printed (for example `1.0.0-try.1`):
 
 ```bash
-scripts/ota-saga.sh send Dev PatientExternalESP32 patient-monitor 1.1.0-try.1
+scripts/ota-saga.sh send Dev PatientExternalESP32 patient-monitor 1.0.0-try.1
 scripts/ota-saga.sh status Dev PatientExternalESP32
 ```
 
 **See.**
 
-1. `ota.sh try` compiles your working copy as `1.1.0-try.<n>`, uploads it, and prints each board's answer as it comes: SUCCEEDED `running 1.1.0-try.<n>` once the board has restarted into it and reconnected, or FAILED `came back on <version>` if the new build did not start. The serial console shows `OTA: complete, restarting`, then `aws: connected, patient-monitor v1.1.0-try.<n>`. Each board keeps its Wi-Fi and certificate.
+1. `ota.sh try` compiles your working copy as `1.0.0-try.<n>`, uploads it, and prints each board's answer as it comes: SUCCEEDED `running 1.0.0-try.<n>` once the board has restarted into it and reconnected, or FAILED `came back on <version>` if the new build did not start. The serial console shows `OTA: complete, restarting`, then `aws: connected, patient-monitor v1.0.0-try.<n>`. Each board keeps its Wi-Fi and certificate.
 2. The saga's `status` shows the Thing's `otaState` `UPDATING` while it runs, then `ACTIVE` with `otaVersion`. A board already on that version reports it as current. The trace: `aws logs tail /aws/lambda/cloud-agentic-iot-ota-saga --follow`.
 
 **To watch it undo itself**, unplug the board and send the saga again: the job stays `QUEUED`, and after 20 minutes the log shows `cancel_iot_job`, `mark_device_active` and `delete_staged_firmware`, in that order, and the board stays `ACTIVE` on its old version.
 
 > [!TIP]
-> **Check before you go on.** `ota.sh status` shows every board `running 1.1.0-try.<n>`, and the saga's `status` ends `ACTIVE` with that `otaVersion`.
+> **Check before you go on.** `ota.sh status` shows every board `running 1.0.0-try.<n>`, and the saga's `status` ends `ACTIVE` with that `otaVersion`.
 
 **Value and cost.** The KPI is boards on the current version: every update after the first USB flash arrives over the air. A try costs one upload and one job execution per board, a fraction of a cent.
 
