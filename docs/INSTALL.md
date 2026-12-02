@@ -452,19 +452,9 @@ claude mcp add smart-ward -- uvx mcp-proxy-for-aws-cli@latest "$MCP_URL" \
 
 1. **Register both servers.** Setup → **Agentforce Registry** → **New** → name and URL from the table (letters and digits only), authentication **No Authentication** → **Create and Continue** → allowlist that row's tools → **Save**.
 2. **Add the actions.** Agentforce Builder → **Patient Care Agent** → subagent **ESP32 Hardware Questions** → add the five actions → **Commit** → **Activate**. Repeat in **Patient Portal Agent**, subagent **ESP32 Hardware**.
-3. **Save them to the repo.**
-
-   **Paste into your terminal.** Once, after 2.
-
-   ```bash
-   sf project retrieve start --metadata AiAuthoringBundle:Patient_Care_Agent --target-org "$NAME"
-   sf project retrieve start --metadata AiAuthoringBundle:Patient_Portal_Agent --target-org "$NAME"
-   ```
-
-4. **Try it** in the agent panel, Slack or the portal: "What is the spec of the ESP32-S3-DevKitC-1?" The answer ends with a docs.espressif.com link.
 
 > [!TIP]
-> **Check before you go on.** `claude mcp list` shows `smart-ward`, item 4 of b works in both agents, and `node scripts/lib/mcp-probe.js` reports both servers answering.
+> **Check before you go on.** `claude mcp list` shows `smart-ward`, `node scripts/lib/mcp-probe.js` reports both servers answering, and in Agentforce Builder both ESP32 subagents list the five actions on the active version. To try them, see [use case 5](TRY-IT.md#scenario-5).
 
 [← 10. Patient portal with Enhanced Chat](#step-10) · [Step map](#step-map) · [12. Add the boards →](#step-12) · [Why: Detailed guide, step 11](INSTALL-GUIDE.md#step-11)
 
