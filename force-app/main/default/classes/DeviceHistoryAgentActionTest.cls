@@ -2,7 +2,8 @@
  * DeviceHistoryAgentActionTest.cls
  *
  * Get Device History over a fake Data Cloud: the numbers a week of history
- * adds up to, the last 24 hours, the newest reading, and a plain message
+ * adds up to, the last 24 hours, the newest reading, the device's alert
+ * temperature now (also right after the fleet's level moved), and a plain message
  * instead of a guess when the device is unknown, the serial number is not
  * one, or Data Cloud cannot answer. No query is sent before the Asset is
  * found with the user's own access.
@@ -12,6 +13,9 @@ private class DeviceHistoryAgentActionTest {
 
     private static final Datetime NOW = Datetime.newInstanceGmt(2026, 11, 27, 18, 0, 0);
 
+    /** The key the newest-level query is answered under: it reads the raw readings too. */
+    private static final String LEVEL = 'newest alert level';
+
     /** Answers each source's query from a list, or fails for some of them. */
     private class FakeQuerier implements DataCloudValueController.Querier {
         Map<String, List<Map<String, Object>>> answers = new Map<String, List<Map<String, Object>>>();
@@ -20,6 +24,12 @@ private class DeviceHistoryAgentActionTest {
 
         public List<Map<String, Object>> query(String sql) {
             asked.add(sql);
+            if (sql.contains('alert_temperature_c__c IS NOT NULL')) {
+                if (failFor.contains(LEVEL)) {
+                    throw new CalloutException('Data Cloud is not set up in this org');
+                }
+                return answers.containsKey(LEVEL) ? answers.get(LEVEL) : new List<Map<String, Object>>();
+            }
             for (String source : new List<String>{
                     DeviceHistoryAgentAction.DAILY, DeviceHistoryAgentAction.RAW, DeviceHistoryAgentAction.SILENCE }) {
                 if (sql.contains(' FROM ' + source + ' ')) {
@@ -69,7 +79,8 @@ private class DeviceHistoryAgentActionTest {
         });
         fake.answers.put(DeviceHistoryAgentAction.RAW, new List<Map<String, Object>>{
             new Map<String, Object>{ 'readings__c' => 2880, 'readings_out_of_range__c' => 20,
-                'max_temperature_c__c' => 31.2, 'alert_temperature_c__c' => 30.0, 'last_reading_ts__c' => '2026-11-27 17:30:00' }
+                'max_temperature_c__c' => 31.2, 'alert_temperature_c__c' => 30.0, 'min_alert_temperature_c__c' => 30.0,
+                'last_reading_ts__c' => '2026-11-27 17:30:00' }
         });
         fake.answers.put(DeviceHistoryAgentAction.SILENCE, new List<Map<String, Object>>{
             new Map<String, Object>{ 'last_reading_ts__c' => '2026-11-27T17:00:00.000Z' }
@@ -102,7 +113,7 @@ private class DeviceHistoryAgentActionTest {
         DeviceHistoryAgentAction.HistoryResult res = one('PatientExternalESP32', null, fake);
 
         Assert.isTrue(res.success, res.message);
-        Assert.areEqual(3, fake.asked.size(), 'three queries, one per source');
+        Assert.areEqual(3, fake.asked.size(), 'three queries, one per source: one level all day needs no fourth');
         Assert.areEqual(7, res.days, '7 days when the agent does not say');
         Assert.areEqual(2, res.daysWithAlerts);
         Assert.areEqual(45, res.minutesAtOrAbove.intValue());
@@ -113,10 +124,11 @@ private class DeviceHistoryAgentActionTest {
         Assert.areEqual(Datetime.newInstanceGmt(2026, 11, 27, 17, 30, 0), res.lastReadingAt, 'the fresher of the two sources');
         Assert.areEqual(30, res.lastReadingAgeMinutes);
         Assert.areEqual(30.0, res.thresholdCelsius);
-        Assert.areEqual('2026-11-27: about 10 minutes at or above 30.0 C (20 readings), highest 31.2 C\n'
-            + '2026-11-25: about 35 minutes at or above 30.0 C (70 readings), highest 33.0 C', res.dailyLines);
-        Assert.areEqual('PatientExternalESP32, last 7 days: at or above 30.0 C on 2 days, about 45 minutes in all, highest 33.0 C. '
-            + 'Last 24 hours: 2880 readings, about 10 minutes at or above 30.0 C, highest 31.2 C. '
+        Assert.areEqual('2026-11-27: about 10 minutes at or above its alert temperature (20 readings), highest of them 31.2 C\n'
+            + '2026-11-25: about 35 minutes at or above its alert temperature (70 readings), highest of them 33.0 C', res.dailyLines);
+        Assert.areEqual('PatientExternalESP32 alert temperature: 30.0 C. '
+            + 'Last 7 days: at or above its alert temperature on 2 days, about 45 minutes in all, the highest of those readings 33.0 C. '
+            + 'Last 24 hours: 2880 readings, about 10 minutes at or above 30.0 C, highest reading 31.2 C. '
             + 'Newest reading in Data Cloud: 2026-11-27 17:30 UTC (30 minutes ago).', res.summary);
         Assert.areEqual(DeviceHistoryAgentAction.NOTICE, res.notice);
     }
@@ -135,6 +147,7 @@ private class DeviceHistoryAgentActionTest {
         String raw = fake.asked[1];
         Assert.isTrue(raw.contains(' FROM Room_Readings__dlm '), raw);
         Assert.isTrue(raw.contains('temperature_c__c >= alert_temperature_c__c THEN 1'), raw);
+        Assert.isTrue(raw.contains('MIN(alert_temperature_c__c)'), 'tells whether the level moved: ' + raw);
         Assert.isTrue(raw.contains('reading_ts__c >= TIMESTAMP \'2026-11-26 18:00:00\''), '24 hours back: ' + raw);
         Assert.isTrue(fake.asked[2].contains(' FROM Room_Device_Silence__cio '), fake.asked[2]);
         for (String sql : fake.asked) {
@@ -155,8 +168,78 @@ private class DeviceHistoryAgentActionTest {
         Assert.isTrue(res.success, res.message);
         Assert.areEqual(0, res.daysWithAlerts);
         Assert.areEqual(2880, res.lastReadingAgeMinutes, 'two days quiet');
-        Assert.areEqual('PatientExternalESP32, last 7 days: no reading at or above 40.0 C. No readings in the last 24 hours. '
+        Assert.areEqual(4, fake.asked.size(), 'no reading of the last day carries a level, so the period is asked');
+        Assert.isTrue(fake.asked[3].contains('reading_ts__c >= TIMESTAMP \'2026-11-21 00:00:00\''), fake.asked[3]);
+        Assert.isTrue(fake.asked[3].contains('ORDER BY reading_ts__c DESC LIMIT 1'), fake.asked[3]);
+        Assert.areEqual(40.0, res.thresholdCelsius, 'the default, as a number only');
+        Assert.areEqual('PatientExternalESP32: no reading in Data Cloud carries its alert temperature, so it cannot be named here. '
+            + 'Last 7 days: no reading at or above its alert temperature. No readings in the last 24 hours. '
             + 'Newest reading in Data Cloud: 2026-11-25 18:00 UTC (about 2 days ago).', res.summary);
+        Assert.isFalse(res.summary.contains('40'), 'never names a level no reading carries: ' + res.summary);
+    }
+
+    // Dec 2: the fleet's level went from 40 C down to 22 C during the day.
+    // The summary said "about 14 minutes at or above 40.0 C, highest 32.3 C":
+    // the minutes were counted against 22 C, the label was the day's highest
+    // level. It names today's level and says it moved.
+    @IsTest
+    static void aLevelThatMovedTodayIsNamedAsItIsNowAndSaidToHaveMoved() {
+        device('PatientExternalESP32');
+        FakeQuerier fake = weekOfHistory();
+        fake.answers.put(DeviceHistoryAgentAction.DAILY, new List<Map<String, Object>>{
+            new Map<String, Object>{ 'reading_day__c' => '2026-11-27T00:00:00.000Z', 'readings_out_of_range__c' => 8,
+                'minutes_out_of_range__c' => 4.0, 'max_temperature_c__c' => 23.1 }
+        });
+        fake.answers.put(DeviceHistoryAgentAction.RAW, new List<Map<String, Object>>{
+            new Map<String, Object>{ 'readings__c' => 118, 'readings_out_of_range__c' => 28,
+                'max_temperature_c__c' => 32.3, 'alert_temperature_c__c' => 40.0, 'min_alert_temperature_c__c' => 22.0,
+                'last_reading_ts__c' => '2026-11-27 17:30:00' }
+        });
+        fake.answers.put(LEVEL, new List<Map<String, Object>>{
+            new Map<String, Object>{ 'alert_temperature_c__c' => 22.0, 'reading_ts__c' => '2026-11-27 17:30:00' }
+        });
+
+        DeviceHistoryAgentAction.HistoryResult res = one('PatientExternalESP32', 7, fake);
+
+        Assert.isTrue(res.success, res.message);
+        Assert.areEqual(4, fake.asked.size(), 'two levels in the last day: the newest reading says which is now');
+        Assert.areEqual(22.0, res.thresholdCelsius, 'the level now, not the day\'s highest');
+        Assert.areEqual('PatientExternalESP32 alert temperature: 22.0 C now; it was 40.0 C earlier in the last 24 hours. '
+            + 'Each reading is counted against the level it had when it was taken. '
+            + 'Last 7 days: at or above its alert temperature on 1 day, about 4 minutes in all, the highest of those readings 23.1 C. '
+            + 'Last 24 hours: 118 readings, about 14 minutes at or above its alert temperature, highest reading 32.3 C. '
+            + 'Newest reading in Data Cloud: 2026-11-27 17:30 UTC (30 minutes ago).', res.summary);
+    }
+
+    @IsTest
+    static void aLevelRaisedTodayIsNamedAsItIsNow() {
+        device('PatientExternalESP32');
+        FakeQuerier fake = weekOfHistory();
+        fake.answers.get(DeviceHistoryAgentAction.RAW)[0].put('min_alert_temperature_c__c', 30.0);
+        fake.answers.get(DeviceHistoryAgentAction.RAW)[0].put('alert_temperature_c__c', 40.0);
+        fake.answers.put(LEVEL, new List<Map<String, Object>>{
+            new Map<String, Object>{ 'alert_temperature_c__c' => 40.0 }
+        });
+
+        DeviceHistoryAgentAction.HistoryResult res = one('PatientExternalESP32', 7, fake);
+
+        Assert.areEqual(40.0, res.thresholdCelsius);
+        Assert.isTrue(res.summary.startsWith('PatientExternalESP32 alert temperature: 40.0 C now; it was 30.0 C earlier'), res.summary);
+    }
+
+    @IsTest
+    static void aLevelThatCannotBeReadIsNotGuessed() {
+        device('PatientExternalESP32');
+        FakeQuerier fake = weekOfHistory();
+        fake.answers.get(DeviceHistoryAgentAction.RAW)[0].put('min_alert_temperature_c__c', 22.0);
+        fake.failFor.add(LEVEL);
+
+        DeviceHistoryAgentAction.HistoryResult res = one('PatientExternalESP32', 7, fake);
+
+        Assert.isTrue(res.success, res.message);
+        Assert.isTrue(res.message.contains('without its alert temperature'), res.message);
+        Assert.isTrue(res.summary.contains('cannot be named here'), res.summary);
+        Assert.isTrue(res.summary.contains('about 10 minutes at or above its alert temperature'), res.summary);
     }
 
     @IsTest

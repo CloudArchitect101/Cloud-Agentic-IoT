@@ -123,6 +123,11 @@ test('Get Device History counts against each reading\'s alert level and the insi
     assert.equal(Number(apex.match(/ALERT_CELSIUS = (\d+(?:\.\d+)?);/)[1]), config.stacks['patient-vitals'].RoomTempAlertCelsius, env);
   }
   assert.match(apex, /temperature_c__c >= alert_temperature_c__c THEN 1/);
+  // The level it names is the one the newest reading carries, never the
+  // highest level of the day (Dec 2: "at or above 40.0 C ... highest 32.3 C"
+  // after the fleet moved to 22 C).
+  assert.match(apex, /MIN\(alert_temperature_c__c\) AS min_alert_temperature_c__c/);
+  assert.match(apex, /ORDER BY reading_ts__c DESC LIMIT 1/);
   assert.equal(Number(apex.match(/TELEMETRY_SECONDS = (\d+);/)[1]), daily.telemetrySeconds);
   assert.match(apex, new RegExp(`DAILY = '${daily.apiName}'`));
   assert.match(apex, new RegExp(`SILENCE = '${insight('Room_Device_Silence__cio').apiName}'`));
@@ -134,7 +139,7 @@ test('Get Device History counts against each reading\'s alert level and the insi
   const rawFields = new Set(spec.columns.map((c) => c.dmoField));
   // Each query is one run(<sql>, <part>, failed) call; its source is the name after FROM.
   const queries = [...apex.matchAll(/List<Map<String, Object>> \w+ = run\(([\s\S]*?), failed\);/g)].map((m) => m[1]);
-  assert.equal(queries.length, 3, 'three queries: daily, last 24 hours, last reading');
+  assert.equal(queries.length, 4, 'four queries: daily, last 24 hours, last reading, and the newest level when the day held two');
   const sources = { DAILY: dailyFields, SILENCE: silenceFields, RAW: rawFields };
   for (const query of queries) {
     const name = query.match(/FROM ' \+ (DAILY|SILENCE|RAW)\b/)[1];

@@ -279,6 +279,15 @@ uses), each answered on its own so one failing never blanks the others:
 | Per day, last 1 to 30 days (7 by default) | `Room_Out_Of_Range_Daily__cio` | Readings and minutes at or above each reading's own alert temperature, and the highest, per day |
 | Last 24 hours | `Room_Readings__dlm`, counted in the query | Readings, minutes at or above each reading's own alert temperature, highest, newest reading |
 | Last reading | `Room_Device_Silence__cio` | When the device last reported, however long ago |
+| The alert temperature now, only when the last 24 hours hold two levels (or none) | `Room_Readings__dlm`, newest reading in the period that carries one | The level the device has now |
+
+**Which alert temperature it names.** Each count compares a reading with the
+level its board had when it took it, so a count stays right after the fleet's
+level moves (`scripts/ota.sh alert-temp`). The Summary opens with the level
+the device has now, from its newest reading. If the last 24 hours held two
+levels, it says so ("22.0 C now; it was 40.0 C earlier in the last 24 hours")
+and puts no single number next to the minutes. It never names a level that no
+reading carries: with no level in the period it says it cannot name one.
 
 The action returns the numbers and a one-line **Summary** the agent quotes
 as written, and puts in an escalation's reason. The model never adds readings
