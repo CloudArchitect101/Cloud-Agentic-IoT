@@ -149,6 +149,22 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 
 A Developer Edition is licensed for development and testing, not for running a business on, and a project's pause at its spend limit stops readings, which a real ward can't accept. The reasons for each choice follow, and step 14 explains the [pipelines](#step-14).
 
+<a id="org-licences"></a>
+
+**Salesforce licences the org needs.** A new Developer Edition has all of them. Check this table when you reuse an org you already have: Setup → **Company Information** lists **User Licenses**, **Permission Set Licenses** and **Feature Licenses** with how many are left. The scripts check the ones they use too, and name what is missing instead of failing halfway.
+
+| Licence | Kind | How many | Who or what uses it | Step | Checked by |
+|---|---|---|---|---|---|
+| **Salesforce** | User licence | 1 | You, the admin who installs | 2 | (you sign in with it) |
+| **Salesforce Integration** | User licence | 1 | The integration user the AWS Lambdas sign in as | 5b | `scripts/setup-integration-user.sh` (its profile, Salesforce API Only System Integrations) |
+| **Salesforce API Integration** | Permission set licence | 1 | The same integration user | 5b | `scripts/setup-integration-user.sh` |
+| **Einstein Agent** | User licence | 1 | The Patient Portal Agent's own user | 10 | `scripts/setup-portal-agent.sh` (its profile, Einstein Agent User) |
+| **Customer Community** or **Customer Community Login** | User licence | 1 per test patient | Portal patients | 10 | The licence query in step 4 |
+| **Data Cloud** | Org feature (Data Cloud Setup Home → Get Started) | 1 org | Readings history, calculated insights, Get Device History | 9 | Data Cloud Setup Home shows the instance |
+| **Einstein / Agentforce** | Org feature (Einstein Setup, Agentforce Agents) | 1 org | Patient Care Agent and Patient Portal Agent | 3 | `scripts/install.sh` (it reads the agent's versions) |
+
+Slack needs no Salesforce licence: the **Slack Access** permission set ships with the org (step 8b). Agentforce Voice is the one feature a Developer Edition lacks; the chat works without it ([PATIENT-PORTAL.md](PATIENT-PORTAL.md)).
+
 <a id="aws-project-or-regular-account"></a>
 
 <a id="why-a-project-and-what-it-costs-you"></a>
