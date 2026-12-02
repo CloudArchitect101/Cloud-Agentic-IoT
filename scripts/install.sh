@@ -143,6 +143,11 @@ case "$dc_bucket|$dc_folder" in
 esac
 endstep
 
+# The Integration External Client App (docs/INSTALL.md, step 5c): made there
+# already; its policy needs Device_Integration, which the deploy just brought.
+"$scripts/deploy-integration-app.sh" "$org" \
+  || warn "The Integration External Client App or its policy did not deploy: see above, then run scripts/deploy-integration-app.sh $org"
+
 # The credential Salesforce calls AWS with: created once, with this
 # environment's values, when the org has none. Never fatal: an org where it
 # cannot be created is set up by hand, as before.

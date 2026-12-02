@@ -216,16 +216,15 @@ openssl req -x509 -sha256 -nodes -days 3650 -newkey rsa:2048 \
 
 **b. The integration user.** Nothing to do: step 6 makes it, `integration.<org id>@<your domain>` with the **Salesforce Integration** licence, and your plus address `you+integration@…` as its email.
 
-**c. The External Client App.** Setup → **External Client App Manager** → **New External Client App**:
+**c. The External Client App.**
 
-| Setting | Value |
-|---|---|
-| Name | `Cloud Agentic IoT Integration` |
-| OAuth | **Enable OAuth**, scopes `api` and `refresh_token, offline_access` |
-| Callback URL | `http://localhost:1717/OauthRedirect` |
-| JWT | **Enable JWT Bearer Flow**, upload `scripts/server-integration.crt` |
+**Paste into your terminal.** Once per org. It makes the app `Cloud Agentic IoT Integration` with OAuth on and its scopes.
 
-Save, and copy its **Consumer Key** for step 6.
+```bash
+scripts/deploy-integration-app.sh "$NAME"
+```
+
+Then Setup → **External Client App Manager** → **Cloud Agentic IoT Integration** → **Settings** → **OAuth Settings** → **Edit**: Callback URL `http://localhost:1717/OauthRedirect`, tick **Enable JWT Bearer Flow**, upload `scripts/server-integration.crt` → **Save**. Then **Consumer Key and Secret**: copy the **Consumer Key** for step 6.
 
 **d. The Slack app.** First a free Slack workspace of your own:
 
