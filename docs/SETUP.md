@@ -1102,7 +1102,9 @@ in this order (details and checks in
     Edit > Role. Without it, enabling a portal user fails with "portal account
     owner must have a role". Then, for each patient: enable a Customer
     Community user on the Person Account, assign `Patient_Portal_User`, and put the
-    patient's device on that account.
+    patient's device on that account. `scripts/setup-sample-person.sh <org>`
+    (run by `scripts/install.sh`) does the role and a first test person,
+    **Test Monitored Person**, with its user and permission sets.
 
 ---
 

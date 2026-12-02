@@ -289,6 +289,12 @@ fi
 "$scripts/assign-portal-guest-user.sh" "$org" \
   || warn "The portal's guest user does not hold Patient_Portal_Guest_Api yet: fix what scripts/assign-portal-guest-user.sh named above, then run: scripts/assign-portal-guest-user.sh $org"
 
+# Your role and the sample Person Account with its portal login and permission
+# sets (docs/INSTALL.md, step 10, item 8). Never fatal: with Person Accounts or
+# Digital Experiences still off it says so, and it is safe to run again.
+"$scripts/setup-sample-person.sh" "$org" \
+  || warn "The sample Person Account is not fully set up. Fix what scripts/setup-sample-person.sh named above, then run: scripts/setup-sample-person.sh $org"
+
 step "Values for the Setup steps"
 out() {   # out <label> <stack dir> <output key>
   local value
