@@ -109,6 +109,22 @@ if [ -n "$site_url" ]; then
   fi
 fi
 
+# 1c. The site serves the chat script. A site that exists but was never
+#     published answers 404 (or a login page) instead (docs/TROUBLESHOOTING.md, Dec 2).
+if [ -n "$site_url" ]; then
+  script_url="$site_url/assets/js/bootstrap.min.js"
+  got=$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' "$script_url" 2>/dev/null || echo "000 ")
+  code="${got%% *}"
+  kind="${got#* }"
+  if [ "$code" = 000 ]; then
+    unknown "the chat script at $script_url did not answer"
+  elif [ "$code" = 200 ] && [[ "$kind" == *javascript* ]]; then
+    ok "the chat site serves the chat script"
+  else
+    miss "the chat script: $script_url answered HTTP $code ${kind:-}. Publish the deployment (Setup -> Embedded Service Deployments -> $DEPLOYMENT -> Publish), wait a few minutes; if it still fails, All Sites -> its ESW site -> Builder -> Publish"
+  fi
+fi
+
 # 2. The certificate the portal signs the patient's token with (step 10.2).
 certs=$(query "SELECT DeveloperName FROM Certificate WHERE DeveloperName = '$CERT'" --use-tooling-api)
 if [ "$certs" = error ]; then unknown "certificate $CERT"

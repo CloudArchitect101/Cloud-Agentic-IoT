@@ -56,6 +56,9 @@ FAKE_CURL = textwrap.dedent(r'''
     state = json.load(open(os.path.join(d, 'state.json')))
     args = sys.argv[1:]
     open(os.path.join(d, 'calls.log'), 'a').write('curl ' + ' '.join(args) + '\n')
+    if '-D' not in args:
+        # The chat script itself: "<status> <content type>".
+        sys.stdout.write(state['script']); sys.exit(0)
     headers = args[args.index('-D') + 1]
     with open(headers, 'w') as f:
         f.write('HTTP/1.1 %s\r\n' % state['config_status'])
@@ -79,6 +82,7 @@ def healthy():
             'SELECT Status FROM BotVersion': [{'Status': 'Inactive'}, {'Status': 'Active'}],
             'SELECT UrlPattern FROM CorsWhitelistEntry': [{'UrlPattern': HOST + '/'}],
         },
+        'script': '200 application/javascript',
         'config_status': 200,
         'allow_origin': HOST,
     }
@@ -151,6 +155,16 @@ class CheckPortalChatTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('no such site', result.stdout)
 
+    def test_an_unpublished_esw_site_is_caught(self):
+        # Dec 2: the right site, but never published: the chat script was a 404.
+        self.state['script'] = '404 text/html'
+        result = self.run_check('my-org')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('the chat script', result.stdout)
+        self.assertIn('Builder -> Publish', result.stdout)
+        script_call = [c for c in self.calls() if c.startswith('curl ') and '-D' not in c][0]
+        self.assertIn(f'{HOST}/{OWN}/assets/js/bootstrap.min.js', script_call)
+
     def test_blank_chat_url_names_the_script(self):
         self.state['answers']['SELECT Chat_Site_Url__c'][0]['Chat_Site_Url__c'] = None
         result = self.run_check('my-org')
@@ -177,7 +191,7 @@ class CheckPortalChatTest(unittest.TestCase):
 
     def test_config_asked_from_the_portal_origin_with_the_15_character_org_id(self):
         self.run_check('my-org')
-        curl = [c for c in self.calls() if c.startswith('curl ')][0]
+        curl = [c for c in self.calls() if c.startswith('curl ') and '-D' in c][0]
         self.assertIn(f'Origin: {HOST}', curl)
         self.assertIn('orgId=00Dg7000001AbCd&', curl)
         self.assertIn('https://acme-dev-ed.develop.my.salesforce-scrt.com/embeddedservice/v1/embedded-service-config', curl)
