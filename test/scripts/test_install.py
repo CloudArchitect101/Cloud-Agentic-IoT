@@ -19,7 +19,7 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ROLE = 'arn:aws:iam::123456789012:role/cloud-agentic-iot-salesforce-caller-Dev'
-CHAINED = ['setup-integration-user.sh', 'seed-ssm.sh', 'check.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
+CHAINED = ['setup-integration-user.sh', 'deploy-integration-app.sh', 'seed-ssm.sh', 'check.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
            'deploy-integration-app.sh', 'bootstrap-salesforce.sh', 'publish-agent.sh', 'setup-portal-agent.sh']
 
 STUB = textwrap.dedent('''\
@@ -196,14 +196,41 @@ class InstallTest(unittest.TestCase):
 
     def test_offers_the_integration_key_file_when_it_is_there(self):
         self._write(os.path.join(self.repo, 'scripts', 'server-integration.key'), 'not-a-real-key\n')
+        self._write(os.path.join(self.repo, 'scripts', 'server-integration.crt'), 'not-a-real-cert\n')
         _, calls, _ = self.run_install()
         seed = next(c for c in calls if c.startswith('seed-ssm.sh'))
         self.assertIn('key=scripts/server-integration.key', seed)
+        # An existing pair is kept: a new one would need a new upload to the app.
+        with open(os.path.join(self.repo, 'scripts', 'server-integration.key')) as f:
+            self.assertEqual(f.read(), 'not-a-real-key\n')
+
+    def test_makes_the_integration_certificate_once_and_keeps_the_key_private(self):
+        result, calls, _ = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        key = os.path.join(self.repo, 'scripts', 'server-integration.key')
+        with open(os.path.join(self.repo, 'scripts', 'server-integration.crt')) as f:
+            self.assertIn('BEGIN CERTIFICATE', f.read())
+        self.assertEqual(os.stat(key).st_mode & 0o077, 0)
+        self.assertIn('key=scripts/server-integration.key', next(c for c in calls if c.startswith('seed-ssm.sh')))
+
+    def test_half_a_certificate_pair_stops_before_anything_is_seeded(self):
+        self._write(os.path.join(self.repo, 'scripts', 'server-integration.crt'), 'not-a-real-cert\n')
+        result, calls, _ = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('pair', result.stdout + result.stderr)
+        self.assertNotIn('seed-ssm.sh', self.chained(calls))
+
+    def test_says_where_the_consumer_key_comes_from_only_until_ssm_has_it(self):
+        result, _, _ = self.run_install()
+        self.assertIn('Enable JWT Bearer Flow', result.stdout + result.stderr)
+        self.state['ssm']['/cloud-agentic-iot/salesforce/consumer-key'] = '3MVG-real'
+        result, _, _ = self.run_install()
+        self.assertNotIn('Enable JWT Bearer Flow', result.stdout + result.stderr)
 
     def test_skips_check_and_agent_when_asked(self):
         _, calls, _ = self.run_install(SKIP_CHECK='yes', SKIP_AGENT='yes')
-        self.assertEqual(self.chained(calls), ['setup-integration-user.sh', 'seed-ssm.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
-                                               'deploy-integration-app.sh', 'bootstrap-salesforce.sh'])
+        self.assertEqual(self.chained(calls), ['setup-integration-user.sh', 'deploy-integration-app.sh', 'seed-ssm.sh', 'deploy-aws.sh',
+                                               'deploy-salesforce.sh', 'deploy-integration-app.sh', 'bootstrap-salesforce.sh'])
 
     def test_seeds_the_integration_user_it_found_or_made(self):
         _, calls, _ = self.run_install()

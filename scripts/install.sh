@@ -108,13 +108,41 @@ if [ -n "${DATA_CLOUD_READER_USER:-}" ]; then
   endstep
 fi
 
-# The integration user (docs/INSTALL.md, step 5b): found or made in the org,
+# The integration user: found or made in the org,
 # then named to seed-ssm.sh, so nobody types it.
 if [ -z "${SF_INTEGRATION_USERNAME:-}" ]; then
   current=$(aws ssm get-parameter --name "/$PROJECT/salesforce/username" --query Parameter.Value --output text 2>/dev/null || true)
   SF_INTEGRATION_USERNAME=$(INTEGRATION_USER="$current" "$scripts/setup-integration-user.sh" "$org") \
     || die "Could not find or make the integration user in $org: see the message above."
   export SF_INTEGRATION_USERNAME
+fi
+
+# The integration certificate: the key signs the Lambdas' JWT and stays on
+# this computer until SSM stores it; the certificate goes on the External
+# Client App. Made once, never replaced (a new one would need a new upload).
+if [ -z "${SF_INTEGRATION_JWT_KEY_FILE:-}" ] && [ -z "${SF_INTEGRATION_JWT_KEY:-}" ]; then
+  key=scripts/server-integration.key crt=scripts/server-integration.crt
+  if [ ! -f "$key" ] && [ ! -f "$crt" ]; then
+    step "The integration certificate"
+    need openssl "It makes the integration certificate."
+    (umask 077; openssl req -x509 -sha256 -nodes -days 3650 -newkey rsa:2048 \
+      -keyout "$key" -out "$crt" -subj "/CN=CloudAgenticIoT-Integration/O=Personal/C=CA" 2> /dev/null)
+    echo "  $key (private, stays on this computer) and $crt"
+    endstep
+  elif [ ! -f "$key" ] || [ ! -f "$crt" ]; then
+    die "Only one of $key and $crt exists. They are a pair: move the one that is there aside and run this again to make both."
+  fi
+fi
+
+# The Integration External Client App (docs/INSTALL.md, step 6): the app and
+# its OAuth settings now; its policy after the Salesforce deploy, below.
+"$scripts/deploy-integration-app.sh" "$org" \
+  || warn "The Integration External Client App did not deploy: see above, then run scripts/deploy-integration-app.sh $org"
+if [ -z "${SF_INTEGRATION_CONSUMER_KEY:-}" ]; then
+  have_key=$(aws ssm get-parameter --name "/$PROJECT/salesforce/consumer-key" --query Parameter.Value --output text 2>/dev/null || true)
+  if [ -z "$have_key" ] || [ "$have_key" = placeholder ]; then
+    note "Before the consumer key question below: Setup > External Client App Manager > Cloud Agentic IoT Integration > Settings > OAuth Settings > Edit: Callback URL http://localhost:1717/OauthRedirect, tick Enable JWT Bearer Flow, upload scripts/server-integration.crt, Save. Then Consumer Key and Secret: copy the Consumer Key and paste it below."
+  fi
 fi
 
 step "Settings into SSM"
@@ -143,8 +171,8 @@ case "$dc_bucket|$dc_folder" in
 esac
 endstep
 
-# The Integration External Client App (docs/INSTALL.md, step 5c): made there
-# already; its policy needs Device_Integration, which the deploy just brought.
+# The Integration External Client App's policy: it needs Device_Integration,
+# which the deploy just brought.
 "$scripts/deploy-integration-app.sh" "$org" \
   || warn "The Integration External Client App or its policy did not deploy: see above, then run scripts/deploy-integration-app.sh $org"
 
@@ -175,7 +203,7 @@ if [ -n "$integration" ] && [ "$integration" != "placeholder" ]; then
   assign AWS_IoT_Relay_Callers "$integration"
   assign AWS_IoT_Relay_Credential_Reader "$integration"
 else
-  warn "No integration username in SSM yet: create the integration user (docs/INSTALL.md, step 5b) and run this script again."
+  warn "No integration username in SSM yet: run this script again: it makes the integration user."
 fi
 # The queue indicator's platform event trigger runs as the Automated Process
 # user, which Setup's user list doesn't show.
