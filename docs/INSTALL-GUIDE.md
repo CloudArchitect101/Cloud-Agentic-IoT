@@ -458,6 +458,8 @@ It can't write, delete, read `readings/` or call any other AWS service, and the 
 
 **Why a key here, and a role in the pipelines.** A role is the better design: Data Cloud gets a token from the org's own identity provider and assumes `cloud-agentic-iot-data-cloud-reader` as a role that trusts only the connection whose External ID it names, with no secret anywhere. An AWS project can't hold an IAM identity provider, so the key is the only way in step 9; step 14 uses the role in regular accounts ([DATA-CLOUD.md, How Data Cloud signs in to AWS](DATA-CLOUD.md#how-data-cloud-signs-in-to-aws)).
 
+**The sample file.** Data Cloud checks that the stream's folder holds a file matching its name pattern before it lets the stream be created ("InvalidInputException: Given file is not present in the given location"). On a new install no board has sent yet, so `scripts/install.sh` (step 6) copies `datacloud/room-readings-sample.csv`, one reading from `sample-device` with the real columns, into the folder. It loads into `Room_Readings` like any reading; no Asset has that serial number, so no device's history shows it. The bucket's lifecycle rule removes it after 30 days.
+
 **3 to 5. The connection, the stream and the mapping.** Why each setting:
 
 | Setting | Why |

@@ -119,6 +119,18 @@ fi
 "$scripts/deploy-aws.sh" "$ENV"
 "$scripts/deploy-salesforce.sh" "$ENV"
 
+# Data Cloud won't create a data stream on an empty folder (step 9), and the
+# boards only send from step 12, so a one-row sample goes there now.
+step "Data Cloud's first file"
+dc_bucket=$(stack_output "$(stack_name patient-vitals "$ENV")" ArchiveBucketName)
+dc_folder=$(stack_output "$(stack_name patient-vitals "$ENV")" DataCloudFolder)
+case "$dc_bucket|$dc_folder" in
+  None\|*|\|*|*\|off*|*\|None|*\|) note "No Data Cloud folder in this environment, so no sample file was copied." ;;
+  *) aws s3 cp "$REPO_ROOT/datacloud/room-readings-sample.csv" "s3://$dc_bucket/${dc_folder}room-readings-sample.csv" > /dev/null
+     echo "  s3://$dc_bucket/${dc_folder}room-readings-sample.csv" ;;
+esac
+endstep
+
 # The credential Salesforce calls AWS with: created once, with this
 # environment's values, when the org has none. Never fatal: an org where it
 # cannot be created is set up by hand, as before.
