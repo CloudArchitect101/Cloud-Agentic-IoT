@@ -78,7 +78,7 @@ The `.ino` does need to be present before you run the script — it is in the re
 
 A firmware update rewrites the **application partition only**. NVS is a separate partition, so WiFi credentials and the device identity survive every update — the device reboots into new code and reconnects with the same certificate, with nobody at the desk. That is the whole point of keeping credentials out of the binary.
 
-The one thing that destroys this is `esptool erase_flash`, which wipes NVS including a private key AWS will never reissue. Neither provisioning script runs it, deliberately. If it has already happened, use the Re-provision button on the Asset in Salesforce: it rotates the certificate and keeps device history.
+Two things clear NVS. `provision-device.sh` does it on purpose, just before it sends a new bundle: it checks the bundle, then erases only the `nvs` partition named by the board's own partition table, so a reused board, or one moving to a new AWS account, takes its new identity instead of refusing it ([why](INSTALL-GUIDE.md#why-provisioning-erases-nvs)). The other is `esptool erase_flash`, which wipes the firmware too and which no script runs. Either way the old private key is gone, and AWS never reissues one: if the board's old Thing needs a board again, use the Re-provision button on its Asset in Salesforce, which rotates the certificate and keeps device history.
 
 ### Moving the device to a different WiFi network
 

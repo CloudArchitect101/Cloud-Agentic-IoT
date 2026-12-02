@@ -42,8 +42,12 @@ import tty
 import unittest
 from unittest import mock
 
+from fake_esptool import partition_table
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 HELPER = os.path.join(REPO, 'scripts', 'lib', 'board_serial.py')
+PROVISION = os.path.join(REPO, 'scripts', 'provision-device.sh')
+FAKE_ESPTOOL = os.path.join(REPO, 'test', 'scripts', 'fake_esptool.py')
 
 CERT = ('-----BEGIN CERTIFICATE-----\n'
         + ('MIIDWTCCAkGgAwIBAgIUQfakeCertificateBodyForTestsOnly0123456789ab\n' * 19)
@@ -74,8 +78,9 @@ class FakeBoard:
 
     def __init__(self, master, identity=None, networks=(), working=('Home',), aws_ok=True,
                  starts='on-open', damage_first_bundle=False, unplugged_after_prompt=False,
-                 keeps_nothing=False):
+                 keeps_nothing=False, nvs_erased_flag=None):
         self.master = master
+        self.nvs_erased_flag = nvs_erased_flag   # the fake esptool creates it
         self.identity = dict(identity or {})
         self.networks = [(ssid, 'x') for ssid in networks]
         self.working = set(working)
@@ -244,6 +249,11 @@ class FakeBoard:
 
     def _boot(self):
         self.boots += 1
+        if self.nvs_erased_flag and os.path.exists(self.nvs_erased_flag):
+            # esptool erased the NVS partition: identity, networks and all.
+            os.remove(self.nvs_erased_flag)
+            self.identity = {}
+            self.networks = []
         self._write(b'\xff\x00ets Jun  8 2016 00:22:57\r\n\r\n'
                     b'rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)\r\n'
                     b'\x8f\xfe\xa0\x13\x00\x11\r\n')
@@ -491,17 +501,13 @@ class ProvisionTest(unittest.TestCase):
         self.assertEqual(run.board.lines_read, [])
 
     def test_a_board_holding_an_identity_without_wifi_is_given_a_network_first(self):
-        # Without Wi-Fi the board never says which Thing it is, so nothing is
-        # sent and the bundle is not called unused: it may be this board's.
-        script = os.path.join(REPO, 'scripts', 'provision-device.sh')
-        run = Session(lambda port: ['bash', script, self.bundle, port],
-                      identity=IDENTITY, networks=['Old'], working=())
+        # Without Wi-Fi the board never says which Thing it is, so the helper
+        # sends nothing. (provision-device.sh erases NVS first, so through
+        # the script this board takes the bundle: ProvisionScriptTest.)
+        run = self.provision(identity=IDENTITY, networks=['Old'], working=())
         self.assertEqual(run.code, 4, run.text)
         self.assertIn('cannot say which identity', run.text)
         self.assertIn('./scripts/update-wifi.sh "<SSID>"', run.text)
-        self.assertIn('Keep the bundle: the board may hold this same identity', run.text)
-        self.assertNotIn('unused', run.text)
-        self.assertNotIn('Delete the bundle now', run.text)
         self.assertEqual(run.board.lines_read, [])
 
     def test_a_board_that_restarts_without_the_bundle_kept_nothing(self):
@@ -547,14 +553,114 @@ class ProvisionTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('There is no /dev/no-such-port', result.stdout)
 
+
+
+class ProvisionScriptTest(unittest.TestCase):
+    """scripts/provision-device.sh: checks the bundle, erases the board's NVS
+    with esptool (a fake one here), then sends the bundle."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.bundle = write_bundle(self.dir.name)
+        self.log = os.path.join(self.dir.name, 'esptool.log')
+        self.flag = os.path.join(self.dir.name, 'nvs-erased')
+        self.table = os.path.join(self.dir.name, 'partitions.bin')
+        self.write_table(partition_table())
+
+    def write_table(self, data):
+        with open(self.table, 'wb') as f:
+            f.write(data)
+
+    def provision(self, bundle=None, env=None, **board):
+        environ = {'ESPTOOL': FAKE_ESPTOOL, 'FAKE_ESPTOOL_LOG': self.log,
+                   'FAKE_PARTITION_TABLE': self.table, 'FAKE_NVS_ERASED': self.flag}
+        environ.update(env or {})
+        path = self.bundle if bundle is None else bundle
+        return Session(lambda port: ['bash', PROVISION, path, port], env=environ,
+                       nvs_erased_flag=self.flag, **board)
+
+    def esptool_calls(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return [line.split() for line in f.read().splitlines() if line != 'version']
+
+    def test_a_board_with_another_identity_is_erased_then_takes_the_new_one(self):
+        # A board reused, or moved to a new AWS account: it held Test8.
+        run = self.provision(identity=dict(IDENTITY, thingName='Test8'), networks=['Home'])
+        self.assertEqual(run.code, 0, run.text)
+        calls = self.esptool_calls()
+        self.assertEqual([c[2:] for c in calls],
+                         [['read-flash', '0x8000', '0xC00', calls[0][5]], ['erase-region', '0x9000', '0x5000']])
+        self.assertEqual(run.board.identity, IDENTITY)
+        self.assertIn('Erasing NVS', run.text)
+        self.assertIn('Online: CompanyInternalESP32 is connected to AWS IoT.', run.text)
+        self.assertIn('Delete the bundle now', run.text)
+        self.assertNotIn('already has another identity', run.text)
+
+    def test_a_board_whose_old_wifi_is_gone_still_takes_the_new_bundle(self):
+        # Its old networks are erased with its identity; the bundle's network
+        # is the one it then has.
+        run = self.provision(identity=dict(IDENTITY, thingName='Test8'), networks=['Old'])
+        self.assertEqual(run.code, 0, run.text)
+        self.assertEqual(run.board.identity, IDENTITY)
+        self.assertEqual([n for n, _ in run.board.networks], ['Home'])
+
+    def test_a_new_board_is_erased_too_and_gets_its_bundle(self):
+        run = self.provision()
+        self.assertEqual(run.code, 0, run.text)
+        self.assertEqual(len(self.esptool_calls()), 2)
+        self.assertEqual(run.board.identity, IDENTITY)
+
+    def test_erases_the_region_the_board_s_own_table_names(self):
+        self.write_table(partition_table([('nvs', 1, 2, 0x9000, 0x6000), ('otadata', 1, 0, 0xF000, 0x2000),
+                                          ('app0', 0, 0x10, 0x20000, 0x140000)]))
+        run = self.provision()
+        self.assertEqual(run.code, 0, run.text)
+        self.assertEqual(self.esptool_calls()[1][2:], ['erase-region', '0x9000', '0x6000'])
+
+    def test_speaks_esptool_4_with_underscores(self):
+        run = self.provision(env={'FAKE_ESPTOOL_VERSION': 'esptool.py v4.8.1'})
+        self.assertEqual(run.code, 0, run.text)
+        self.assertEqual([c[2] for c in self.esptool_calls()], ['read_flash', 'erase_region'])
+
+    def test_a_bad_bundle_erases_nothing(self):
+        bad = write_bundle(self.dir.name, dict(BUNDLE, privateKey=''), 'bad.json')
+        run = self.provision(bundle=bad, identity=dict(IDENTITY, thingName='Test8'), networks=['Home'])
+        self.assertNotEqual(run.code, 0, run.text)
+        self.assertEqual(self.esptool_calls(), [])
+        self.assertIn('Nothing was erased or sent', run.text)
+        self.assertEqual(run.board.identity['thingName'], 'Test8')
+
+    def test_a_partition_table_that_does_not_check_out_erases_nothing(self):
+        self.write_table(partition_table(damage_md5=True))
+        run = self.provision(identity=dict(IDENTITY, thingName='Test8'), networks=['Home'])
+        self.assertEqual(run.code, 1, run.text)
+        self.assertEqual([c[2] for c in self.esptool_calls()], ['read-flash'])
+        self.assertIn('Nothing was erased', run.text)
+        self.assertEqual(run.board.identity['thingName'], 'Test8')
+
+    def test_a_board_esptool_cannot_reach_is_left_alone(self):
+        run = self.provision(env={'FAKE_ESPTOOL_FAIL': 'read'}, identity=IDENTITY, networks=['Home'])
+        self.assertEqual(run.code, 1, run.text)
+        self.assertIn('Failed to connect to ESP32', run.text)
+        self.assertIn('Nothing was erased or sent', run.text)
+        self.assertEqual(run.board.lines_read, [])
+
+    def test_without_esptool_nothing_is_erased_or_sent(self):
+        run = self.provision(env={'ESPTOOL': os.path.join(self.dir.name, 'no-esptool')})
+        self.assertEqual(run.code, 1, run.text)
+        self.assertIn('esptool not found', run.text)
+        self.assertEqual(run.board.lines_read, [])
+
     def test_the_script_says_to_delete_the_bundle_only_once_the_board_is_online(self):
-        script = os.path.join(REPO, 'scripts', 'provision-device.sh')
-        online = Session(lambda port: ['bash', script, self.bundle, port])
+        online = self.provision()
         self.assertEqual(online.code, 0, online.text)
         self.assertIn('Delete the bundle now', online.text)
         self.assertIn('rm ' + self.bundle, online.text)
 
-        offline = Session(lambda port: ['bash', script, self.bundle, port], working=())
+        offline = self.provision(working=())
         self.assertEqual(offline.code, 3, offline.text)
         self.assertNotIn('Delete the bundle now', offline.text)
         self.assertIn('Keep the bundle', offline.text)

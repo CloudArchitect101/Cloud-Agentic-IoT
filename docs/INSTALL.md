@@ -468,7 +468,7 @@ Once saved, the Asset turns **Provisioned** with a bundle link within a minute (
 **Fill in first:**
 - `BUNDLE=~/Downloads/bundle.json`: where you saved the bundle. Change it only if it's somewhere else.
 
-**Paste into your terminal.** It writes the firmware, the certificate and the Wi-Fi to the board, then deletes the bundle.
+**Paste into your terminal.** It writes the firmware, clears whatever identity and Wi-Fi the board held before, writes the new certificate and Wi-Fi, then deletes the bundle.
 
 ```bash
 BUNDLE=~/Downloads/bundle.json
@@ -519,7 +519,7 @@ Once saved, the Asset turns **Provisioned** with a bundle link within a minute (
 **Fill in first:**
 - `BUNDLE=~/Downloads/bundle.json`: where you saved the bundle. Change it only if it's somewhere else.
 
-**Paste into your terminal.** It writes the firmware, the certificate and the Wi-Fi to the board, then deletes the bundle.
+**Paste into your terminal.** It writes the firmware, clears whatever identity and Wi-Fi the board held before, writes the new certificate and Wi-Fi, then deletes the bundle.
 
 ```bash
 BUNDLE=~/Downloads/bundle.json
