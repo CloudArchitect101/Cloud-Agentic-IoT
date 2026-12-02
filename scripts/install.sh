@@ -284,13 +284,13 @@ if [ "${SKIP_AGENT:-}" != "yes" ]; then
 fi
 
 # The portal's sign-in pages run as the site's guest user, which Salesforce
-# makes with the site in the deploy above (docs/INSTALL.md, step 10, item 7).
+# makes with the site in the deploy above (docs/INSTALL-GUIDE.md, step 10, what step 6 already did).
 # Never fatal, and a note on an org without the site yet.
 "$scripts/assign-portal-guest-user.sh" "$org" \
   || warn "The portal's guest user does not hold Patient_Portal_Guest_Api yet: fix what scripts/assign-portal-guest-user.sh named above, then run: scripts/assign-portal-guest-user.sh $org"
 
 # Your role and the sample Person Account with its portal login and permission
-# sets (docs/INSTALL.md, step 10, item 8). Never fatal: with Person Accounts or
+# sets (docs/INSTALL-GUIDE.md, step 10, what step 6 already did). Never fatal: with Person Accounts or
 # Digital Experiences still off it says so, and it is safe to run again.
 "$scripts/setup-sample-person.sh" "$org" \
   || warn "The sample Person Account is not fully set up. Fix what scripts/setup-sample-person.sh named above, then run: scripts/setup-sample-person.sh $org"

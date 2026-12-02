@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # setup-sample-person.sh - the role and the sample Person Account the patient
-# portal and the use case scenarios use (docs/INSTALL.md, step 10, item 8):
+# portal and the use case scenarios use (docs/INSTALL-GUIDE.md, step 10, what step 6 already did):
 #
 #   1. Your user gets the role Care Team Administrator (the deploy ships it),
 #      unless it already has a role. Salesforce enables a portal user only on

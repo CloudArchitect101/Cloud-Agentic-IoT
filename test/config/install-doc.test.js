@@ -97,6 +97,24 @@ test('the Quick install reads as one straight path: no optional steps, choices o
   assert.match(fs.readFileSync(path.join(__dirname, '../../docs/INSTALL-GUIDE.md'), 'utf8'), /<a id="quick-install-explained"><\/a>/);
 });
 
+// Dec 2: Vitaly asked that the Quick install name only what the reader does.
+// Work an earlier step or the install already did gets no line ("Step 6
+// already made it", "The install already gave you..."): its item goes, and
+// the reason lives in the Detailed Install Guide.
+test('the Quick install never tells the reader what was already done for them', () => {
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  const banned = [
+    /\balready (made|did|gave|gives|created|assigned|deployed|done)\b/i,
+    /\bStep \d+[a-z]? (made|did|gave|created|assigned) (it|the|your|them)\b/,
+    /\bthe install (already )?(made|did|gave|does (it|this|that))\b/i,
+    /\bNothing to do\b/i,
+  ];
+  for (const re of banned) {
+    const hit = lines.findIndex((l) => re.test(l));
+    assert.equal(hit, -1, `docs/INSTALL.md:${hit + 1}: ${re} - ${lines[hit] || ''}`);
+  }
+});
+
 // Nov 30: with enhanced domains (every org since Winter '24) Salesforce names
 // the Experience Cloud site from My Domain, and Enable Digital Experiences
 // shows no domain field. No doc may ask you to pick one.

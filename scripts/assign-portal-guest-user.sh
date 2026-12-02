@@ -2,7 +2,7 @@
 #
 # assign-portal-guest-user.sh - give the patient portal site's guest user the
 # Patient_Portal_Guest_Api permission set, so the React sign-in pages can call
-# their Apex before a patient is signed in (docs/INSTALL.md, step 10, item 7).
+# their Apex before a patient is signed in (docs/INSTALL-GUIDE.md, step 10, what step 6 already did).
 #
 #   scripts/assign-portal-guest-user.sh <org alias>            the patientPortal site
 #   scripts/assign-portal-guest-user.sh <org alias> <site>     another site, by its API name

@@ -265,8 +265,6 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 
 ## 7. Let Salesforce call AWS
 
-Step 6 made the named credential and gave the permission sets. What is left is the key, which only you can make and type in.
-
 **a. The caller IAM user and its key.**
 
 **Paste into your terminal.** Once per AWS account. It creates the IAM user Salesforce signs its calls with and prints its access key once.
@@ -310,7 +308,7 @@ aws iam create-access-key --user-name "$CALLER"
 
 1. In Slack, as the workspace owner: **Tools & settings** → **Manage Salesforce Organizations** → **Connect Salesforce Org**: paste your My Domain URL, leave **Map user accounts automatically** off (you map users yourself in step 3) → **Request Connection**.
 2. In Salesforce: Setup → Quick Find **Slack** → **Manage Slack Connection** → approve. Back in Slack's **Manage Salesforce Organizations**, open the pending connection → **Activate**.
-3. Same page → the org → **Users** → **Add Individually**: yourself. The install already gave your Salesforce user **Slack Access** and **Patient Care Agent**.
+3. Same page → the org → **Users** → **Add Individually**: yourself.
 4. Sign in to Salesforce from Slack: the **Bring Salesforce data into Slack** prompt → **Sign in to Salesforce** (or your workspace name → **Preferences** → **Salesforce**) → **Continue** → **Continue to Salesforce** → your Salesforce login → **Allow**. The **Users** page now shows you as **Authenticated**.
 5. Slack **Admin** → **Manage Agentforce** → **Review agent** → **Install Agent**.
 6. In Salesforce, **Agentforce Builder** → **Patient Care Agent** → **Deactivate**, then **Activate**. Quit Slack (Cmd+Q) and reopen it.
@@ -349,7 +347,7 @@ aws iam create-access-key --user-name "$CALLER"
    **Deploy**, then **Refresh Now**.
 
 5. **Mapping.** On the stream, **Start** the mapping → **New Custom Object** `Room_Readings`, every field under the same name, `reading_id` as primary key → Save.
-6. **Who may ask the agent for a device's history.** Data Cloud made its **Data Cloud User** permission set when the instance in 1 was set up. Give it to yourself.
+6. **Who may ask the agent for a device's history.** Give yourself **Data Cloud User**.
 
    **Paste into your terminal.** Once per org. It gives you the **Data Cloud** licence and the **Data Cloud User** permission set.
 
@@ -366,7 +364,7 @@ aws iam create-access-key --user-name "$CALLER"
 
 ## 10. Patient portal with Enhanced Chat
 
-1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat`, Routing Type **Omni-Queue**, queue **Care Team Queue** → **Save**. Then Setup → **Embedded Service Deployments** → **New Deployment** → **Enhanced Chat** → Web. Name `Patient_Portal_Chat`, domain = the site's `*.my.site.com` domain, Messaging channel `Patient_Portal_Chat` → **Save**. Open it → **Switch to V2** → **Publish**.
+1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat`, Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue** → **Save**. Then Setup → **Embedded Service Deployments** → **New Deployment** → **Enhanced Chat** → Web. Name `Patient_Portal_Chat`, domain = the site's `*.my.site.com` domain, Messaging channel `Patient_Portal_Chat` → **Save**. Open it → **Switch to V2** → **Publish**.
 2. **User verification.** First the chat certificate: Setup → **Certificate and Key Management** → **Create Self-Signed Certificate**: Label and Unique Name `Patient_Portal_Chat`, key size 2048, **Exportable Private Key off**. Download the `.crt`, then:
 
    **Fill in first:**
@@ -380,9 +378,7 @@ aws iam create-access-key --user-name "$CALLER"
    ```
 
    Then Setup → **Enhanced Chat User Verification** → **JSON Web Keys** → **New Key**: upload `~/Downloads/patient-portal-chat-key.json`. Then **JSON Web Keysets** → **New Keyset**: name `Patient_Portal_Keyset`, issuer `cloud-agentic-iot-patient-portal`, add the key. In **Messaging Settings**, open the channel: tick **Add User Verification**, save, then **User Verification Configuration** → **New** → `Patient_Portal_Keyset`.
-3. **The agent user.** Step 6 already made it. Setup → **Users** lists **Patient Portal Agent** (licence Einstein Agent), and Agentforce Builder shows **Patient Portal Agent** as Active.
-4. **Routing.** **Messaging Settings** → the channel → Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue**.
-5. **The site's chat link.** From the deployment's code snippet, copy the site URL (it holds `ESW`).
+3. **The site's chat link.** From the deployment's code snippet, copy the site URL (it holds `ESW`).
 
    **Fill in first:**
    - `CHAT_SITE_URL='<the site URL>'`: the URL you just copied. Example: `CHAT_SITE_URL='https://yourdomain.my.site.com/ESWPatientPortalChat1700000000000'`.
@@ -394,19 +390,10 @@ aws iam create-access-key --user-name "$CALLER"
    scripts/set-portal-chat-url.sh "$NAME" "$CHAT_SITE_URL"
    ```
 
-6. **CORS.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Publish the Embedded Service deployment again.
-7. **Guest user.** Step 6 already did it. Setup → **Users** → **patientPortal Site Guest User** → **Permission Set Assignments** lists `Patient_Portal_Guest_Api`.
-8. **The test person.** Step 6 already made it: your user has the role **Care Team Administrator**, and the Person Account **Test Monitored Person** (email `you+monitored-person@…`, your own plus address) has a Customer Community login holding `Patient_Portal_User` and `AWS_IoT_Relay_Callers`. It has no password yet: you set one in [use case scenario 7](TRY-IT.md#scenario-7), the first time it signs in.
-
-   **Paste into your terminal.** It lists the login (run `scripts/setup-sample-person.sh "$NAME"` first if step 6 named something to turn on).
-
-   ```bash
-   sf data query --target-org "$NAME" \
-     --query "SELECT Username, Contact.Name, Profile.Name FROM User WHERE Contact.Name = 'Test Monitored Person'"
-   ```
+4. **CORS.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Publish the Embedded Service deployment again.
 
 > [!TIP]
-> **Check before you go on.** The query lists one user with profile Customer Community User. Setting its password, signing in and chatting as the test person is [use case scenario 7](TRY-IT.md#scenario-7).
+> **Check before you go on.** The deployment is published, its channel routes with `Route_Patient_Portal_Chat`, and the portal site's CORS entry is saved. Signing in and chatting as the test person is [use case scenario 7](TRY-IT.md#scenario-7).
 
 [← 9. Data Cloud](#step-9) · [Step map](#step-map) · [11. MCP servers →](#step-11) · [Why: Detailed guide, step 10](INSTALL-GUIDE.md#step-10)
 
@@ -667,7 +654,7 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
    **Fill in first:**
    - `EVAL_DEVICE='PatientExternalESP32'`: the test patient's board, its Asset's Serial Number from step 12.
    - `EVAL_OTHER_DEVICE='CompanyInternalESP32'`: the corp ticket gauge's Serial Number from step 12, a board that is not the test patient's.
-   - `EVAL_PATIENT_USERNAME='<patient username>'`: the test person's portal username from step 10, item 8. Example: `EVAL_PATIENT_USERNAME='monitored-person.00d5g000004abcd@example.com'`.
+   - `EVAL_PATIENT_USERNAME='<patient username>'`: the test person's portal username, which the query in [use case scenario 7](TRY-IT.md#scenario-7) prints. Example: `EVAL_PATIENT_USERNAME='monitored-person.00d5g000004abcd@example.com'`.
 
    **Paste into your terminal.** Once. It sets the three repository variables the **Agent evals** workflow reads.
 
