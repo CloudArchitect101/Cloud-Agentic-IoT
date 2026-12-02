@@ -677,7 +677,7 @@ The MCP server's own role may read the patient-vitals table and invoke `device-c
 **How an Asset becomes a provisioned board.**
 
 1. You create a **Wi-Fi Network** record: the SSID, and the passphrase in an Encrypted Text field.
-2. You create the **Asset**: Serial Number = the Thing name, the record type, the Account, the Wi-Fi Network. A Monitoring Device needs a Person Account, an Internal Device a business account such as your ward.
+2. You create the **Asset**: Serial Number (required) = the Thing name, the record type, the Account, the Wi-Fi Network. A Monitoring Device needs a Person Account, an Internal Device a business account such as your ward.
 3. `AssetTrigger` calls `DeviceProvisioningService`, which calls AWS through `AWS_IoT_Relay` (step 7).
 4. The `device-provisioning` Lambda creates the Thing and a certificate, attaches the `cloud-agentic-iot-device` policy, adds the Thing to its group (`fleet-patient-monitor` or `internal-devices`), writes the bundle to S3 (encrypted, AES-256) and returns a **15-minute pre-signed link**. If a step fails, it undoes what it did, so a failed attempt leaves only an empty Thing.
 5. The Asset turns **Provisioned** with the link and its expiry.
