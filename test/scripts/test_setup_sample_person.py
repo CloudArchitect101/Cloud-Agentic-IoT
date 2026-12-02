@@ -49,6 +49,11 @@ FAKE_SF = textwrap.dedent(r'''
         if q.startswith('SELECT Id FROM UserRole'):
             assert "DeveloperName = 'Care_Team_Administrator'" in q
             answer([{'Id': '00EROLE'}] if state['role_deployed'] else [])
+        if q.startswith('SELECT Id FROM RecordType') and 'IsPersonType = false' in q:
+            answer([{'Id': '012BUSINESS'}] if state.get('business_type', True) else [])
+        if q.startswith('SELECT Id FROM Account WHERE Name'):
+            name = re.search(r"Name = '([^']+)'", q).group(1)
+            answer([{'Id': a['Id']} for a in state.get('business', []) if a['Name'] == name])
         if q.startswith('SELECT Id FROM RecordType'):
             assert 'IsPersonType = true' in q
             if state.get('person_query_fails'):
@@ -78,7 +83,9 @@ FAKE_SF = textwrap.dedent(r'''
         state['my_role'] = values()['UserRoleId']; save(); sys.exit(0)
     if args[:3] == ['data', 'create', 'record']:
         v = values()
-        if opt('--sobject') == 'Account':
+        if opt('--sobject') == 'Account' and 'Name' in v:
+            state.setdefault('business', []).append({'Id': '001BIZ', 'Name': v['Name'], 'values': v})
+        elif opt('--sobject') == 'Account':
             assert v['RecordTypeId'] == '012PERSON'
             state['accounts'].append({'Id': '001NEW', 'ContactId': '003NEW', 'PersonEmail': v['PersonEmail'], 'values': v})
         else:
@@ -171,6 +178,25 @@ class SetupSamplePersonTest(unittest.TestCase):
         self.assertNotIn('Password', ' '.join(calls))
         self.assertIn('its portal username is ' + USER, result.stdout)
         self.assertIn('scenario 7', result.stdout)
+
+    def test_makes_the_business_account_for_the_internal_device_once(self):
+        # Dec 2: the Internal Device's Account is the business account
+        # Cloud Architect 101 (the Asset lookup filter lists no Person Account for it).
+        result, calls, state = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [business] = state['business']
+        self.assertEqual(business['values'], {'RecordTypeId': '012BUSINESS', 'Name': 'Cloud Architect 101'})
+        self.assertIn('created the business account Cloud Architect 101', result.stdout)
+        result, calls, state = self.run_script(save=False)
+        self.assertEqual(len(state['business']), 1)
+        self.assertIn('the business account Cloud Architect 101 exists', result.stdout)
+
+    def test_the_business_account_needs_neither_the_role_nor_person_accounts(self):
+        self.state.update(role_deployed=False, person_accounts=False, business_type=False)
+        result, _, state = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # No business record type (an org without Person Accounts): Name alone.
+        self.assertEqual([b['values'] for b in state['business']], [{'Name': 'Cloud Architect 101'}])
 
     def test_a_second_run_changes_nothing(self):
         self.run_script()

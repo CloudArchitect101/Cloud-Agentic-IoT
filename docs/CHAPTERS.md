@@ -34,7 +34,7 @@ The pipeline stages: telemetry arrives at IoT Core → Lambda transforms and sto
 
 **Key files:** `force-app/main/default/objects/Patient_Vitals__c/`, `Patient_Daily_Summary__c/`, `classes/DataIngestionService.cls`, `classes/DeviceHistoryAgentAction.cls` (+ test), `genAiFunctions/Get_Device_History/`, `lambda/patient-vitals/`, `datacloud/`
 
-The device registry uses the **standard Asset object** — SerialNumber is the IoT Thing name and Required on the page layout, Account is the patient's Person Account — extended with 13 custom fields: firmware, connection, provisioning and Thing identity (`objects/Asset/fields/`). A Monitoring Device must belong to a Person Account (`objects/Asset/validationRules/`); an Internal Device sits on a ward's business account.
+The device registry uses the **standard Asset object** — SerialNumber is the IoT Thing name and Required on the page layout, Account is the patient's Person Account — extended with 13 custom fields: firmware, connection, provisioning and Thing identity (`objects/Asset/fields/`). A Monitoring Device must belong to a Person Account (`objects/Asset/validationRules/`); an Internal Device sits on a business account (the install makes **Cloud Architect 101**). The Account field's lookup filter lists only the kind of account that fits the record type picked.
 
 ## 02 · Real-time Streams to Agents
 

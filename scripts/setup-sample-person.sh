@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 #
-# setup-sample-person.sh - the role and the sample Person Account the patient
-# portal and the use case scenarios use (docs/INSTALL-GUIDE.md, step 10, what step 6 already did):
+# setup-sample-person.sh - the role and the sample accounts the patient
+# portal, the devices and the use case scenarios use (docs/INSTALL-GUIDE.md, step 10, what step 6 already did):
 #
+#   0. The business Account "Cloud Architect 101": the organization's own
+#      account, which the Internal Device (the corp ticket gauge) belongs to
+#      (install step 12b). The Asset's Account field lists only business
+#      accounts for an Internal Device and only Person Accounts for a
+#      Monitoring Device (the lookup filter on Asset.AccountId).
 #   1. Your user gets the role Care Team Administrator (the deploy ships it),
 #      unless it already has a role. Salesforce enables a portal user only on
 #      an account whose owner has a role ("portal account owner must have a
@@ -38,6 +43,7 @@ need sf "Install the Salesforce CLI - see docs/INSTALL.md, step 1."
 need jq "It reads the CLI's JSON output."
 
 ROLE=Care_Team_Administrator
+BUSINESS='Cloud Architect 101'
 PROFILE='Customer Community User'
 FIRST=Test
 LAST='Monitored Person'
@@ -81,7 +87,7 @@ XML
   rm -rf "$work"
 }
 
-step "Your role, and the sample Person Account"
+step "Your role, and the sample accounts"
 display=$(sf org display --target-org "$ORG" --json 2>/dev/null) || die "Could not read $ORG: run sf org login web --alias $ORG."
 me=$(jq -r '.result.username // empty' <<< "$display")
 org_id=$(jq -r '.result.id // empty' <<< "$display")
@@ -89,6 +95,22 @@ org_id=$(jq -r '.result.id // empty' <<< "$display")
 mine=$(query "SELECT Id, UserRoleId, UserRole.Name, Email, TimeZoneSidKey, LocaleSidKey, EmailEncodingKey, LanguageLocaleKey FROM User WHERE Username = '$me'")
 v() { first "$1" <<< "$mine"; }
 my_id=$(v Id)
+
+# 0. The business account, before anything that may stop early: it needs
+# neither the role nor Person Accounts. With Person Accounts on, it takes a
+# business record type, so it never lands on a Person Account default.
+if [ -n "$(query "SELECT Id FROM Account WHERE Name = '$BUSINESS' LIMIT 1" | first Id)" ]; then
+  echo "  the business account $BUSINESS exists"
+else
+  business_type=$(sf data query --target-org "$ORG" --json \
+    --query "SELECT Id FROM RecordType WHERE SobjectType = 'Account' AND IsPersonType = false AND IsActive = true ORDER BY CreatedDate LIMIT 1" 2>/dev/null \
+    | jq -r '.result.records[0].Id // empty' 2>/dev/null || true)
+  values="Name='$BUSINESS'"
+  [ -z "$business_type" ] || values="RecordTypeId='$business_type' $values"
+  sf data create record --target-org "$ORG" --sobject Account --values "$values" > /dev/null \
+    || die "Could not create the business account $BUSINESS in $ORG: see above, then run: scripts/setup-sample-person.sh $ORG"
+  echo "  created the business account $BUSINESS (the Internal Device's Account)"
+fi
 
 # 1. The role.
 if [ -n "$(v UserRoleId)" ]; then
