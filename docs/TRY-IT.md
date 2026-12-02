@@ -7,7 +7,7 @@ This page is the end-to-end test of the whole system. Each step of the install g
 
 **You act as:** [At the device](#at-the-device) · [Internal user in Salesforce](#internal-user-salesforce) · [Internal user in Slack](#internal-user-slack) · [Patient in the portal](#patient-portal) · [Developer](#developer) · [Business owner](#owner) · [Sysadmin](#sysadmin)
 
-**One user for every hat.** In this example the internal user, the business owner and the sysadmin are the same Salesforce user: you, the org's admin with the System Administrator profile, holding the permission sets the install gave you. Only the patient is a different login: the test person **Test Monitored Person**, which the install made ([step 10](INSTALL.md#step-10), item 8). You create no new users here.
+**One user for every hat.** In this example the internal user, the business owner and the sysadmin are the same Salesforce user: you, the org's admin with the System Administrator profile, holding the permission sets the install gave you. Only the patient is a different login: the test person **Test Monitored Person**, which the install made ([why](INSTALL-GUIDE.md#step-10)). You create no new users here.
 
 The monitored device's sensor reads the temperature of whatever it sits on: the demo puts it under an arm, but it could be a medication fridge, a server room or a shipping box. Nothing here is a clinical alert: a DHT11 is not a calibrated thermometer.
 
@@ -238,13 +238,20 @@ The test patient, signed in to the patient portal.
 
 **Situation.** A patient wants to know what their device reads, and to call a nurse, from home.
 
-**First sign-in only: set the test person's password.** The install made **Test Monitored Person** and its portal login ([step 10](INSTALL.md#step-10), item 8) without a password.
+**First sign-in only: set the test person's password.** The install made **Test Monitored Person** and its portal login without a password.
 
 1. Setup → **Users** → **Test Monitored Person** → **Reset Password** → **OK**.
 2. Open the email Salesforce sends to `you+monitored-person@…` (your own inbox: it is your plus address) and click the link.
 3. Choose a password and save. You land on the portal, signed in.
 
-The username is `monitored-person.<org id>@…`; the query in [step 10](INSTALL.md#step-10), item 8, prints it. Next time, sign in with it and the password you chose.
+The username is `monitored-person.<org id>@…`. **Paste into your terminal** to print it:
+
+```bash
+sf data query --target-org "$NAME" \
+  --query "SELECT Username, Contact.Name, Profile.Name FROM User WHERE Contact.Name = 'Test Monitored Person'"
+```
+
+Next time, sign in with it and the password you chose.
 
 **Do.** Open the portal site and sign in as **Test Monitored Person**. Open the chat and ask:
 
