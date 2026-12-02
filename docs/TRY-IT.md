@@ -53,8 +53,6 @@ scripts/ota.sh alert-temp Dev 30
 > [!TIP]
 > **Ready when** the device's **Live Status** card shows **Alert at 30 °C** (on its next reading, within about 30 s). Back to the default afterwards: `scripts/ota.sh alert-temp Dev` (no number uses the 40 in `config/Dev.json`). Any value from 20 to 60 C works. Why this way: [Chapters, the alert temperature](CHAPTERS.md#alert-temperature).
 
-**For a recording**, shorten the wait between repeat alerts while you film: set `"RealertIntervalMinutes": 2` in `config/Dev.json`, run `scripts/deploy-aws.sh Dev`, and set it back to `15` afterwards. A monitored device on a desk reads as stable, so it gets no other reminders.
-
 <a id="at-the-device"></a>
 
 ## At the device
