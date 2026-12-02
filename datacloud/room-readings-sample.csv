@@ -1,0 +1,2 @@
+reading_id,device_id,serial_number,reading_ts,received_ts,temperature_c,humidity_pct,room,source_system,alert_temperature_c
+sample-device-2026-01-01T00:00:00.000Z,sample-device,sample-device,2026-01-01T00:00:00.000Z,2026-01-01T00:00:00.000Z,20,40,,AWS_IoT,40

@@ -177,3 +177,14 @@ test('the docs give Data Cloud the folder, the file names and the parameters the
   // Each column of the file is in the guide's table.
   for (const column of spec.columns) assert.ok(guide.includes(`| \`${column.name}\` |`), `docs/DATA-CLOUD.md: ${column.name}`);
 });
+
+test('the sample file step 9.2 copies has the Lambda\'s columns and matches the stream\'s file pattern', () => {
+  const name = 'room-readings-sample.csv';
+  const pattern = new RegExp('^' + spec.file.fileNamePattern.replace(/[.]/g, '\\.').replace('*', '.*') + '$');
+  assert.match(name, pattern);
+  const [header, row, ...rest] = fs.readFileSync(path.join(root, 'datacloud', name), 'utf8').trimEnd().split('\n');
+  assert.deepEqual(header.split(','), spec.columns.map((c) => c.name));
+  assert.equal(row.split(',').length, spec.columns.length);
+  assert.deepEqual(rest, []);
+  assert.match(fs.readFileSync(path.join(root, 'docs/INSTALL.md'), 'utf8'), /datacloud\/room-readings-sample\.csv "s3:\/\/\$BUCKET\/datacloud\/room-readings\/room-readings-sample\.csv"/);
+});

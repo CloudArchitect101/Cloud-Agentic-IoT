@@ -370,12 +370,14 @@ aws iam create-access-key --user-name "$CALLER"
 ## 9. Data Cloud
 
 1. **Data Cloud instance.** Setup → Quick Find **Data Cloud Setup** → **Data Cloud Setup Home** → **Set Up Your Data Cloud Instance** → **Get Started**. Wait until every automated step on that page shows done; do 2 meanwhile.
-2. **Its key**, typed into the connection in step 3 and nowhere else.
+2. **Its key and a first file.** The key is typed into the connection in step 3 and nowhere else. The data stream in step 4 needs at least one file in the folder, and the boards only send from step 12, so a one-row sample goes there now.
 
-   **Paste into your terminal.** Once per AWS account. It prints the reader user's access key and secret once.
+   **Paste into your terminal**, in the repo folder. Once per AWS account. It prints the reader user's access key and secret once.
 
    ```bash
    aws iam create-access-key --user-name cloud-agentic-iot-data-cloud-reader
+   BUCKET=$(aws cloudformation describe-stacks --stack-name cloud-agentic-iot-patient-vitals-Dev --query "Stacks[0].Outputs[?OutputKey=='ArchiveBucketName'].OutputValue" --output text)
+   aws s3 cp datacloud/room-readings-sample.csv "s3://$BUCKET/datacloud/room-readings/room-readings-sample.csv"
    ```
 
 3. **Connection.** Data Cloud Setup → **Other Connectors** → **New** → **Amazon S3**: Name `Room Readings S3`, **Bucket Name** = the Data Cloud bucket step 6 printed, **Parent Directory** `datacloud/room-readings/`, **Access Key/Secret Based** with the key from 2. **Test Connection** → **Save**.
