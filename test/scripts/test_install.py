@@ -84,6 +84,11 @@ FAKE_SF = textwrap.dedent(r'''
                 print(json.dumps({'status': 1, 'name': 'INVALID_TYPE', 'message': 'sObject type BotVersion is not supported'}))
                 sys.exit(1)
             n = 1 if state.get('agent_active') else 0
+        elif q.startswith('SELECT Id FROM ApexClass WHERE'):
+            n = 0 if state.get('no_snapshot_class') else 1
+        elif q.startswith('SELECT Id FROM CronTrigger WHERE'):
+            assert "CronJobDetail.Name = 'Business Value snapshot'" in q
+            n = 1 if state.get('snapshot_scheduled') else 0
         elif q.startswith('SELECT Id FROM PermissionSet WHERE'):
             name = re.search(r"Name = '([^']+)'", q).group(1)
             n = 1 if name in state['permsets'] else 0
@@ -102,6 +107,15 @@ FAKE_SF = textwrap.dedent(r'''
         print('Permset Assignment ' + name); sys.exit(0)
     if args[:2] == ['apex', 'run']:
         body = sys.stdin.read()
+        if 'ValueSnapshotJob' in body:
+            assert "System.schedule('Business Value snapshot', '0 0 1 * * ?', new ValueSnapshotJob());" in body
+            assert 'ValueSnapshotService.takeSnapshot();' in body
+            if state.get('snapshot_fails'):
+                sys.exit(1)
+            state['snapshot_scheduled'] = True
+            state['snapshots'] = state.get('snapshots', 0) + 1
+            json.dump(state, open(os.path.join(d, 'state.json'), 'w'))
+            sys.exit(0)
         assert 'AutomatedProcess' in body
         name = re.search(r"FROM PermissionSet WHERE Name = '([^']+)'", body).group(1)
         state['assigned'].setdefault(name, []).append('autoproc')
@@ -136,8 +150,8 @@ class InstallTest(unittest.TestCase):
             'outputs': {'cloud-agentic-iot-queue-relay-Dev|QueueDepthEndpoint': 'https://abc.execute-api.example/Dev',
                         'cloud-agentic-iot-queue-relay-Dev|SalesforceCallerRoleArn': ROLE},
             'region': 'us-east-2',
-            'permsets': ['Device_Platform_Admin', 'Platform_Usage_Viewer', 'Patient_Care_Agent', 'Device_Integration',
-                         'AWS_IoT_Relay_Credential_Reader'],
+            'permsets': ['Device_Platform_Admin', 'Platform_Usage_Viewer', 'Business_Value_Viewer', 'Patient_Care_Agent',
+                         'Device_Integration', 'AWS_IoT_Relay_Credential_Reader'],
             'assigned': {},
         }
 
@@ -313,7 +327,7 @@ class InstallTest(unittest.TestCase):
     def test_assigns_permission_sets_once_and_reports_a_missing_one(self):
         result, _, state = self.run_install()
         self.assertEqual(result.returncode, 0, result.stderr)
-        for name in ['Device_Platform_Admin', 'Platform_Usage_Viewer', 'Patient_Care_Agent']:
+        for name in ['Device_Platform_Admin', 'Platform_Usage_Viewer', 'Business_Value_Viewer', 'Patient_Care_Agent']:
             self.assertEqual(state['assigned'][name], ['me'])
         self.assertEqual(sorted(state['assigned']['AWS_IoT_Relay_Credential_Reader']), ['integration@iot-dev.example.com', 'me'])
         self.assertEqual(state['assigned']['Device_Integration'], ['integration@iot-dev.example.com'])
@@ -337,9 +351,40 @@ class InstallTest(unittest.TestCase):
 
         # A third run changes nothing.
         self.state = state
-        result, calls, _ = self.run_install()
+        result, calls, state = self.run_install()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(c.startswith('sf apex run') for c in calls))
+        self.assertEqual(state['snapshots'], 1, 'the snapshot is scheduled and taken once, on the first run')
+
+    def test_turns_the_business_value_dashboard_on(self):
+        # Dec 2, a fresh org: every Business Value tile said "This report
+        # cannot be used as the source for this component" until the admin
+        # held Business_Value_Viewer.
+        result, calls, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state['assigned']['Business_Value_Viewer'], ['me'])
+        self.assertTrue(state['snapshot_scheduled'])
+        self.assertEqual(state['snapshots'], 1)
+        self.assertIn('scheduled the nightly Business Value snapshot', result.stdout)
+
+        self.state = state
+        result, _, state = self.run_install()
+        self.assertEqual(state['snapshots'], 1, 'never scheduled twice')
+        self.assertIn('already scheduled', result.stdout)
+
+    def test_a_failed_snapshot_does_not_stop_the_install(self):
+        self.state['snapshot_fails'] = True
+        result, calls, _ = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Could not schedule the Business Value snapshot', result.stderr)
+        self.assertIn('assign-portal-guest-user.sh', ' '.join(calls))
+
+    def test_no_snapshot_before_the_class_is_deployed(self):
+        self.state['no_snapshot_class'] = True
+        result, calls, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('snapshots', state)
+        self.assertIn('no ValueSnapshotJob class yet', result.stderr)
 
     def test_one_run_on_an_empty_org_gives_the_aws_callers_set_to_you_and_the_integration_user(self):
         # Nov 30, a new org: the set comes from bootstrap-salesforce.sh, which

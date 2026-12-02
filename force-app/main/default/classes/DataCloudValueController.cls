@@ -127,8 +127,9 @@ public with sharing class DataCloudValueController {
     private static Querier querier = new ConnectQuerier();
 
     /*
-     * Returns { asOf, outOfRange: {rows, error}, silence: {rows, error},
-     * assumptions }. A row is a map of the insight's fields; times are ISO
+     * Returns { asOf, outOfRange: {rows, error, missing}, silence: {rows,
+     * error, missing}, assumptions }. missing is true when the insight is
+     * not made in Data Cloud yet. A row is a map of the insight's fields; times are ISO
      * 8601 text in UTC.
      */
     @AuraEnabled
@@ -158,10 +159,28 @@ public with sharing class DataCloudValueController {
                 rows.add(kept);
             }
         } catch (Exception e) {
+            // An insight that is not made yet is a setup state, not an
+            // error: install step 12c creates both once the boards have sent
+            // readings (Dec 2, docs/TROUBLESHOOTING.md).
+            if (isMissingInsight(e.getMessage())) {
+                return new Map<String, Object>{ 'rows' => rows, 'error' => null, 'missing' => true };
+            }
             // The type and a short message: enough to act on, nothing more.
-            return new Map<String, Object>{ 'rows' => rows, 'error' => e.getTypeName() + ': ' + e.getMessage().left(200) };
+            return new Map<String, Object>{ 'rows' => rows, 'error' => e.getTypeName() + ': ' + e.getMessage().left(200), 'missing' => false };
         }
-        return new Map<String, Object>{ 'rows' => rows, 'error' => null };
+        return new Map<String, Object>{ 'rows' => rows, 'error' => null, 'missing' => false };
+    }
+
+    /*
+     * Data Cloud's answer for an insight that is not in the data space:
+     * 404 NOT_FOUND, "Calculated Insight '<name>' does not exist in data
+     * space context default".
+     */
+    @TestVisible
+    private static Boolean isMissingInsight(String message) {
+        if (String.isBlank(message)) return false;
+        String text = message.toLowerCase();
+        return text.contains('does not exist') && (text.contains('calculated insight') || text.contains('not_found'));
     }
 
     // Data Cloud may answer a field under its name in any case.

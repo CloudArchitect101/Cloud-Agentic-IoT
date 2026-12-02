@@ -8,7 +8,7 @@ import { LightningElement } from 'lwc';
 import LOCALE from '@salesforce/i18n/locale';
 import TIME_ZONE from '@salesforce/i18n/timeZone';
 import readValue from '@salesforce/apex/DataCloudValueController.read';
-import { viewOf, isFresh, NO_DATA, ESTIMATE_NOTE } from './value';
+import { viewOf, isFresh, ESTIMATE_NOTE } from './value';
 
 const CACHE_KEY = 'cloudAgenticIot.dataCloudValue';
 
@@ -16,7 +16,6 @@ export default class DataCloudValueCard extends LightningElement {
     view;
     error;
     asOf;
-    noData = NO_DATA;
     estimateNote = ESTIMATE_NOTE;
 
     connectedCallback() {

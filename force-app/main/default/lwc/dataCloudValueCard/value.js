@@ -15,6 +15,8 @@ export const SILENT_AFTER_MINUTES = 120;
 
 export const NO_DATA = 'No rows yet. The insights fill in after the room readings stream has records and each '
     + 'insight has run once (Room Out Of Range Daily every 6 hours, Room Device Silence every hour).';
+export const NOT_SET_UP = 'Not set up yet. The two Data Cloud insights are made in install step 12c, once your boards '
+    + 'have sent readings for a few minutes; the card fills in after their first run (within an hour).';
 export const ESTIMATE_NOTE = 'Value is manual temperature checks the monitored devices replace (Value Assumption: '
     + 'checks a day x minutes a check x staff rate). Data Cloud cost is credits a month x price per credit, an '
     + 'estimate: check it against Setup, Digital Wallet.';
@@ -140,8 +142,11 @@ export function viewOf(answer, now, locale, timeZone) {
         devices,
         hasDevices: devices.length > 0,
         hasData: (outOfRange.rows || []).length > 0 || devices.length > 0,
-        outOfRangeError: outOfRange.error || null,
-        silenceError: silence.error || null,
+        // An insight not made yet is a setup step, not an error (Dec 2).
+        notSetUp: outOfRange.missing === true || silence.missing === true,
+        noData: outOfRange.missing === true || silence.missing === true ? NOT_SET_UP : NO_DATA,
+        outOfRangeError: outOfRange.missing === true ? null : outOfRange.error || null,
+        silenceError: silence.missing === true ? null : silence.error || null,
         tiles: [
             { key: 'minutes', label: `Out-of-range minutes, ${WINDOW_DAYS} days`, value: String(window.minutes),
                 hint: `${window.readings} readings at or above the temperature alert threshold` },
