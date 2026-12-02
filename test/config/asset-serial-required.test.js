@@ -45,3 +45,43 @@ test('Asset record pages use the page layout, not Dynamic Forms', () => {
     assert.doesNotMatch(xml, /flexipage:fieldSection|<fieldInstance>/, 'Dynamic Forms would bypass the layout requirement');
   }
 });
+
+// The layout covers the page only. A validation rule stops an Asset without a
+// Serial Number however it is saved: API, import, quick action, another layout.
+const RULE = path.join(META, 'objects/Asset/validationRules/Serial_Number_Required.validationRule-meta.xml');
+
+test('a validation rule requires Serial Number on every new Asset', () => {
+  assert.ok(fs.existsSync(RULE), 'Serial_Number_Required validation rule is missing');
+  const xml = fs.readFileSync(RULE, 'utf8');
+  assert.match(xml, /<active>true<\/active>/, 'the rule must be active');
+  const formula = (xml.match(/<errorConditionFormula>([\s\S]*?)<\/errorConditionFormula>/) || [])[1] || '';
+  assert.match(formula, /LEN\(TRIM\(SerialNumber\)\)\s*=\s*0/, 'blank or spaces-only Serial Number must fail');
+  assert.match(formula, /ISNEW\(\)/, 'the rule must apply when an Asset is created');
+  assert.doesNotMatch(formula, /RecordType/, 'the rule applies to every record type, Internal Device included');
+  assert.match(xml, /<errorDisplayField>SerialNumber<\/errorDisplayField>/);
+});
+
+// Every Asset the repo's Apex inserts must carry a Serial Number, or the rule
+// above would fail the Apex tests and the provisioning code at deploy time.
+test('every Asset the Apex code builds for insert sets SerialNumber', () => {
+  const dir = path.join(META, 'classes');
+  const missing = [];
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.cls'))) {
+    const src = fs.readFileSync(path.join(dir, file), 'utf8');
+    for (const m of src.matchAll(/new Asset\s*\(/g)) {
+      let i = m.index + m[0].length;
+      let depth = 1;
+      while (depth && i < src.length) {
+        if (src[i] === '(') depth += 1;
+        else if (src[i] === ')') depth -= 1;
+        i += 1;
+      }
+      const body = src.slice(m.index + m[0].length, i - 1);
+      // An update by Id, an empty Asset, or an in-memory record-type check is
+      // never inserted.
+      if (/^\s*Id\s*=/.test(body) || body.trim() === '' || /^\s*RecordTypeId\s*=\s*\w+\s*$/.test(body)) continue;
+      if (!/SerialNumber\s*=/.test(body)) missing.push(`${file}:${src.slice(0, m.index).split('\n').length}`);
+    }
+  }
+  assert.deepEqual(missing, [], 'these new Asset(...) calls have no SerialNumber');
+});

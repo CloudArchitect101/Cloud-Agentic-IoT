@@ -38,7 +38,9 @@ See [Chapters, chapter 03](CHAPTERS.md#temperature-alert-demo-rule).)
 **On the card**, while it is on screen:
 
 - **Connection**, from the fields above, in green or red.
-- **Temperature and humidity**, live. With a live reading the card also shows
+- **Temperature and humidity**, live, on a Monitoring Device. An Internal
+  Device (the ticket gauge) has no sensor, so the card leaves out its Sensor,
+  Temperature, Humidity and Alert rows. With a live reading the card also shows
   the **Wi-Fi signal** (dBm), the **firmware** version and the board's
   **uptime**, which tell you at a glance whether it restarted or updated.
 - **Patient state**, when the board's readings have set one.
@@ -211,7 +213,7 @@ The pieces ship with the rest of the project; this is what to check.
 | You see | Likely cause | Check |
 |---|---|---|
 | *Waiting for the board...* | The board is offline, or the `queue-relay` stack predates the `/live` policy line | The serial console prints `live: every 2 s for 15 min` when the card opens. If it does not, check `aws: connected, patient-monitor v1.0.0` after a restart |
-| *no sensor* on an Internal Device | Expected: a ward board usually has no DHT11. It streams anyway and says so | The serial console says `DHT11: no sensor answers` once |
+| *Sensor: DHT read failed* or *no sensor* on an Internal Device | A card from before Dec 2: the ticket gauge has no DHT11, so this is expected. The card now hides the sensor rows for an Internal Device | Deploy Salesforce again (`scripts/deploy-salesforce.sh Dev`). The serial console says `DHT11: no sensor answers` once |
 | *Live connection unavailable; showing stored readings every 5 s* | The browser could not keep a WebSocket to AWS IoT: no Trusted URL for the Region, or a network that blocks it | The browser console shows a CSP error naming `wss://...iot...` |
 | *Live status is unavailable. Salesforce could not reach the device API...* | No principal access to the AWS_IoT_Relay external credential, or the device API is unreachable | Re-provisioning the same Asset fails the same way |
 | *...has no device-live route yet* | The `queue-relay` stack is older than this feature | Deploy it |

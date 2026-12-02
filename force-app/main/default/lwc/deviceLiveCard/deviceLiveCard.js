@@ -21,6 +21,7 @@ import readLatest from '@salesforce/apex/DeviceLiveController.latest';
 import CONNECTION_STATUS from '@salesforce/schema/Asset.Connection_Status__c';
 import CONNECTION_SINCE from '@salesforce/schema/Asset.Connection_Since__c';
 import LAST_DISCONNECT_REASON from '@salesforce/schema/Asset.Last_Disconnect_Reason__c';
+import RECORD_TYPE from '@salesforce/schema/Asset.RecordType.DeveloperName';
 import {
     connackReason,
     createReader,
@@ -32,7 +33,13 @@ import {
 } from './mqtt';
 
 // Optional, so a user who may not read them still gets the readings.
-const FIELDS = [CONNECTION_STATUS, CONNECTION_SINCE, LAST_DISCONNECT_REASON];
+const FIELDS = [CONNECTION_STATUS, CONNECTION_SINCE, LAST_DISCONNECT_REASON, RECORD_TYPE];
+
+// An Internal Device (the ticket gauge and bell) has no temperature sensor, so
+// the card hides the Sensor, Temperature, Humidity and Alert rows for it. The
+// board runs the same firmware and still says "DHT read failed" or "no sensor";
+// that is expected, not a fault.
+const INTERNAL_DEVICE = 'Internal_Device';
 
 const REFRESH_MS = 10 * 60 * 1000;   // inside the link's 15 minutes and the board's
 const PING_MS = 45 * 1000;           // inside the 60 s keep-alive
@@ -51,6 +58,7 @@ export default class DeviceLiveCard extends LightningElement {
 
     // What the card shows.
     connection;
+    recordType;
     reading;
     patient;
     notice;
@@ -72,6 +80,7 @@ export default class DeviceLiveCard extends LightningElement {
     @wire(getRecord, { recordId: '$recordId', optionalFields: FIELDS })
     wiredDevice({ data }) {
         if (data) {
+            this.recordType = getFieldValue(data, RECORD_TYPE);
             this.showConnection({
                 status: getFieldValue(data, CONNECTION_STATUS),
                 since: getFieldValue(data, CONNECTION_SINCE),
@@ -488,6 +497,12 @@ export default class DeviceLiveCard extends LightningElement {
 
     get isLiveReading() {
         return Boolean(this.reading && this.reading.live);
+    }
+
+    // Unknown until the record loads, and shown then, so a Monitoring Device
+    // never hides its readings while it waits.
+    get hasSensor() {
+        return this.recordType !== INTERNAL_DEVICE;
     }
 
     get sensorError() {
