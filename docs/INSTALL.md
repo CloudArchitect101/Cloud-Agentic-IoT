@@ -369,7 +369,8 @@ aws iam create-access-key --user-name "$CALLER"
 
 ## 9. Data Cloud
 
-1. **Its key**, typed into the connection in step 2 and nowhere else.
+1. **Data Cloud instance.** Setup → Quick Find **Data Cloud Setup** → **Data Cloud Setup Home** → **Set Up Your Data Cloud Instance** → **Get Started**. Wait until every automated step on that page shows done; do 2 meanwhile.
+2. **Its key**, typed into the connection in step 3 and nowhere else.
 
    **Paste into your terminal.** Once per AWS account. It prints the reader user's access key and secret once.
 
@@ -377,8 +378,8 @@ aws iam create-access-key --user-name "$CALLER"
    aws iam create-access-key --user-name cloud-agentic-iot-data-cloud-reader
    ```
 
-2. **Connection.** Data Cloud Setup → **Other Connectors** → **New** → **Amazon S3**: Name `Room Readings S3`, **Bucket Name** = the Data Cloud bucket step 6 printed, **Parent Directory** `datacloud/room-readings/`, **Access Key/Secret Based** with the key from 1. **Test Connection** → **Save**.
-3. **Data stream.** Data Streams → **New** → **Amazon S3** → `Room Readings S3`:
+3. **Connection.** Data Cloud Setup → **Other Connectors** → **New** → **Amazon S3**: Name `Room Readings S3`, **Bucket Name** = the Data Cloud bucket step 6 printed, **Parent Directory** `datacloud/room-readings/`, **Access Key/Secret Based** with the key from 2. **Test Connection** → **Save**.
+4. **Data stream.** Data Streams → **New** → **Amazon S3** → `Room Readings S3`:
 
    | Setting | Value |
    |---|---|
@@ -391,11 +392,11 @@ aws iam create-access-key --user-name "$CALLER"
 
    **Deploy**, then **Refresh Now**.
 
-4. **Mapping.** On the stream, **Start** the mapping → **New Custom Object** `Room_Readings`, every field under the same name, `reading_id` as primary key → Save.
-5. **Who may ask the agent for a device's history.** Give yourself, and every care team member who uses the agent, the **Data Cloud User** permission set: Setup → **Users** → the user → **Permission Set Assignments** → **Edit Assignments** → **Data Cloud User** → **Save**.
+5. **Mapping.** On the stream, **Start** the mapping → **New Custom Object** `Room_Readings`, every field under the same name, `reading_id` as primary key → Save.
+6. **Who may ask the agent for a device's history.** Give yourself, and every care team member who uses the agent, the **Data Cloud User** permission set: Setup → **Users** → the user → **Permission Set Assignments** → **Edit Assignments** → **Data Cloud User** → **Save**.
 
 > [!TIP]
-> **Check before you go on.** The data stream is deployed, its mapping to `Room_Readings` is saved, and you hold **Data Cloud User**.
+> **Check before you go on.** Data Cloud Setup Home shows the instance set up, the data stream is deployed, its mapping to `Room_Readings` is saved, and you hold **Data Cloud User**.
 
 [← 8. Slack](#step-8) · [Step map](#step-map) · [10. Patient portal with Enhanced Chat →](#step-10) · [Why: Detailed guide, step 9](INSTALL-GUIDE.md#step-9)
 

@@ -444,7 +444,9 @@ patient-vitals Lambda
 
 **Why a second copy, in CSV.** Data Cloud's Amazon S3 connector reads CSV or Parquet files, and ignores files in subfolders of the folder a stream reads. The archive is gzipped NDJSON in day and hour folders, built for Athena. Rather than change a format other readers rely on, the Lambda writes a copy shaped for Data Cloud: one flat folder, the day and hour in the file name (no colons, which Data Cloud refuses), a header row, and a missing value as nothing, so a failed sensor read loads as null, not 0. Both writes must succeed, or the batch is retried. The CSV files stay 30 days (`DataCloudExportRetentionDays`): they are only Data Cloud's pickup folder ([DATA-CLOUD.md](DATA-CLOUD.md#why-a-second-copy-in-csv)).
 
-**1. The reader user and its key.** `cloud-agentic-iot-data-cloud-reader` has no IAM policy of its own. The archive bucket's policy (`ArchiveBucketPolicy` in [`lambda/patient-vitals/cloudformation.yaml`](../lambda/patient-vitals/cloudformation.yaml)) gives it three permissions, the three Salesforce lists for an S3 source, and only when `DATA_CLOUD_READER_USER` named it in step 6:
+**1. The Data Cloud instance.** A new Developer Edition org has the Data Cloud licence but no instance yet: Data Cloud Setup Home shows **Set Up Your Data Cloud Instance** with **Get Started**. Get Started creates the instance, its metadata, the Customer 360 data model and the SSOT package, then syncs standard and custom objects. The rest of step 9 builds on that instance, so it comes first. It is a one-time step per org, and the page says it runs on its own, so the AWS key (2) can be made meanwhile.
+
+**2. The reader user and its key.** `cloud-agentic-iot-data-cloud-reader` has no IAM policy of its own. The archive bucket's policy (`ArchiveBucketPolicy` in [`lambda/patient-vitals/cloudformation.yaml`](../lambda/patient-vitals/cloudformation.yaml)) gives it three permissions, the three Salesforce lists for an S3 source, and only when `DATA_CLOUD_READER_USER` named it in step 6:
 
 | Action | Resource | Condition |
 |---|---|---|
@@ -456,7 +458,7 @@ It can't write, delete, read `readings/` or call any other AWS service, and the 
 
 **Why a key here, and a role in the pipelines.** A role is the better design: Data Cloud gets a token from the org's own identity provider and assumes `cloud-agentic-iot-data-cloud-reader` as a role that trusts only the connection whose External ID it names, with no secret anywhere. An AWS project can't hold an IAM identity provider, so the key is the only way in step 9; step 14 uses the role in regular accounts ([DATA-CLOUD.md, How Data Cloud signs in to AWS](DATA-CLOUD.md#how-data-cloud-signs-in-to-aws)).
 
-**2 to 4. The connection, the stream and the mapping.** Why each setting:
+**3 to 5. The connection, the stream and the mapping.** Why each setting:
 
 | Setting | Why |
 |---|---|
@@ -471,7 +473,7 @@ It can't write, delete, read `readings/` or call any other AWS service, and the 
 
 **Why by hand, and not in `force-app/`.** Salesforce documents one way to move Data Cloud configuration between orgs: build it in an org, add it to a **data kit**, and retrieve the kit. The connection's credential never travels. And `scripts/deploy-salesforce.sh` deploys all of `force-app/` at once, so one refused Data Cloud component would fail the whole deploy, Apex and agent included ([DATA-CLOUD.md](DATA-CLOUD.md#why-the-data-cloud-side-is-not-in-force-app)). The calculated insights are an exception: each is one Connect REST API call, so a script creates them from SQL in the repo (step 12c).
 
-**5. Who may ask for history.** Get Device History queries Data Cloud as the person asking, and the `Patient_Care_Agent` permission set can't grant Data Cloud access, so each asker holds the standard **Data Cloud User** permission set ([DATA-CLOUD.md, How the agent reads it](DATA-CLOUD.md#how-the-agent-reads-it)).
+**6. Who may ask for history.** Get Device History queries Data Cloud as the person asking, and the `Patient_Care_Agent` permission set can't grant Data Cloud access, so each asker holds the standard **Data Cloud User** permission set ([DATA-CLOUD.md, How the agent reads it](DATA-CLOUD.md#how-the-agent-reads-it)).
 
 **Design choices.**
 
