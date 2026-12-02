@@ -395,7 +395,7 @@ aws iam create-access-key --user-name "$CALLER"
    ```
 
 6. **CORS.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Publish the Embedded Service deployment again.
-7. **Guest user.** The site → **Administration** → **Pages** → **Public Access**: assign `Patient_Portal_Guest_Api`.
+7. **Guest user.** Step 6 already did it. Setup → **Users** → **patientPortal Site Guest User** → **Permission Set Assignments** lists `Patient_Portal_Guest_Api`.
 8. **Patients.** Setup → **Users** → your user → **Edit** → Role **Care Team Administrator**. Then make the test patient: Accounts → **New** → **Person Account**, with its own plus-address email, for example `you+patient-a@example.com`. On it, **Enable Customer User** (profile Customer Community User, the same email), and:
 
    **Fill in first:**
