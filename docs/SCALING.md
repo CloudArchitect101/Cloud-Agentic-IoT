@@ -42,7 +42,7 @@ The simulation leaves out network latency, throttling (the unit tests exercise e
 | Ingest Lambda | Batches of up to 1,000 readings, 5 s batching window, at most 100 at once (`IngestMaxConcurrency`). Failures are reported per message. | About 33 batches a second; at roughly 300 ms each, about 10 run at once. |
 | DynamoDB | One `BatchGetItem` per 100 boards; a board's STATE item is written only when its state changes or a reminder goes out. Prod keeps readings in S3 only (`KeepReadingsInDynamoDB: false`). | About 16,700 read units a second, under the 40,000 a table gets by default. Writes are about 32 a second. |
 | S3 archive | One gzipped NDJSON object per batch, under `readings/date=/hour=`, kept `ArchiveRetentionDays` (365 in Prod). | 33 objects a second. The simulated readings compressed to 14 bytes each; real ones vary more, so budget about 50: roughly 4 TB a month. |
-| Sync queue → Salesforce | Its own queue and function, at most 5 at once (`SyncMaxConcurrency`), 200 records per sObject Collections upsert, keyed on `Device_Reading_Id__c` so a retry never duplicates. | About 15,000 API calls a day, well inside an Enterprise org's daily allocation. Storage is the limit; see below. |
+| Sync queue → Salesforce | Its own queue and function, at most 2 at once (`SyncMaxConcurrency`), 200 records per sObject Collections upsert, keyed on `Device_Reading_Id__c` so a retry never duplicates. | About 34,000 API calls a day at most, and about 49,000 for every path together: half of a one-licence Enterprise org's 101,000 ([SALESFORCE-LIMITS.md](SALESFORCE-LIMITS.md)). Storage is the limit; see below. |
 | Firmware and settings | AWS IoT Jobs, one job per device type, paced by `config/<env>.json` (`.ota`). | Jobs roll out at most 1,000 boards a minute: a firmware release reaches a million boards in about 17 hours. |
 
 ## AWS quotas to raise first
@@ -108,7 +108,7 @@ For boards made by the hundred thousand, provision on the factory line instead: 
 
 ## Salesforce at a million boards
 
-Salesforce receives state changes and reminders, never routine readings: about 82 million records a month out of 86.4 billion readings, a thousand times fewer. The API calls that carries are no concern (about 15,000 a day). The temperature alert demo rule (CHAPTERS.md, chapter 03), when it is on, adds one record per crossing of the alert temperature and, while the device stays hot, one more every `RoomTempRealertMinutes` (12 hours): about 2 a day for a device worn all day. Its 1 C hysteresis bounds the crossings, and closing the Case re-arms the device (below).
+Salesforce receives state changes and reminders, never routine readings: about 82 million records a month out of 86.4 billion readings, a thousand times fewer. The API calls that carries are no concern: [SALESFORCE-LIMITS.md](SALESFORCE-LIMITS.md) works out every limit at 1, 10,000 and 1,000,000 devices for an org with one Salesforce licence. The temperature alert demo rule (CHAPTERS.md, chapter 03), when it is on, adds one record per crossing of the alert temperature and, while the device stays hot, one more every `RoomTempRealertMinutes` (12 hours): about 2 a day for a device worn all day. Its 1 C hysteresis bounds the crossings, and closing the Case re-arms the device (below).
 
 **Storage is the constraint.** Salesforce counts most records as 2 KB, so 82 million records a month is about 160 GB a month, against a base allocation measured in gigabytes. Three ways to handle it, which is your call:
 
@@ -119,6 +119,8 @@ Salesforce receives state changes and reminders, never routine readings: about 8
 First contact writes one record per board, a million records once.
 
 ## Salesforce API calls per device
+
+The whole count, every path and every limit at 1, 10,000 and 1,000,000 devices for an org with one Salesforce licence, is in [SALESFORCE-LIMITS.md](SALESFORCE-LIMITS.md). This section is the history of how it got there.
 
 **One idle device makes close to zero Salesforce API calls a day.** Measured in test-cloudarchitect101 on Nov 25 2026 with Test8 running on its own and no deploys: about 400 of the Developer Edition's 15,000 daily requests in 24 hours (2.7%), most of them Salesforce's own integration users (Slack, the Agentforce platform, Data Cloud) and CLI sign-ins. No `Patient_Vitals__c` record was written for 16 days, because the board never crossed 30 C. On Nov 20, a day of deploys, the same org showed 1,106: deploys poll their status every few seconds, and that is what a demo-day number mostly is.
 
@@ -153,7 +155,7 @@ Plus `PatientVitalsRetentionJob`, a nightly batch that deletes `Patient_Vitals__
 | 10,000 portal users | 1.2 million calls | 70,000 calls |
 | An idle fleet of any size | ~0 | ~0 |
 
-With the 90-day window, a million worn devices settle at about 180 million records (360 GB). That is still too many for a real deployment, which takes option 1 of the previous section (one current-state record per device). The API calls, though, now fit any Enterprise or Unlimited org: those start at 100,000 a day plus 1,000 per Salesforce licence.
+With the 90-day window, a million worn devices settle at about 180 million records (360 GB). That is still too many for a real deployment, which takes option 1 of the previous section (one current-state record per device). The API calls, though, now fit any Enterprise or Unlimited org: those start at 100,000 a day plus 1,000 (Enterprise) or 5,000 (Unlimited) per Salesforce licence. [SALESFORCE-LIMITS.md](SALESFORCE-LIMITS.md) has the full count for one licence, every path together.
 
 **The demo answer** to "if one device uses up the limit, what about 100,000?": readings never go to Salesforce. A device calls Salesforce only when something happens (it crosses its alert temperature, goes online or offline, or answers a command), and AWS batches those 200 to a call. 100,000 devices that are all running hot make about 1,000 calls a day. A quiet fleet makes none.
 

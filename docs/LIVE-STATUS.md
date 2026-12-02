@@ -67,7 +67,7 @@ updates every Asset in the batch that changed:
 Board connects or disconnects
   -> AWS IoT lifecycle event on $aws/events/presence/<connected|disconnected>/<thing>
   -> IoT rule cloud_agentic_iot_device_presence  (skips the cards' own live- connections)
-  -> SQS: Dev hands each event on at once, Prod collects them for up to 10 s
+  -> SQS: Dev hands each event on at once, Prod collects them for up to 60 s
   -> Lambda cloud-agentic-iot-device-presence
   -> Salesforce: DeviceConnectionService, one call per batch
   -> Asset: Connection, Connection Since, Last Disconnect Reason
@@ -115,7 +115,7 @@ firmware side is in [firmware/README.md, Live mode](../firmware/README.md#live-m
 | First live reading on screen | about 2 s after the card subscribes | | |
 | Stored readings | every 30 s, as before | 5 s to 24 h | `SET_TELEMETRY_INTERVAL` command |
 | Fallback when the live connection fails | 3 reconnects, 2 s apart, then the stored reading every 5 s | | `deviceLiveCard.js` |
-| Asset shows Online, or Offline after a clean disconnect | Dev: a second or two, one Salesforce call per event. Prod: within 10 s, up to 20 s when the queue has been quiet | | `PresenceBatchWindowSeconds` and `PresenceBatchSize`, `patient-vitals` |
+| Asset shows Online, or Offline after a clean disconnect | Dev: a second or two, one Salesforce call per event. Prod: within a minute, up to two when the queue has been quiet (batched to save API calls, [SALESFORCE-LIMITS.md](SALESFORCE-LIMITS.md#daily-api-requests)) | | `PresenceBatchWindowSeconds` and `PresenceBatchSize`, `patient-vitals` |
 | Asset shows Offline after power or Wi-Fi loss | 30 to 45 s, plus the time above | | AWS IoT closes a silent connection after 1.5 times its keep-alive, and treats the board's 15 s keep-alive as its 30 s minimum |
 
 **Why 2 seconds and not 1.** 2 s is the fastest the DHT11 gives a new value:
