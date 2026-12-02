@@ -17,11 +17,29 @@
  *      onEmbeddedMessagingIdentityTokenExpired and a fresh one is set.
  *   4. On sign-out, clearSession ends the verified session in this browser.
  *
- * Renders nothing itself: the chat button is injected by bootstrap.js.
+ * Renders nothing itself: the chat button is injected by bootstrap.js. When
+ * the script can't load, or Enhanced Chat never says it is ready (the usual
+ * causes: the deployment not published, or the portal's origin missing from
+ * Setup -> CORS), the patient sees a plain note instead of nothing, and the
+ * console names the setup to check (scripts/check-portal-chat.sh checks it).
  */
 import { useEffect } from "react";
 import { startChat, type ChatStart } from "../api/portal/portalApi";
 import type { WindowWithCwcProperties } from "../types/chat";
+
+/** How long Enhanced Chat may take to draw its button before the note shows. */
+export const CHAT_READY_TIMEOUT_MS = 20_000;
+export const CHAT_DID_NOT_START =
+	"The care assistant could not start. If you need help, press the call button by your bed.";
+
+/** Admin detail for the console only: the patient never reads setting names. */
+function logSetupHint(reason: string, siteUrl: string) {
+	console.warn(
+		`[patient chat] ${reason}. Check: the Embedded Service deployment is published; ` +
+			`Setup -> CORS lists ${window.location.origin}; the chat site URL ${siteUrl} is right. ` +
+			"Run scripts/check-portal-chat.sh <org>, then reload in a private window (docs/TROUBLESHOOTING.md, Patient portal).",
+	);
+}
 
 interface PatientChatProps {
 	/** Only a signed-in patient gets a chat. */
@@ -45,7 +63,9 @@ export function PatientChat({ signedIn, language = "en_US", onUnavailable }: Pat
 			}
 		};
 		let first: ChatStart | null = null;
+		let watchdog: ReturnType<typeof setTimeout> | undefined;
 		const onReady = () => {
+			clearTimeout(watchdog);
 			// The token fetched to start the chat, unless it is about to expire.
 			if (first?.expiresAt && first.expiresAt * 1000 > Date.now() + 30_000) {
 				setToken(first);
@@ -68,11 +88,29 @@ export function PatientChat({ signedIn, language = "en_US", onUnavailable }: Pat
 				window.addEventListener("onEmbeddedMessagingReady", onReady);
 				window.addEventListener("onEmbeddedMessagingIdentityTokenExpired", onExpired);
 
+				const fail = (reason: string) => {
+					clearTimeout(watchdog);
+					if (cancelled) return;
+					logSetupHint(reason, chat.siteUrl!);
+					onUnavailable?.(CHAT_DID_NOT_START);
+				};
 				const init = () => {
+					if (cancelled) return;
 					const bootstrap = win.embeddedservice_bootstrap;
-					if (!bootstrap) return;
-					bootstrap.settings.language = language;
-					bootstrap.init(chat.orgId!, chat.deploymentName!, chat.siteUrl!, { scrt2URL: chat.scrtUrl! });
+					if (!bootstrap) {
+						fail("The chat script loaded but defined no embeddedservice_bootstrap");
+						return;
+					}
+					watchdog = setTimeout(
+						() => fail(`Enhanced Chat was not ready after ${CHAT_READY_TIMEOUT_MS / 1000} s`),
+						CHAT_READY_TIMEOUT_MS,
+					);
+					try {
+						bootstrap.settings.language = language;
+						bootstrap.init(chat.orgId!, chat.deploymentName!, chat.siteUrl!, { scrt2URL: chat.scrtUrl! });
+					} catch (e) {
+						fail(`embeddedservice_bootstrap.init failed: ${e instanceof Error ? e.message : String(e)}`);
+					}
 				};
 				const src = `${chat.siteUrl}/assets/js/bootstrap.min.js`;
 				const existing = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
@@ -85,12 +123,14 @@ export function PatientChat({ signedIn, language = "en_US", onUnavailable }: Pat
 				script.type = "text/javascript";
 				script.src = src;
 				script.addEventListener("load", init, { once: true });
+				script.addEventListener("error", () => fail(`The chat script ${src} did not load`), { once: true });
 				document.body.appendChild(script);
 			})
 			.catch(() => !cancelled && onUnavailable?.("The care assistant is not available right now."));
 
 		return () => {
 			cancelled = true;
+			clearTimeout(watchdog);
 			window.removeEventListener("onEmbeddedMessagingReady", onReady);
 			window.removeEventListener("onEmbeddedMessagingIdentityTokenExpired", onExpired);
 		};
