@@ -261,7 +261,7 @@ Person Accounts can't be turned off once on, which is a reason to turn them on i
 
 ## 5. Make the Slack app
 
-**What it builds.** A Slack workspace of your own and the `Ward Bot` app in it. Step 6 asks for the app's signing secret.
+**What it builds.** A Slack workspace of your own, `Cloud Agentic IoT APP`, and the `Cloud Agentic IoT BOT` app in it. Step 6 asks for the app's signing secret.
 
 **The workspace and app.** A free workspace of your own: slash commands and Agentforce in Slack both work on the free plan, and as its **owner** you can install apps and connect a Salesforce org (step 8), which in a company workspace needs an admin. The app's **Signing Secret** lets AWS prove each request really comes from Slack (step 8).
 

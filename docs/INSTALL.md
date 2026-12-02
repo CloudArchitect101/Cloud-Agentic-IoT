@@ -207,10 +207,10 @@ sf data query --target-org "$NAME" \
 First a free Slack workspace of your own:
 
 1. Go to [slack.com/get-started#/createnew](https://slack.com/get-started#/createnew), enter your email, and type the code Slack emails you.
-2. **Create a workspace**: name it, for example `Smart Ward Demo`, and enter your name.
+2. **Create a workspace**: name it `Cloud Agentic IoT APP`, and enter your name.
 3. At the invite page, click **Skip this step**, and leave the paid trial. Slack opens the workspace.
 
-Then the app: at [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From scratch**, name `Ward Bot`, pick your workspace → **Create App**. Then **Basic Information** → **App Credentials** → **Signing Secret** → **Show**. Step 6 asks for it.
+Then the app: at [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From scratch**, name `Cloud Agentic IoT BOT`, pick your workspace → **Create App**. Then **Basic Information** → **App Credentials** → **Signing Secret** → **Show**. Step 6 asks for it.
 
 > [!TIP]
 > **Check before you go on.** You have the Slack app's **Signing Secret**.
@@ -299,9 +299,9 @@ aws iam create-access-key --user-name "$CALLER"
 
 `PatientExternalESP32` is the name you give the monitored device in step 12.
 
-**a. The `/patient-status` command** (the Ward Bot app from step 5):
+**a. The `/patient-status` command** (the Cloud Agentic IoT BOT app from step 5):
 
-1. In your browser (not the Slack app), open [api.slack.com/apps](https://api.slack.com/apps) → **Ward Bot**.
+1. In your browser (not the Slack app), open [api.slack.com/apps](https://api.slack.com/apps) → **Cloud Agentic IoT BOT**.
 2. Left menu, under **Features**: **Slash Commands** → **Create New Command**: Command `/patient-status`, Request URL = the Slack Request URL step 6 printed, usage hint `PatientExternalESP32` → **Save**.
 3. Left menu, under **Settings**: **Install App** → **Install to Workspace** (the button shows your workspace's name) → **Allow**.
 4. In the Slack app, in any channel: `/patient-status PatientExternalESP32`.

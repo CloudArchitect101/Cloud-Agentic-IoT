@@ -1013,7 +1013,7 @@ for an SOP-only change). Unchanged SOPs are not embedded again.
 
 ## Talk to the agent from Slack (optional)
 
-The Ward Bot app in [Use case scenarios, scenario 6](TRY-IT.md#scenario-6) answers two
+The Cloud Agentic IoT BOT app in [Use case scenarios, scenario 6](TRY-IT.md#scenario-6) answers two
 fixed commands. To ask the Patient Care Agent questions in Slack, use
 Salesforce's own Agentforce in Slack: the same agent, topics and actions,
 answering as the Salesforce user each Slack member is mapped to, so their
