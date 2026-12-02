@@ -4,7 +4,8 @@
 # integration user, seed the settings, check,
 # deploy AWS and Salesforce, give the people their permission sets, publish the
 # agent on a first install (then its permission set, which needs it), set up
-# the patient portal's agent and its user, then
+# the patient portal's agent and its user, give the portal's guest user its
+# permission set, then
 # print every value the remaining Setup steps ask for.
 #
 #   scripts/install.sh Dev
@@ -274,6 +275,12 @@ if [ "${SKIP_AGENT:-}" != "yes" ]; then
   "$scripts/setup-portal-agent.sh" "$org" \
     || warn "The portal agent is not fully set up. Fix what scripts/setup-portal-agent.sh named above, then run: scripts/setup-portal-agent.sh $org"
 fi
+
+# The portal's sign-in pages run as the site's guest user, which Salesforce
+# makes with the site in the deploy above (docs/INSTALL.md, step 10, item 7).
+# Never fatal, and a note on an org without the site yet.
+"$scripts/assign-portal-guest-user.sh" "$org" \
+  || warn "The portal's guest user does not hold Patient_Portal_Guest_Api yet: fix what scripts/assign-portal-guest-user.sh named above, then run: scripts/assign-portal-guest-user.sh $org"
 
 step "Values for the Setup steps"
 out() {   # out <label> <stack dir> <output key>
