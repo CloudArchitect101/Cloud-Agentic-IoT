@@ -341,3 +341,26 @@ test('release and promote cancel the job ids they create, and nothing else', () 
   assert.match(ota, /job_id="ota-fleet-\$sketch-\$\{version\/\/\.\/-\}-\$\(date \+%s\)"/);
   assert.match(ota, /cancel_superseded "fleet-\$sketch" "ota-fleet-\$sketch-" "\$job_id"/);
 });
+
+// How far the servos turn: one pulse range in the firmware and in
+// scripts/ota.sh, which sends it as a job the library hands to the sketch.
+test('SET_SERVO_RANGE: ota.sh and the board accept the same range, and the sketch keeps it and drives the servo with it', () => {
+  const pulse = read('firmware/patient-monitor/ServoPulse.h');
+  const sketch = read('firmware/patient-monitor/patient-monitor.ino');
+  const number = (text, pattern) => Number(text.match(pattern)[1]);
+  for (const name of ['SERVO_LIMIT_MIN_US', 'SERVO_LIMIT_MAX_US', 'SERVO_MIN_SPAN_US', 'DEFAULT_SERVO_MIN_US', 'DEFAULT_SERVO_MAX_US']) {
+    assert.equal(number(ota, new RegExp(`^${name}=(\\d+)$`, 'm')), number(pulse, new RegExp(`const int ${name} = (\\d+);`)), name);
+  }
+  assert.match(ota, /\{operation: "SET_SERVO_RANGE", minUs: \$minUs, maxUs: \$maxUs\}/);
+  assert.match(ota, /servo-range\) cmd_servo_range "\$env" "\$@" ;;/);
+  assert.match(sketch, /strcmp\(op, "SET_SERVO_RANGE"\) == 0\) return setServoRange\(doc\);/);
+  assert.match(sketch, /pm::validServoRange\(minUs, maxUs\)/);
+  assert.match(sketch, /servoPrefs\.putInt\("minUs", \(int\)minUs\)/);
+  assert.match(sketch, /loadServoRange\(\);\n\s+motor\.attachPin\(SERVO_PIN, pm::SERVO_FRAME_HZ, SERVO_PWM_BITS\);\n\s+park\(\);/);
+  // Every write goes through the range: no angle written straight to the motor.
+  assert.match(sketch, /motor\.write\(pm::dutyForPulse\(pm::pulseForAngle\(angle, servoMinUs, servoMaxUs\), SERVO_PWM_BITS\)\);/);
+  assert.equal((sketch.match(/motor\.write\(/g) || []).length, 1);
+  assert.doesNotMatch(sketch, /^Servo motor;/m);
+  // Not an agent or device-API command: set by a person, for the fleet or one board.
+  assert.doesNotMatch(read('lambda/shared/guardrails.js'), /SET_SERVO_RANGE/);
+});
