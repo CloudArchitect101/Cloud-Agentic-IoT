@@ -239,9 +239,11 @@ that have no metadata, in order. Each one is also in
    a "Refused to connect" or "Refused to frame" CSP error, add that host
    under Setup > Trusted URLs, and if a custom domain goes live, add it to
    the deployment's allowed domains.
-10. **Guest user.** Site > Administration > Pages > Public Access: assign
-    `Patient_Portal_Guest_Api` to the guest user, so the sign-in page can call
-    its Apex.
+10. **Guest user.** `scripts/install.sh` runs
+    `scripts/assign-portal-guest-user.sh <org>`, which finds the site's guest
+    user and assigns it `Patient_Portal_Guest_Api`, so the sign-in page can call
+    its Apex. By hand: Setup > Users > patientPortal Site Guest User >
+    Permission Set Assignments.
 11. **Patients.** `scripts/setup-sample-person.sh <org>` (run by
     `scripts/install.sh`) does all of this for the first one, **Test Monitored
     Person**: the role, the Person Account, its user and both sets. By hand,

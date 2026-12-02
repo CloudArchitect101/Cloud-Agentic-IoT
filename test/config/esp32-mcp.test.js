@@ -104,6 +104,28 @@ test('the docs give the servers, their tools and the Setup clicks', () => {
   assert.match(read('docs/TROUBLESHOOTING.md'), /invalid_token/);
 });
 
+// Dec 2: a fresh install looked as if the actions were already there; the org
+// showed both ESP32 subagents with no actions. The repo can't carry them (no
+// Registry metadata, org-generated names), so 11b keeps the Builder step, and
+// drops the retrieve and the try-it question (now use case 5 in TRY-IT.md).
+test('step 11b keeps the add-actions step, has no retrieve, and sends the try-it to use case 5', () => {
+  const install = read('docs/INSTALL.md');
+  const b = install.slice(install.indexOf('<a id="espressif-mcp"></a>'), install.indexOf('<a id="step-12"></a>'));
+  assert.match(b, /\*\*Add the actions\.\*\* Agentforce Builder/);
+  assert.match(b, /ESP32 Hardware Questions/);
+  assert.doesNotMatch(b, /sf project retrieve/, 'installers need not retrieve the agents into the repo');
+  assert.doesNotMatch(b, /Save them to the repo/);
+  assert.doesNotMatch(b, /\*\*Try it\*\*/, 'the try-it question lives in TRY-IT.md use case 5');
+  assert.match(b, /TRY-IT\.md#scenario-5/);
+  assert.match(b, /five actions on the active version/);
+  const tryIt = read('docs/TRY-IT.md');
+  assert.match(tryIt, /<a id="scenario-5"><\/a>[\s\S]*?What is the spec of the ESP32-S3-DevKitC-1\?/);
+  // The repo's subagents carry no MCP action, so the Builder step can't be skipped.
+  for (const [name, sub] of Object.entries(AGENTS)) {
+    assert.doesNotMatch(subagent(agent(name), sub), /^\s+actions:/m, `${name}.${sub}: MCP actions are added in Builder, not in the repo`);
+  }
+});
+
 // --- the probe, against fake servers
 
 const headers = (h = {}) => ({ get: (k) => h[k.toLowerCase()] ?? null });

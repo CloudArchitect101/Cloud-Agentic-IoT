@@ -1013,7 +1013,7 @@ for an SOP-only change). Unchanged SOPs are not embedded again.
 
 ## Talk to the agent from Slack (optional)
 
-The Ward Bot app in [Use case scenarios, scenario 6](TRY-IT.md#scenario-6) answers two
+The Cloud Agentic IoT BOT app in [Use case scenarios, scenario 6](TRY-IT.md#scenario-6) answers two
 fixed commands. To ask the Patient Care Agent questions in Slack, use
 Salesforce's own Agentforce in Slack: the same agent, topics and actions,
 answering as the Salesforce user each Slack member is mapped to, so their
@@ -1095,7 +1095,8 @@ in this order (details and checks in
    `scripts/set-portal-chat-url.sh <org> <the URL>`. The repo's record does
    not name the field, so later deploys keep it.
 9. Allow the chat hosts in the site's CSP, and the site in CORS.
-10. Give the site's guest user `Patient_Portal_Guest_Api`.
+10. Give the site's guest user `Patient_Portal_Guest_Api`:
+    `scripts/assign-portal-guest-user.sh <org>` (`scripts/install.sh` runs it).
 11. Give the user who owns the patients' Person Accounts (usually you) the
     role **Care Team Administrator**, which the deploy ships: Setup > Users >
     Edit > Role. Without it, enabling a portal user fails with "portal account
