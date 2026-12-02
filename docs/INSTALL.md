@@ -61,20 +61,22 @@ Do this first: the parts take a few days to arrive, and step 12 puts them in the
 
 ### Parts for both devices
 
-The monitored device (arm cuff) and the corp ticket gauge (desk gauge with a bell). Prices on amazon.ca, checked Nov 27, 2026. Listings and prices change: when a link is gone, search for the part's name.
+The monitored device (arm cuff) and the corp ticket gauge (desk gauge with a bell). Each part has a link for Amazon Canada (CA), USA (US), the EU (amazon.de, ships across the EU) and Mexico (MX). Prices are amazon.ca, checked Dec 2, 2026. Listings and prices change: when a link is gone, search for the part's name.
 
-| Photo | Part | Order | Used in | Price (CA$) |
-|---|---|---|---|---|
-| <img src="images/parts/esp32.jpg" alt="ESP32 development board" width="120"> | [ESP32 38-pin development board, ESP-WROOM-32, CP2102, USB-C, 2-pack](https://www.amazon.ca/dp/B0F5GG3R82) | 1 pack | both devices, 1 board each | 25.10 |
-| <img src="images/parts/dht11.jpg" alt="DHT11 temperature sensor" width="120"> | [DHT11 temperature and humidity sensor, bare 4-pin, 3 pcs](https://www.amazon.ca/dp/B0C2QBSDFQ) | 1 pack | monitored device | 6.49 |
-| <img src="images/parts/servo.jpg" alt="SG90 micro servo" width="120"> | [SG90 9 g micro servo with horns and screws, 4 pcs](https://www.amazon.ca/dp/B09CGYX76S) | 1 pack | both devices, 1 servo each | 12.99 |
-| <img src="images/parts/resistor.jpg" alt="10 kilo-ohm resistor" width="120"> | [10 kΩ 1/4 W resistor, 200 pcs](https://www.amazon.ca/dp/B0C2Q2JS7D) | 1 pack | monitored device, across DHT11 legs 1 and 2 | 7.99 |
-| <img src="images/parts/jumpers.jpg" alt="Dupont jumper wires" width="120"> | [ELEGOO 120 Dupont jumper wires, M-F, M-M, F-F, 20 cm](https://www.amazon.ca/dp/B01EV70C78) | 1 kit | both devices | 12.99 |
-| <img src="images/parts/usbc.jpg" alt="USB-C cable" width="120"> | [USB-A to USB-C cable, 3 ft, data and charging, 2-pack](https://www.amazon.ca/dp/B0BVLVLGJ2) | 1 pack | both devices: flashing and power | 8.35 |
-| <img src="images/parts/charger.jpg" alt="USB wall charger" width="120"> | [USB wall charger, 2 USB-A ports, 5 V 2.1 A](https://www.amazon.ca/dp/B0DM5T854F) | 1 | both devices: power | 11.99 |
-| <img src="images/parts/solder.jpg" alt="Soldering iron" width="120"> | [HANDSKIT 60 W soldering iron kit with solder and stand](https://www.amazon.ca/dp/B075KLBQCV) | 1 kit | monitored device: the resistor | 23.99 |
-| <img src="images/parts/bell.jpg" alt="Small metal bell" width="120"> | [PATIKIL mini cow bells, 36 mm, silver, 4 pcs](https://www.amazon.ca/dp/B0CWNGM2FJ) | 1 pack | corp ticket gauge | 17.39 |
-| | **Total** | | | **127.28** + tax |
+| Photo | Part | Order | Used in | Buy on Amazon | Price (CA$) |
+|---|---|---|---|---|---|
+| <img src="images/parts/esp32.jpg" alt="ESP32 development board" width="120"> | ESP32 38-pin development board, ESP-WROOM-32, CP2102, 2-pack (KeeYees) | 1 pack | both devices, 1 board each | [CA](https://www.amazon.ca/dp/B07QCP2451) · [US](https://www.amazon.com/dp/B07QCP2451) · [EU](https://www.amazon.de/dp/B0B4DPKJTQ) · [MX](https://www.amazon.com.mx/dp/B0F5GG3R82) | 24.99 |
+| <img src="images/parts/dht11.jpg" alt="DHT11 temperature sensor" width="120"> | DHT11 temperature and humidity sensor, bare 4-pin, 5 pcs (Walfront) | 1 pack | monitored device | [CA](https://www.amazon.ca/dp/B0B2Y1NNWC) · [US](https://www.amazon.com/dp/B0C2QBSDFQ) · [EU](https://www.amazon.de/dp/B0CMQF8RYY) · [MX](https://www.amazon.com.mx/dp/B0HFRZSYCQ) | 9.41 |
+| <img src="images/parts/servo.jpg" alt="SG90 micro servo" width="120"> | SG90 9 g micro servo with horns and screws, 4 pcs | 1 pack | both devices, 1 servo each | [CA](https://www.amazon.ca/dp/B09CGYX76S) · [US](https://www.amazon.com/dp/B0DFL7QZRJ) · [EU](https://www.amazon.de/dp/B0H5QPQ7D5) · [MX](https://www.amazon.com.mx/dp/B0GHYCDL5K) | 12.99 |
+| <img src="images/parts/resistor.jpg" alt="10 kilo-ohm resistor" width="120"> | 10 kΩ 1/4 W resistor, 200 pcs | 1 pack | monitored device, across DHT11 legs 1 and 2 | [CA](https://www.amazon.ca/dp/B0C2Q2JS7D) · [US](https://www.amazon.com/dp/B07DHGKYL6) · [EU](https://www.amazon.de/dp/B0C2Q2JS7D) · [MX](https://www.amazon.com.mx/dp/B0C2Q2JS7D) | 7.99 |
+| <img src="images/parts/jumpers.jpg" alt="Dupont jumper wires" width="120"> | ELEGOO 120 Dupont jumper wires, M-F, M-M, F-F, 20 cm | 1 kit | both devices | [CA](https://www.amazon.ca/dp/B01EV70C78) · [US](https://www.amazon.com/dp/B01EV70C78) · [EU](https://www.amazon.de/dp/B01EV70C78) · [MX](https://www.amazon.com.mx/dp/B01EV70C78) | 12.99 |
+| <img src="images/parts/usbc.jpg" alt="USB cable" width="120"> | USB-A data cable to the board's port (micro-USB for the KeeYees board), 2-pack | 1 pack | both devices: flashing and power | [CA](https://www.amazon.ca/dp/B0719H12WD) · [US](https://www.amazon.com/dp/B0719H12WD) · [EU](https://www.amazon.de/dp/B085S9XQ2M) · [MX](https://www.amazon.com.mx/dp/B0CLRT6HDD) | 12.61 |
+| <img src="images/parts/charger.jpg" alt="USB wall charger" width="120"> | USB wall charger, 2 USB-A ports, 5 V 2.1 A | 1 | both devices: power | [CA](https://www.amazon.ca/dp/B0DM5T854F) · [US](https://www.amazon.com/dp/B07L1MPGHY) · [EU](https://www.amazon.de/dp/B08P898L25) · [MX](https://www.amazon.com.mx/dp/B07L1MPGHY) | 14.99 |
+| <img src="images/parts/solder.jpg" alt="Soldering iron" width="120"> | 60 W soldering iron kit with solder and stand (HANDSKIT) | 1 kit | monitored device: the resistor | [CA](https://www.amazon.ca/dp/B075KLBQCV) · [US](https://www.amazon.com/dp/B0756VKPTB) · [EU](https://www.amazon.de/dp/B0CZN1GZT6) · [MX](https://www.amazon.com.mx/dp/B08HHY7J7D) | 23.99 |
+| <img src="images/parts/bell.jpg" alt="Small metal bell" width="120"> | PATIKIL mini cow bells, 36 mm, silver, 4 pcs | 1 pack | corp ticket gauge | [CA](https://www.amazon.ca/dp/B0CWNGM2FJ) · [US](https://www.amazon.com/dp/B0CWNGM2FJ) · [EU](https://www.amazon.de/dp/B0CWNGM2FJ) · [MX](https://www.amazon.com.mx/dp/B0CWNGM2FJ) | 17.39 |
+| | **Total** | | | | **137.35** + tax |
+
+Where a store does not sell the same listing, its link goes to the closest match: US and EU have a different bare DHT11, SG90 pack and soldering kit; US also a 100-pack of the same resistor; EU a 38-pin CP2102 board with a USB-C port, so its cable is USB-C; MX the 38-pin DIYables board with USB-C (the KeeYees is out of stock there) with a USB-C cable, one bare DHT11, a 60 W soldering kit. Chargers outside Canada are a local 2-port 5 V 2.1 A plug. On the US KeeYees page, pick the 38PIN option.
 
 Photo credits: [part photos](images/parts/CREDITS.md).
 
@@ -94,7 +96,7 @@ Photo credits: [part photos](images/parts/CREDITS.md).
 
    | Setting | Value |
    |---|---|
-   | Plastic | PLA, white: [ELEGOO PLA 1.75 mm, 1 kg](https://www.amazon.ca/dp/B0BM4QWPK9), CA$19.54. One spool covers both devices (about 270 g) |
+   | Plastic | PLA, white: ELEGOO PLA 1.75 mm, 1 kg: [CA](https://www.amazon.ca/dp/B0BM4QWPK9) · [US](https://www.amazon.com/dp/B0D421LTJ1) · [EU](https://www.amazon.de/dp/B0CD7B7ZKK) · [MX](https://www.amazon.com.mx/dp/B0BM7446JH), CA$22.99. One spool covers both devices (about 270 g) |
    | Layer height | 0.2 mm |
    | Walls | 3 |
    | Infill | 20% |
