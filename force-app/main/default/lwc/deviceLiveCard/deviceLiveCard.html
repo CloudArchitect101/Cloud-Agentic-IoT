@@ -14,18 +14,20 @@
                     <dd class="slds-item_detail">{disconnectReason}</dd>
                 </template>
                 <template lwc:if={hasReading}>
-                    <template lwc:if={sensorError}>
-                        <dt class="slds-item_label slds-text-color_weak slds-truncate">Sensor</dt>
-                        <dd class="slds-item_detail slds-text-color_error">{sensorError}</dd>
-                    </template>
-                    <template lwc:else>
-                        <dt class="slds-item_label slds-text-color_weak slds-truncate">Temperature</dt>
-                        <dd class="slds-item_detail reading">{temperature}</dd>
-                        <dt class="slds-item_label slds-text-color_weak slds-truncate">Humidity</dt>
-                        <dd class="slds-item_detail reading">{humidity}</dd>
-                        <template lwc:if={alertTemperature}>
-                            <dt class="slds-item_label slds-text-color_weak slds-truncate">Alert at</dt>
-                            <dd class="slds-item_detail reading">{alertTemperature}</dd>
+                    <template lwc:if={hasSensor}>
+                        <template lwc:if={sensorError}>
+                            <dt class="slds-item_label slds-text-color_weak slds-truncate">Sensor</dt>
+                            <dd class="slds-item_detail slds-text-color_error">{sensorError}</dd>
+                        </template>
+                        <template lwc:else>
+                            <dt class="slds-item_label slds-text-color_weak slds-truncate">Temperature</dt>
+                            <dd class="slds-item_detail reading">{temperature}</dd>
+                            <dt class="slds-item_label slds-text-color_weak slds-truncate">Humidity</dt>
+                            <dd class="slds-item_detail reading">{humidity}</dd>
+                            <template lwc:if={alertTemperature}>
+                                <dt class="slds-item_label slds-text-color_weak slds-truncate">Alert at</dt>
+                                <dd class="slds-item_detail reading">{alertTemperature}</dd>
+                            </template>
                         </template>
                     </template>
                     <template lwc:if={isLiveReading}>

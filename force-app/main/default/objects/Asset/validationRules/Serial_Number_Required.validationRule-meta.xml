@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Serial_Number_Required</fullName>
+    <active>true</active>
+    <description>Serial Number is the device id: the AWS IoT Thing name that provisioning, live status and Data Cloud key on. The page layout marks it Required; this rule enforces it everywhere else too (API, imports, quick actions, other layouts). Checked when a device is created or its Serial Number changes, so an older device without one keeps reporting status until it is fixed.</description>
+    <errorConditionFormula>AND(
+    LEN(TRIM(SerialNumber)) = 0,
+    OR(ISNEW(), ISCHANGED(SerialNumber))
+)</errorConditionFormula>
+    <errorDisplayField>SerialNumber</errorDisplayField>
+    <errorMessage>Enter the Serial Number: it is the device id the board is provisioned with in AWS IoT.</errorMessage>
+</ValidationRule>
