@@ -19,8 +19,8 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ROLE = 'arn:aws:iam::123456789012:role/cloud-agentic-iot-salesforce-caller-Dev'
-CHAINED = ['setup-integration-user.sh', 'seed-ssm.sh', 'check.sh', 'deploy-aws.sh', 'deploy-salesforce.sh', 'bootstrap-salesforce.sh',
-           'publish-agent.sh']
+CHAINED = ['setup-integration-user.sh', 'seed-ssm.sh', 'check.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
+           'bootstrap-salesforce.sh', 'publish-agent.sh', 'setup-portal-agent.sh']
 
 STUB = textwrap.dedent('''\
     #!/usr/bin/env bash
