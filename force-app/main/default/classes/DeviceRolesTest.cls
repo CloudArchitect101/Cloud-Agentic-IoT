@@ -219,9 +219,12 @@ private class DeviceRolesTest {
         DeviceApiMock aws = settings();
         Asset pm1 = board('PM-1', false, 'Online');
         insert waiting(pm1.Id);
+        // An Internal Device belongs to a business account, so it moves to one as it changes role.
+        Account ward = new Account(Name = 'Ward 3');
+        insert ward;
 
         Test.startTest();
-        update new Asset(Id = pm1.Id, RecordTypeId = DeviceRoles.internalRecordTypeId());
+        update new Asset(Id = pm1.Id, RecordTypeId = DeviceRoles.internalRecordTypeId(), AccountId = ward.Id);
         Test.stopTest();
 
         Assert.areEqual(0, alerts(), 'No CASE_ALERT either way');
@@ -349,11 +352,12 @@ private class DeviceRolesTest {
         Wi_Fi_Network__c net = new Wi_Fi_Network__c(Name = 'Ward', SSID__c = 'ward-wifi');
         insert net;
         Account ward = new Account(Name = 'Ward 3');
-        insert ward;
+        Account patient = TestAccounts.patient('Patient PM-P');
+        insert new List<Account>{ ward, patient };
         List<Asset> devices = new List<Asset>{
             new Asset(Name = 'IN-P', SerialNumber = 'IN-P', AccountId = ward.Id, Wi_Fi_Network__c = net.Id,
                       RecordTypeId = DeviceRoles.internalRecordTypeId()),
-            new Asset(Name = 'PM-P', SerialNumber = 'PM-P', AccountId = ward.Id, Wi_Fi_Network__c = net.Id),
+            new Asset(Name = 'PM-P', SerialNumber = 'PM-P', AccountId = patient.Id, Wi_Fi_Network__c = net.Id),
             new Asset(Name = 'IN-C', SerialNumber = 'IN-C', AccountId = ward.Id, Wi_Fi_Network__c = net.Id,
                       RecordTypeId = DeviceRoles.internalRecordTypeId(), Thing_Group__c = 'canary-patient-monitor')
         };

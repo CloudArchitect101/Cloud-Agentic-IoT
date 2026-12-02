@@ -4,8 +4,10 @@
  * Two patients for the patient portal's tests, so every test can prove the
  * one thing that matters: patient A never sees patient B's device.
  *
- *  A: account "Portal Patient A", Patient Device PORTAL-A1 (2 readings) and
- *     an Internal Device PORTAL-A-INT, which a patient must not see either.
+ *  A: account "Portal Patient A", Patient Device PORTAL-A1 (2 readings).
+ *     An Internal Device PORTAL-A-INT (1 reading) sits on the business
+ *     account "Portal Ward" (the Account lookup filter allows no other), and
+ *     no patient may see it either.
  *  B: account "Portal Patient B", Patient Device PORTAL-B1 (1 reading).
  *
  * Person Accounts, as in the portal (TestAccounts.patient); a business account
@@ -70,7 +72,9 @@ public class PatientPortalTestData {
         Patient a = patient('Portal Patient A');
         Patient b = patient('Portal Patient B');
         device(a.account.Id, SERIAL_A, DeviceRoles.patientRecordTypeId());
-        device(a.account.Id, SERIAL_A_INTERNAL, DeviceRoles.internalRecordTypeId());
+        Account ward = new Account(Name = 'Portal Ward');
+        insert ward;
+        device(ward.Id, SERIAL_A_INTERNAL, DeviceRoles.internalRecordTypeId());
         device(b.account.Id, SERIAL_B, DeviceRoles.patientRecordTypeId());
         insert new List<Patient_Vitals__c>{
             reading(SERIAL_A, 1, 22.5), reading(SERIAL_A, 2, 23.0),

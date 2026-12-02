@@ -458,7 +458,7 @@ The arm cuff: a DHT11 temperature sensor and a servo. Click or tap the drawing t
 |---|---|
 | Record type | **Monitoring Device** |
 | Asset Name and Serial Number | `PatientExternalESP32` |
-| Account | **Test Monitored Person**, the **Person Account** from step 10 |
+| Account | **Test Monitored Person**, the **Person Account** from step 10. For a Monitoring Device the Account field lists only Person Accounts |
 | Wi-Fi Network | The network you just created |
 
 Once saved, the Asset turns **Provisioned** with a bundle link within a minute (reload the page).
@@ -509,7 +509,7 @@ The ticket gauge with the bell: a servo only, no sensor. Click or tap the drawin
 |---|---|
 | Record type | **Internal Device** |
 | Asset Name and Serial Number | `CompanyInternalESP32` |
-| Account | A business account, for example your ward |
+| Account | **Cloud Architect 101**, a business account. For an Internal Device the Account field lists only business accounts |
 | Wi-Fi Network | The network you created in 12a |
 
 Once saved, the Asset turns **Provisioned** with a bundle link within a minute (reload the page).

@@ -27,9 +27,11 @@ private class VitalAlertCaseServiceTest {
     }
 
     private static Asset device(String serial, Id recordTypeId) {
-        Account patient = TestAccounts.patient('Vital Alert Patient ' + serial);
-        insert patient;
-        Asset device = new Asset(Name = 'Device ' + serial, SerialNumber = serial, AccountId = patient.Id, Status = 'Installed');
+        // The Account lookup filter: an Internal Device on a business account, any other on a Person Account.
+        Boolean internal = recordTypeId != null && recordTypeId == DeviceRoles.internalRecordTypeId();
+        Account owner = internal ? new Account(Name = 'Vital Alert Ward') : TestAccounts.patient('Vital Alert Patient ' + serial);
+        insert owner;
+        Asset device = new Asset(Name = 'Device ' + serial, SerialNumber = serial, AccountId = owner.Id, Status = 'Installed');
         if (recordTypeId != null) {
             device.RecordTypeId = recordTypeId;
         }

@@ -27,7 +27,7 @@ private class PatientDeviceServiceTest {
         Assert.isTrue(PatientDeviceService.devicesFor(both[0].account.Id, PatientPortalTestData.SERIAL_B, 5).isEmpty(),
             'Patient A asking for B\'s device gets nothing');
         Assert.isTrue(PatientDeviceService.devicesFor(both[0].account.Id, PatientPortalTestData.SERIAL_A_INTERNAL, 5).isEmpty(),
-            'Nor an internal board on their own account');
+            'Nor an internal board');
         Assert.areEqual(1, PatientDeviceService.devicesFor(both[1].account.Id, PatientPortalTestData.SERIAL_B, 5).size(),
             'B gets their own');
     }
