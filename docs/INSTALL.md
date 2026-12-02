@@ -456,7 +456,7 @@ The arm cuff: a DHT11 temperature sensor and a servo. Click or tap the drawing t
 
 | Field | Value |
 |---|---|
-| Record type | **Patient Device** |
+| Record type | **Monitoring Device** |
 | Asset Name and Serial Number | `PatientExternalESP32` |
 | Account | **Test Monitored Person**, the **Person Account** from step 10 |
 | Wi-Fi Network | The network you just created |
