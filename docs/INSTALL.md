@@ -207,10 +207,10 @@ sf data query --target-org "$NAME" \
 First a free Slack workspace of your own:
 
 1. Go to [slack.com/get-started#/createnew](https://slack.com/get-started#/createnew), enter your email, and type the code Slack emails you.
-2. **Create a workspace**: name it, for example `Smart Ward Demo`, and enter your name.
+2. **Create a workspace**: name it `Cloud Agentic IoT APP`, and enter your name.
 3. At the invite page, click **Skip this step**, and leave the paid trial. Slack opens the workspace.
 
-Then the app: at [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From scratch**, name `Ward Bot`, pick your workspace → **Create App**. Then **Basic Information** → **App Credentials** → **Signing Secret** → **Show**. Step 6 asks for it.
+Then the app: at [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From scratch**, name `Cloud Agentic IoT BOT`, pick your workspace → **Create App**. Then **Basic Information** → **App Credentials** → **Signing Secret** → **Show**. Step 6 asks for it.
 
 > [!TIP]
 > **Check before you go on.** You have the Slack app's **Signing Secret**.
@@ -299,9 +299,9 @@ aws iam create-access-key --user-name "$CALLER"
 
 `PatientExternalESP32` is the name you give the monitored device in step 12.
 
-**a. The `/patient-status` command** (the Ward Bot app from step 5):
+**a. The `/patient-status` command** (the Cloud Agentic IoT BOT app from step 5):
 
-1. In your browser (not the Slack app), open [api.slack.com/apps](https://api.slack.com/apps) → **Ward Bot**.
+1. In your browser (not the Slack app), open [api.slack.com/apps](https://api.slack.com/apps) → **Cloud Agentic IoT BOT**.
 2. Left menu, under **Features**: **Slash Commands** → **Create New Command**: Command `/patient-status`, Request URL = the Slack Request URL step 6 printed, usage hint `PatientExternalESP32` → **Save**.
 3. Left menu, under **Settings**: **Install App** → **Install to Workspace** (the button shows your workspace's name) → **Allow**.
 4. In the Slack app, in any channel: `/patient-status PatientExternalESP32`.
@@ -349,10 +349,16 @@ aws iam create-access-key --user-name "$CALLER"
    **Deploy**, then **Refresh Now**.
 
 5. **Mapping.** On the stream, **Start** the mapping → **New Custom Object** `Room_Readings`, every field under the same name, `reading_id` as primary key → Save.
-6. **Who may ask the agent for a device's history.** Give yourself, and every care team member who uses the agent, the **Data Cloud User** permission set: Setup → **Users** → the user → **Permission Set Assignments** → **Edit Assignments** → **Data Cloud User** → **Save**.
+6. **Who may ask the agent for a device's history.** Data Cloud made its **Data Cloud User** permission set when the instance in 1 was set up. Give it to yourself.
+
+   **Paste into your terminal.** Once per org. It gives you the **Data Cloud** licence and the **Data Cloud User** permission set.
+
+   ```bash
+   scripts/assign-data-cloud-user.sh "$NAME"
+   ```
 
 > [!TIP]
-> **Check before you go on.** Data Cloud Setup Home shows the instance set up, the data stream is deployed, its mapping to `Room_Readings` is saved, and you hold **Data Cloud User**.
+> **Check before you go on.** Data Cloud Setup Home shows the instance set up, the data stream is deployed, its mapping to `Room_Readings` is saved, and the last command printed that you hold **Data Cloud User**.
 
 [← 8. Slack](#step-8) · [Step map](#step-map) · [10. Patient portal with Enhanced Chat →](#step-10) · [Why: Detailed guide, step 9](INSTALL-GUIDE.md#step-9)
 
@@ -446,19 +452,9 @@ claude mcp add smart-ward -- uvx mcp-proxy-for-aws-cli@latest "$MCP_URL" \
 
 1. **Register both servers.** Setup → **Agentforce Registry** → **New** → name and URL from the table (letters and digits only), authentication **No Authentication** → **Create and Continue** → allowlist that row's tools → **Save**.
 2. **Add the actions.** Agentforce Builder → **Patient Care Agent** → subagent **ESP32 Hardware Questions** → add the five actions → **Commit** → **Activate**. Repeat in **Patient Portal Agent**, subagent **ESP32 Hardware**.
-3. **Save them to the repo.**
-
-   **Paste into your terminal.** Once, after 2.
-
-   ```bash
-   sf project retrieve start --metadata AiAuthoringBundle:Patient_Care_Agent --target-org "$NAME"
-   sf project retrieve start --metadata AiAuthoringBundle:Patient_Portal_Agent --target-org "$NAME"
-   ```
-
-4. **Try it** in the agent panel, Slack or the portal: "What is the spec of the ESP32-S3-DevKitC-1?" The answer ends with a docs.espressif.com link.
 
 > [!TIP]
-> **Check before you go on.** `claude mcp list` shows `smart-ward`, item 4 of b works in both agents, and `node scripts/lib/mcp-probe.js` reports both servers answering.
+> **Check before you go on.** `claude mcp list` shows `smart-ward`, `node scripts/lib/mcp-probe.js` reports both servers answering, and in Agentforce Builder both ESP32 subagents list the five actions on the active version. To try them, see [use case 5](TRY-IT.md#scenario-5).
 
 [← 10. Patient portal with Enhanced Chat](#step-10) · [Step map](#step-map) · [12. Add the boards →](#step-12) · [Why: Detailed guide, step 11](INSTALL-GUIDE.md#step-11)
 

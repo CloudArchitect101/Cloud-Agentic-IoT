@@ -153,7 +153,7 @@ Close that Case afterwards, so the gauge stops.
 2. Yesterday's minutes at or above it, with a note that the newest hour or two may be missing (Data Cloud takes in the archive in batches).
 3. When the corp ticket gauge last reported, so a silent device reads as a device fault, not a quiet patient.
 
-The agent quotes the numbers the **Get Device History** action returns; it never adds readings up itself. You need the standard **Data Cloud User** permission set, because the action queries Data Cloud as you ([DATA-CLOUD.md](DATA-CLOUD.md#how-the-agent-reads-it)). How the readings get there: [SETUP.md §7](SETUP.md#7-data-cloud-room-readings-for-the-ward).
+The agent quotes the numbers the **Get Device History** action returns; it never adds readings up itself. You need the standard **Data Cloud User** permission set (`scripts/assign-data-cloud-user.sh`, step 9.6 of the Quick Install Guide), because the action queries Data Cloud as you ([DATA-CLOUD.md](DATA-CLOUD.md#how-the-agent-reads-it)). How the readings get there: [SETUP.md §7](SETUP.md#7-data-cloud-room-readings-for-the-ward).
 
 > [!TIP]
 > **Check before you go on.** The agent gave this week's and yesterday's minutes at or above the alert temperature, and when the corp ticket gauge last reported, from Data Cloud.

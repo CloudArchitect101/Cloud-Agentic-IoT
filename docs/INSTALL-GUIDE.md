@@ -261,7 +261,7 @@ Person Accounts can't be turned off once on, which is a reason to turn them on i
 
 ## 5. Make the Slack app
 
-**What it builds.** A Slack workspace of your own and the `Ward Bot` app in it. Step 6 asks for the app's signing secret.
+**What it builds.** A Slack workspace of your own, `Cloud Agentic IoT APP`, and the `Cloud Agentic IoT BOT` app in it. Step 6 asks for the app's signing secret.
 
 **The workspace and app.** A free workspace of your own: slash commands and Agentforce in Slack both work on the free plan, and as its **owner** you can install apps and connect a Salesforce org (step 8), which in a company workspace needs an admin. The app's **Signing Secret** lets AWS prove each request really comes from Slack (step 8).
 
@@ -491,6 +491,24 @@ It can't write, delete, read `readings/` or call any other AWS service, and the 
 
 **6. Who may ask for history.** Get Device History queries Data Cloud as the person asking, and the `Patient_Care_Agent` permission set can't grant Data Cloud access, so each asker holds the standard **Data Cloud User** permission set ([DATA-CLOUD.md, How the agent reads it](DATA-CLOUD.md#how-the-agent-reads-it)).
 
+`scripts/assign-data-cloud-user.sh` assigns it. Its API name is `GenieUserEnhancedSecurity` (namespace `force`), and it needs the **Data Cloud** permission set licence (`GenieDataPlatformStarterPsl`), so the script gives that licence first, as Setup does when you assign the set there. It finds the set by its label, **Data Cloud User**, so a renamed API name doesn't break it.
+
+**Why a second run in step 9.** Data Cloud makes its permission sets when its instance is set up (step 9.1). `scripts/install.sh` runs the script every time, so on a first install, before Data Cloud is set up, it prints a note and goes on; step 9.6 runs it again once the set exists. Running it again changes nothing for someone who already holds it. After Get Started your admin user already holds **Data Cloud Architect** (`GenieAdmin`), but not Data Cloud User.
+
+**Adding more care team members later.** Name their usernames after the org.
+
+**Fill in first:**
+- `CARE_TEAM`: the Salesforce usernames of the care team members who ask the agent for history, separated by spaces. They come from Setup → **Users**. Example: `CARE_TEAM='nurse.a@example.com nurse.b@example.com'`.
+
+**Paste into your terminal.** Once per new member.
+
+```bash
+CARE_TEAM='nurse.a@example.com nurse.b@example.com'
+scripts/assign-data-cloud-user.sh "$NAME" $CARE_TEAM
+```
+
+Each one uses a Data Cloud licence seat; a Developer Edition org has plenty (200,000 on Dec 2).
+
 **Design choices.**
 
 - **SQL, not a search index, for history.** "How long was it at or above its alert temperature yesterday" is a question about numbers over time. A search index would chunk and embed readings and leave the model to count minutes, at a cost that grows with the fleet (2,880 rows a device a day). The action sends three Data Cloud SQL queries and returns a summary line the agent quotes as written; the model never adds readings up itself.
@@ -636,7 +654,7 @@ The MCP server's own role may read the patient-vitals table and invoke `device-c
 - **Grounded.** The subagents answer from the tools and a short reference card, and link to `docs.espressif.com` for the rest, never from memory. Agentforce turns any link whose host is not in the org's Trusted URLs into `URL_Redacted`, so the deploy ships Espressif's two hosts as Trusted URLs.
 - **Not chosen:** Espressif's documentation server would answer full datasheet specs, but it needs each user to sign in with GitHub or WeChat and allows 40 searches an hour, so it could serve employee agents only, never the portal ([GUARDRAILS-AND-MCP.md](GUARDRAILS-AND-MCP.md#espressif-mcp-servers-for-the-agents)).
 
-**Why the agents are retrieved into the repo afterwards.** The actions are added in Agentforce Builder, so the repo's `.agent` files don't have them yet. `sf project retrieve start` writes them back to `force-app/`, and once committed, a later publish keeps them instead of dropping them (step 6). `config/mcp-servers.json` records what each org registers.
+**Why the actions are added by hand, and nothing is retrieved afterwards.** Salesforce doesn't deploy an Agentforce Registry registration, and each MCP action's developer name is generated in the org when you add it, so the repo's `.agent` files can't carry the five actions: a fresh install publishes both ESP32 subagents with none, and the Builder clicks in 11b.2 add them. They live in the org, not the repo: a retrieve would only write this org's generated names into the `.agent` files, which a new user's org doesn't need, so 11b has no retrieve step. `install.sh` publishes an agent only when the org has no active version, so running it again keeps them. Only `REPUBLISH_AGENT=yes` drops them: repeat 11b.2 after it (step 6). `config/mcp-servers.json` records what each org registers.
 
 **Cost.** Our MCP server costs a Lambda run per request; `list_rooms_out_of_range` scans the table and is capped by `MaxRoomsScanned` (500 in Dev). Espressif's servers are free; each answer costs one or two agent actions, about $0.15 a question ([COST-MODEL.md §8](COST-MODEL.md#8-espressif-mcp-servers-for-the-agents)).
 
