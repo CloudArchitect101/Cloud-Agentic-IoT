@@ -406,35 +406,7 @@ aws iam create-access-key --user-name "$CALLER"
 
 1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat`, Routing Type **Omni-Queue**, queue **Care Team Queue** → **Save**. Then Setup → **Embedded Service Deployments** → **New Deployment** → **Enhanced Chat** → Web. Name `Patient_Portal_Chat`, domain = the site's `*.my.site.com` domain, Messaging channel `Patient_Portal_Chat` → **Save**. Open it → **Switch to V2** → **Publish**.
 2. **User verification.** Setup → **Enhanced Chat User Verification** → **JSON Web Keys** → **New Key**: upload `patient-portal-chat-key.json` (5e). Then **JSON Web Keysets** → **New Keyset**: name `Patient_Portal_Keyset`, issuer `cloud-agentic-iot-patient-portal`, add the key. In **Messaging Settings**, open the channel: tick **Add User Verification**, save, then **User Verification Configuration** → **New** → `Patient_Portal_Keyset`.
-3. **The agent user.** Setup → **Users** → **New User**: licence **Einstein Agent**, profile **Einstein Agent User**. Then:
-
-   **Fill in first:**
-   - `AGENT_USER='<agent username>'`: the username of the Einstein Agent user you just made. Example: `AGENT_USER='portal-agent@iot-dev.jsmith.com'`. To look it up, paste this into your terminal:
-
-     ```bash
-     sf data query --target-org "$NAME" \
-       --query "SELECT Username FROM User WHERE Profile.Name = 'Einstein Agent User' AND IsActive = true"
-     ```
-
-   **Paste into your terminal.** Once per org. It takes a few minutes.
-
-   ```bash
-   AGENT_USER='<agent username>'
-   sf org assign permset --name AgentforceServiceAgentBase --on-behalf-of "$AGENT_USER" --target-org "$NAME"
-   sf org assign permset --name AgentforceServiceAgentUser --on-behalf-of "$AGENT_USER" --target-org "$NAME"
-   sf org assign permset --name EinsteinGPTPromptTemplateUser --on-behalf-of "$AGENT_USER" --target-org "$NAME"
-   sf org assign permset --name Patient_Portal_Agent --on-behalf-of "$AGENT_USER" --target-org "$NAME"
-   PORTAL_AGENT_USER="$AGENT_USER" scripts/publish-portal-agent.sh "$NAME"
-   sf agent activate --api-name Patient_Portal_Agent --target-org "$NAME"
-   scripts/deploy-portal-routing.sh "$NAME"
-   ```
-
-   **Paste into your terminal.** Once per org, in the same terminal as the block above.
-
-   ```bash
-   sf org assign permset --name AWS_IoT_Relay_Callers --on-behalf-of "$AGENT_USER" --target-org "$NAME"
-   ```
-
+3. **The agent user.** Step 6 already made it. Setup → **Users** lists **Patient Portal Agent** (licence Einstein Agent), and Agentforce Builder shows **Patient Portal Agent** as Active.
 4. **Routing.** **Messaging Settings** → the channel → Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue**.
 5. **The site's chat link.** From the deployment's code snippet, copy the site URL (it holds `ESW`).
 

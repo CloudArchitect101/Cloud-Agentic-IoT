@@ -2,7 +2,8 @@
 #
 # install.sh - the Quick install's deploy in one run: seed the settings, check,
 # deploy AWS and Salesforce, give the people their permission sets, publish the
-# agent on a first install (then its permission set, which needs it), then
+# agent on a first install (then its permission set, which needs it), set up
+# the patient portal's agent and its user, then
 # print every value the remaining Setup steps ask for.
 #
 #   scripts/install.sh Dev
@@ -28,7 +29,8 @@
 #                             this script names it again at the end (docs/TROUBLESHOOTING.md)
 #   SKIP_BOOTSTRAP=yes        do not create the AWS_IoT_Relay credential pieces; make
 #                             them in Setup instead (docs/TROUBLESHOOTING.md, "If a Quick install step goes differently")
-#   SKIP_AGENT=yes            never publish Patient_Care_Agent
+#   SKIP_AGENT=yes            never publish Patient_Care_Agent, nor set up the portal
+#                             agent (scripts/setup-portal-agent.sh)
 #   REPUBLISH_AGENT=yes       publish it even though the org already has an active
 #                             version. Without this a second run leaves the agent
 #                             alone: a publish replaces it with the repo's copy,
@@ -221,6 +223,14 @@ else
   assign SlackAccess
 fi
 endstep
+
+# The patient portal's agent: its Einstein Agent user, permission sets,
+# publish and routing flow (docs/INSTALL.md, step 10). Never fatal: what it
+# could not do it names, and it is safe to run again on its own.
+if [ "${SKIP_AGENT:-}" != "yes" ]; then
+  "$scripts/setup-portal-agent.sh" "$org" \
+    || warn "The portal agent is not fully set up. Fix what scripts/setup-portal-agent.sh named above, then run: scripts/setup-portal-agent.sh $org"
+fi
 
 step "Values for the Setup steps"
 out() {   # out <label> <stack dir> <output key>
