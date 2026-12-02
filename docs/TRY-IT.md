@@ -42,7 +42,7 @@ export AWS_PROFILE="$NAME" SF_TARGET_ORG="$NAME"
 
 <a id="demo-alert-temperature"></a>
 
-**Set the demo alert temperature: 30 C.** Every monitored device alerts at **40 C by default**, a real-world level for what the sensor watches. Under an arm the DHT11 reads only about 33 to 36 C, so for the demo (or any home experiment) lower it for the whole fleet with one command. Every board gets it, offline ones when they reconnect and new ones when they are provisioned, and keeps it through restarts:
+**Set the demo alert temperature: 30 C.** Every monitored device alerts at **40 C by default**, a real-world level for what the sensor watches. Under an arm the DHT11 reads only about 33 to 36 C, so for the demo (or any home experiment) lower it for the whole fleet with one command. Every board gets it, offline ones when they reconnect and new ones when they are provisioned, and keeps it through restarts. AWS follows on its own: each reading carries the board's level, so Cases open at 30 C too, with no AWS deploy or setting to change:
 
 **Paste into your terminal.**
 
