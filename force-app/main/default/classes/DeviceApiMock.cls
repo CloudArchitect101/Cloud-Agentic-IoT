@@ -78,7 +78,7 @@ public class DeviceApiMock implements HttpCalloutMock {
             response.setBody(procedureBody != null ? procedureBody : JSON.serialize(new Map<String, Object>{
                 'passages' => procedurePassages, 'masked' => 0, 'blocked' => 0, 'inputFlagged' => false,
                 'indexBuiltAt' => '2026-11-06T17:20:05.000Z',
-                'notice' => 'Sample procedures for the Smart Ward demo: fictional, not clinical advice.'
+                'notice' => 'Sample procedures for the Cloud Agentic IoT demo: fictional, not clinical advice.'
             }));
             return response;
         }

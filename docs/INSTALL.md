@@ -437,7 +437,7 @@ aws iam create-access-key --user-name "$CALLER"
 ```bash
 MCP_URL='<MCP endpoint>'
 REGION='<your region>'
-claude mcp add smart-ward -- uvx mcp-proxy-for-aws-cli@latest "$MCP_URL" \
+claude mcp add cloud-agentic-iot -- uvx mcp-proxy-for-aws-cli@latest "$MCP_URL" \
   --service lambda --region "$REGION" --profile "$NAME"
 ```
 
@@ -454,7 +454,7 @@ claude mcp add smart-ward -- uvx mcp-proxy-for-aws-cli@latest "$MCP_URL" \
 2. **Add the actions.** Agentforce Builder → **Patient Care Agent** → subagent **ESP32 Hardware Questions** → add the five actions → **Commit** → **Activate**. Repeat in **Patient Portal Agent**, subagent **ESP32 Hardware**.
 
 > [!TIP]
-> **Check before you go on.** `claude mcp list` shows `smart-ward`, `node scripts/lib/mcp-probe.js` reports both servers answering, and in Agentforce Builder both ESP32 subagents list the five actions on the active version. To try them, see [use case 5](TRY-IT.md#scenario-5).
+> **Check before you go on.** `claude mcp list` shows `cloud-agentic-iot`, `node scripts/lib/mcp-probe.js` reports both servers answering, and in Agentforce Builder both ESP32 subagents list the five actions on the active version. To try them, see [use case 5](TRY-IT.md#scenario-5).
 
 [← 10. Patient portal with Enhanced Chat](#step-10) · [Step map](#step-map) · [12. Add the boards →](#step-12) · [Why: Detailed guide, step 11](INSTALL-GUIDE.md#step-11)
 

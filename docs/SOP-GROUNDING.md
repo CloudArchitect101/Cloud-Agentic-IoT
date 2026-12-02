@@ -1,6 +1,6 @@
 # Ward procedures: grounding the agent in SOPs
 
-The Smart Ward use case: the care team asks the **Patient Care Agent** what a
+The Cloud Agentic IoT use case: the care team asks the **Patient Care Agent** what a
 room's monitor reports, and then the next question is always *"so what do I
 do?"* This page covers how the agent answers that one from the ward's
 standard operating procedures (SOPs), and cites them by ID, instead of from
@@ -74,7 +74,7 @@ owner: Ward charge nurse
 reviewed: 2026-11-10
 ---
 
-> Sample procedure for the Smart Ward demo. Fictional, not clinical advice, ...
+> Sample procedure for the Cloud Agentic IoT demo. Fictional, not clinical advice, ...
 
 ## When this applies
 ...

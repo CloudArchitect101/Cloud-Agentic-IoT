@@ -582,7 +582,7 @@ The tool names still say "room"; they are renamed later. Its function URL's auth
 <a id="mcp-on-your-computer"></a>
 
 <details markdown="1">
-<summary><strong>How the <code>smart-ward</code> connection runs on your computer</strong>: what <code>uvx</code> downloads, where it lives, what Claude can do with it, its cost, and how to check or remove it</summary>
+<summary><strong>How the <code>cloud-agentic-iot</code> connection runs on your computer</strong>: what <code>uvx</code> downloads, where it lives, what Claude can do with it, its cost, and how to check or remove it</summary>
 
 **The chain.** Nothing in step 11a is installed in AWS: the Lambda and its function URL were already made by step 6. Step 11a only tells Claude Code how to reach them.
 
@@ -591,7 +591,7 @@ Claude Code ──stdio──> MCP Proxy for AWS ──HTTPS, SigV4──> funct
 (your computer)        (your computer, started by uvx)     (AWS, step 6)      (AWS, step 6)
 ```
 
-**What `claude mcp add` writes.** One entry named `smart-ward` in `~/.claude.json`: the command `uvx mcp-proxy-for-aws-cli@latest` and its arguments. No key or secret is written, only your profile's name. Without `--scope`, Claude Code saves it in **local** scope: it is yours only, and it loads when Claude Code starts in the repo folder, not in other folders.
+**What `claude mcp add` writes.** One entry named `cloud-agentic-iot` in `~/.claude.json`: the command `uvx mcp-proxy-for-aws-cli@latest` and its arguments. No key or secret is written, only your profile's name. Without `--scope`, Claude Code saves it in **local** scope: it is yours only, and it loads when Claude Code starts in the repo folder, not in other folders.
 
 **What `uvx` downloads, and where.** When Claude Code starts a session in the repo folder, it runs that command as a child process on your computer. `uvx` runs a Python tool in a throwaway environment without installing it for the whole system:
 
@@ -619,17 +619,17 @@ Claude Code ──stdio──> MCP Proxy for AWS ──HTTPS, SigV4──> funct
 **Check it.**
 
 ```bash
-claude mcp list              # smart-ward ... ✓ Connected
-claude mcp get smart-ward    # the command, its arguments and the scope
+claude mcp list              # cloud-agentic-iot ... ✓ Connected
+claude mcp get cloud-agentic-iot    # the command, its arguments and the scope
 uv cache dir                 # where the proxy was downloaded
 ```
 
-Inside Claude Code, `/mcp` shows `smart-ward` and its three tools. Ask "which devices are out of range?".
+Inside Claude Code, `/mcp` shows `cloud-agentic-iot` and its three tools. Ask "which devices are out of range?".
 
 **Remove it.** Nothing in AWS changes; the MCP server stack stays until you delete it.
 
 ```bash
-claude mcp remove smart-ward                 # from the repo folder, since it is in local scope
+claude mcp remove cloud-agentic-iot                 # from the repo folder, since it is in local scope
 uv cache clean mcp-proxy-for-aws-cli         # optional: the downloaded proxy
 ```
 

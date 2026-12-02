@@ -46,7 +46,7 @@ per environment, in the order they come up below:
     by hand needs it typed) (INSTALL-GUIDE.md, Stage 2, part b). API Gateway
     answers an expired STS session with 403, and without this every call
     fails from an hour after the first one.
-14. Optional: connect an MCP client to the Smart Ward MCP server (§6.5). The
+14. Optional: connect an MCP client to the Cloud Agentic IoT MCP server (§6.5). The
     deploy creates the server, its IAM-authenticated URL and its client role;
     only your client's configuration is by hand.
 15. Optional, for Data Cloud: make what Data Cloud signs in to AWS with. In

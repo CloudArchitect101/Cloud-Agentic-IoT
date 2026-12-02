@@ -34,7 +34,7 @@ const MAX_QUERY_CHARS = 500;
 const DEFAULT_RESULTS = 3;
 const MAX_RESULTS = 5;
 
-const NOTICE = 'Sample procedures for the Smart Ward demo: fictional, not clinical advice. '
+const NOTICE = 'Sample procedures for the Cloud Agentic IoT demo: fictional, not clinical advice. '
   + 'Cite the SOP ID and version of each passage you use.';
 
 let cached = null;   // { index, readAt }

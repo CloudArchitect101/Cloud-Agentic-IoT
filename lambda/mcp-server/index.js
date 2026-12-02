@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Model Context Protocol (MCP) server for the Smart Ward: each monitored
+ * Model Context Protocol (MCP) server for Cloud Agentic IoT: each monitored
  * device (a temperature sensor on a patient, in a fridge or in a room) as
  * tools any MCP-speaking agent can discover and call. The tool names still
  * say "room" (API names, renamed later); what they say to a model is generic.
@@ -166,7 +166,7 @@ exports.handler = async (event) => {
       return rpcResult(id, {
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'cloud-agentic-iot-smart-ward', title: 'Smart Ward', version: '2.0.0' },
+        serverInfo: { name: 'cloud-agentic-iot', title: 'Cloud Agentic IoT', version: '2.0.0' },
         instructions: 'Temperature monitoring for a hospital ward\'s devices (on a patient, in a fridge or in a room). '
           + 'Read with get_room_status and list_rooms_out_of_range; send_device_command acts on one device at a '
           + 'time and is checked by guardrails outside the model.',
