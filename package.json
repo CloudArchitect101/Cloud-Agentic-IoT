@@ -4,7 +4,8 @@
   "description": "Tests for the Lambda functions. Each function under lambda/ is packaged and deployed on its own; this file only runs the test suite.",
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
-    "simulate": "node test/load/fleet-simulation.js"
+    "simulate": "node test/load/fleet-simulation.js",
+    "limits": "node test/load/salesforce-limits.js"
   },
   "engines": {
     "node": ">=22"

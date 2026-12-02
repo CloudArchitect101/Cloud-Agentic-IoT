@@ -186,13 +186,14 @@ Grouped by what you came to do, after the [Diátaxis](https://diataxis.fr/) fram
 | [SOP grounding](docs/SOP-GROUNDING.md) and [Guardrails and MCP](docs/GUARDRAILS-AND-MCP.md) | [CI/CD and secrets](docs/CI-CD-SECRETS.md): what is automated and the conventions |
 | [Patient portal](docs/PATIENT-PORTAL.md): the React site, Enhanced Chat and the patient agent | [Agent evals](docs/AGENT-EVALS.md): Testing Center specs and retrieval scores |
 | [Slack](docs/CHAPTERS.md#04--headless-slack-integration): `/patient-status` with no login, and [the agent in Slack](docs/SETUP.md#talk-to-the-agent-from-slack-optional) | [Business value](docs/BUSINESS-VALUE.md): the KPI dashboard and its assumptions |
-| [Live status](docs/LIVE-STATUS.md), [Data Cloud](docs/DATA-CLOUD.md), [Scaling](docs/SCALING.md) | |
+| [Live status](docs/LIVE-STATUS.md), [Data Cloud](docs/DATA-CLOUD.md), [Scaling](docs/SCALING.md) | [Salesforce limits](docs/SALESFORCE-LIMITS.md): API calls and other limits at 1, 10,000 and 1,000,000 devices |
 
 ## KPIs and cost
 
 | Measure | Value | Source |
 |---|---|---|
 | AWS per monitored device | ≈ $0.08 a month (readings every 30 s) | [COST-MODEL.md](docs/COST-MODEL.md) |
+| Salesforce API calls at a million devices | ≈ 49,000 a day, 49% of a one-licence Enterprise org (21% at 10,000) | [SALESFORCE-LIMITS.md](docs/SALESFORCE-LIMITS.md) |
 | Total per patient and device | ≈ $0.60 to $2.50 a month, driven by Agentforce use | [COST-MODEL.md](docs/COST-MODEL.md) |
 | Hardware per board | ≈ $37 CAD retail | [COST-MODEL.md](docs/COST-MODEL.md) |
 | SOP search | Under a cent a month, nothing runs while idle | [SOP-GROUNDING.md](docs/SOP-GROUNDING.md) |
