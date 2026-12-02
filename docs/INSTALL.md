@@ -404,7 +404,7 @@ aws iam create-access-key --user-name "$CALLER"
 
 ## 10. Patient portal with Enhanced Chat
 
-1. **Chat deployment.** Setup → **Embedded Service Deployments** → **New Deployment** → **Enhanced Chat** → Web. Name `Patient_Portal_Chat`, domain = the site's `*.my.site.com` domain, let it create the Messaging channel. Open it → **Switch to V2** → **Publish**.
+1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat`, Routing Type **Omni-Queue**, queue **Care Team Queue** → **Save**. Then Setup → **Embedded Service Deployments** → **New Deployment** → **Enhanced Chat** → Web. Name `Patient_Portal_Chat`, domain = the site's `*.my.site.com` domain, Messaging channel `Patient_Portal_Chat` → **Save**. Open it → **Switch to V2** → **Publish**.
 2. **User verification.** Setup → **Enhanced Chat User Verification** → **JSON Web Keys** → **New Key**: upload `patient-portal-chat-key.json` (5e). Then **JSON Web Keysets** → **New Keyset**: name `Patient_Portal_Keyset`, issuer `cloud-agentic-iot-patient-portal`, add the key. In **Messaging Settings**, open the channel: tick **Add User Verification**, save, then **User Verification Configuration** → **New** → `Patient_Portal_Keyset`.
 3. **The agent user.** Step 6 already made it. Setup → **Users** lists **Patient Portal Agent** (licence Einstein Agent), and Agentforce Builder shows **Patient Portal Agent** as Active.
 4. **Routing.** **Messaging Settings** → the channel → Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue**.
