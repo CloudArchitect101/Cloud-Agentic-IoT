@@ -22,6 +22,9 @@ ROLE = 'arn:aws:iam::123456789012:role/cloud-agentic-iot-salesforce-caller-Dev'
 CHAINED = ['setup-integration-user.sh', 'deploy-integration-app.sh', 'seed-ssm.sh', 'check.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
            'deploy-integration-app.sh', 'bootstrap-salesforce.sh', 'publish-agent.sh', 'setup-portal-agent.sh']
 
+# Run on every install, SKIP_AGENT too, so it is checked on its own, not in CHAINED.
+SAMPLE_PERSON = 'setup-sample-person.sh'
+
 STUB = textwrap.dedent('''\
     #!/usr/bin/env bash
     printf '%s\\n' "$(basename "$0") $* org=${SF_TARGET_ORG:-} key=${SF_INTEGRATION_JWT_KEY_FILE:-} reader=${DATA_CLOUD_READER_USER:-} user=${SF_INTEGRATION_USERNAME:-}" >> "$FAKE_STATE/calls.log"
@@ -116,6 +119,7 @@ class InstallTest(unittest.TestCase):
         shutil.copy(os.path.join(REPO, 'scripts', 'lib', 'common.sh'), os.path.join(self.repo, 'scripts', 'lib'))
         for name in CHAINED:
             self._write(os.path.join(self.repo, 'scripts', name), STUB)
+        self._write(os.path.join(self.repo, 'scripts', SAMPLE_PERSON), STUB)
         # Its stdout is the username install.sh hands to seed-ssm.sh.
         self._write(os.path.join(self.repo, 'scripts', 'setup-integration-user.sh'),
                     STUB + 'echo "${INTEGRATION_USER:-integration.made@example.com}"\n')
@@ -402,6 +406,27 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('Device_Integration', state['assigned'])
         self.assertIn('No integration username in SSM yet', result.stderr)
+
+
+    def test_gives_you_a_role_and_makes_the_sample_person_after_the_portal_agent(self):
+        # Dec 2: step 10's role and test Person Account clicks are now
+        # scripts/setup-sample-person.sh, run for you on every install.
+        result, calls, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        names = [c.split()[0] for c in calls]
+        person = names.index(SAMPLE_PERSON)
+        self.assertTrue(calls[person].startswith(SAMPLE_PERSON + ' test-me '))
+        self.assertLess(names.index('setup-portal-agent.sh'), person)
+        self.assertLess(max(i for i, c in enumerate(calls) if 'AWS_IoT_Relay_Callers' in c), person)
+        _, calls, _ = self.run_install(SKIP_AGENT='yes')
+        self.assertIn(SAMPLE_PERSON, [c.split()[0] for c in calls])
+
+    def test_a_failed_sample_person_does_not_stop_the_install(self):
+        self._write(os.path.join(self.repo, 'scripts', SAMPLE_PERSON), STUB + 'exit 1\n')
+        result, _, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('run: scripts/setup-sample-person.sh test-me', result.stderr)
+        self.assertIn('Values for the Setup steps', result.stdout)
 
 
 if __name__ == '__main__':

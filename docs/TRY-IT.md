@@ -7,7 +7,7 @@ This page is the end-to-end test of the whole system. Each step of the install g
 
 **You act as:** [At the device](#at-the-device) · [Internal user in Salesforce](#internal-user-salesforce) · [Internal user in Slack](#internal-user-slack) · [Patient in the portal](#patient-portal) · [Developer](#developer) · [Business owner](#owner) · [Sysadmin](#sysadmin)
 
-**One user for every hat.** In this example the internal user, the business owner and the sysadmin are the same Salesforce user: you, the org's admin with the System Administrator profile, holding the permission sets the install gave you. Only the patient is a different login, the test patient from [step 10](INSTALL.md#step-10). You create no new users here.
+**One user for every hat.** In this example the internal user, the business owner and the sysadmin are the same Salesforce user: you, the org's admin with the System Administrator profile, holding the permission sets the install gave you. Only the patient is a different login: the test person **Test Monitored Person**, which the install made ([step 10](INSTALL.md#step-10), item 8). You create no new users here.
 
 The monitored device's sensor reads the temperature of whatever it sits on: the demo puts it under an arm, but it could be a medication fridge, a server room or a shipping box. Nothing here is a clinical alert: a DHT11 is not a calibrated thermometer.
 
@@ -238,7 +238,7 @@ The test patient, signed in to the patient portal.
 
 **Situation.** A patient wants to know what their device reads, and to call a nurse, from home.
 
-**Do.** Open the portal site and sign in as the test patient from [step 10](INSTALL.md#step-10). Open the chat and ask:
+**Do.** Open the portal site and sign in as the test person, **Test Monitored Person**, that the install made ([step 10](INSTALL.md#step-10), item 8): the username is `monitored-person.<org id>@…`, and the password is the one you set from the email to `you+monitored-person@…`. Open the chat and ask:
 
 1. "What is my temperature?"
 2. "I need a nurse."
@@ -251,7 +251,7 @@ The test patient, signed in to the patient portal.
 The portal agent sees only the signed-in patient's own device, and uses Salesforce's built-in model ([PATIENT-PORTAL.md](PATIENT-PORTAL.md)).
 
 > [!TIP]
-> **Check before you go on.** The portal showed only the patient's own device, the assistant answered from its newest reading, and "I need a nurse" opened a Case that the gauge rang for.
+> **Check before you go on.** The test person signed in to the portal, which showed only their own device; the assistant answered from its newest reading, and "I need a nurse" opened a Case on Care_Team_Queue that the gauge rang for.
 
 **Value and cost.** The KPI is chats the agent handled without a nurse, each one a nurse visit that did not happen ([BUSINESS-VALUE.md](BUSINESS-VALUE.md)). A portal member is about $10 a month, and each agent action about $0.10 ([COST-MODEL.md §7](COST-MODEL.md#7-patient-portal-react-site-enhanced-chat-and-agentforce-voice)).
 

@@ -390,29 +390,17 @@ aws iam create-access-key --user-name "$CALLER"
 
 6. **CORS.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Publish the Embedded Service deployment again.
 7. **Guest user.** The site → **Administration** → **Pages** → **Public Access**: assign `Patient_Portal_Guest_Api`.
-8. **Patients.** Setup → **Users** → your user → **Edit** → Role **Care Team Administrator**. Then make the test patient: Accounts → **New** → **Person Account**, with its own plus-address email, for example `you+patient-a@example.com`. On it, **Enable Customer User** (profile Customer Community User, the same email), and:
+8. **The test person.** Step 6 already made it: your user has the role **Care Team Administrator**, and the Person Account **Test Monitored Person** (email `you+monitored-person@…`, your own plus address) has a Customer Community login holding `Patient_Portal_User` and `AWS_IoT_Relay_Callers`. Salesforce emailed that plus address a link: open it and set the login's password.
 
-   **Fill in first:**
-   - `PATIENT_USER='<patient username>'`: the username Salesforce gave the patient's Customer Community user. Example: `PATIENT_USER='you+patient-a@example.com'`. To look it up, paste this into your terminal:
-
-     ```bash
-     sf data query --target-org "$NAME" \
-       --query "SELECT Username, Contact.Name FROM User WHERE Profile.Name = 'Customer Community User' AND IsActive = true"
-     ```
-
-   **Paste into your terminal.** Once per patient.
+   **Paste into your terminal.** It lists the login (run `scripts/setup-sample-person.sh "$NAME"` first if step 6 named something to turn on).
 
    ```bash
-   PATIENT_USER='<patient username>'
-   sf org assign permset --name Patient_Portal_User --on-behalf-of "$PATIENT_USER" --target-org "$NAME"
-   sf org assign permset --name AWS_IoT_Relay_Callers --on-behalf-of "$PATIENT_USER" --target-org "$NAME"
+   sf data query --target-org "$NAME" \
+     --query "SELECT Username, Contact.Name, Profile.Name FROM User WHERE Contact.Name = 'Test Monitored Person'"
    ```
 
-
-9. **Try it.** Sign in as the patient and tell the assistant "I need a nurse": a Case appears on Care_Team_Queue.
-
 > [!TIP]
-> **Check before you go on.** Item 9 above works: the patient signs in to the portal, the assistant answers, and "I need a nurse" opens a Case on Care_Team_Queue.
+> **Check before you go on.** The query lists one user with profile Customer Community User, and you set its password from the email. Signing in and chatting as the test person is [use case scenario 7](TRY-IT.md#scenario-7).
 
 [← 9. Data Cloud](#step-9) · [Step map](#step-map) · [11. MCP servers →](#step-11) · [Why: Detailed guide, step 10](INSTALL-GUIDE.md#step-10)
 
@@ -486,7 +474,7 @@ The arm cuff: a DHT11 temperature sensor and a servo. Click or tap the drawing t
 |---|---|
 | Record type | **Patient Device** |
 | Asset Name and Serial Number | `PatientExternalESP32` |
-| Account | The test patient's **Person Account** from step 10 |
+| Account | **Test Monitored Person**, the **Person Account** from step 10 |
 | Wi-Fi Network | The network you just created |
 
 Once saved, the Asset turns **Provisioned** with a bundle link within a minute (reload the page).

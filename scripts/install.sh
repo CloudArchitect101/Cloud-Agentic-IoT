@@ -275,6 +275,12 @@ if [ "${SKIP_AGENT:-}" != "yes" ]; then
     || warn "The portal agent is not fully set up. Fix what scripts/setup-portal-agent.sh named above, then run: scripts/setup-portal-agent.sh $org"
 fi
 
+# Your role and the sample Person Account with its portal login and permission
+# sets (docs/INSTALL.md, step 10, item 8). Never fatal: with Person Accounts or
+# Digital Experiences still off it says so, and it is safe to run again.
+"$scripts/setup-sample-person.sh" "$org" \
+  || warn "The sample Person Account is not fully set up. Fix what scripts/setup-sample-person.sh named above, then run: scripts/setup-sample-person.sh $org"
+
 step "Values for the Setup steps"
 out() {   # out <label> <stack dir> <output key>
   local value

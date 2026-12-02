@@ -242,7 +242,10 @@ that have no metadata, in order. Each one is also in
 10. **Guest user.** Site > Administration > Pages > Public Access: assign
     `Patient_Portal_Guest_Api` to the guest user, so the sign-in page can call
     its Apex.
-11. **Patients.**
+11. **Patients.** `scripts/setup-sample-person.sh <org>` (run by
+    `scripts/install.sh`) does all of this for the first one, **Test Monitored
+    Person**: the role, the Person Account, its user and both sets. By hand,
+    for more:
     - **A role for the account owner, once.** Salesforce enables a portal user
       only on an account whose owner has a role; otherwise it stops with
       "portal account owner must have a role". The deploy ships the role
