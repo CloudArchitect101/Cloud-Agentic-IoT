@@ -20,7 +20,7 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ROLE = 'arn:aws:iam::123456789012:role/cloud-agentic-iot-salesforce-caller-Dev'
 CHAINED = ['setup-integration-user.sh', 'deploy-integration-app.sh', 'seed-ssm.sh', 'check.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
-           'deploy-integration-app.sh', 'bootstrap-salesforce.sh', 'publish-agent.sh', 'setup-portal-agent.sh']
+           'deploy-integration-app.sh', 'bootstrap-salesforce.sh', 'publish-agent.sh', 'assign-data-cloud-user.sh', 'setup-portal-agent.sh']
 
 STUB = textwrap.dedent('''\
     #!/usr/bin/env bash
@@ -230,7 +230,8 @@ class InstallTest(unittest.TestCase):
     def test_skips_check_and_agent_when_asked(self):
         _, calls, _ = self.run_install(SKIP_CHECK='yes', SKIP_AGENT='yes')
         self.assertEqual(self.chained(calls), ['setup-integration-user.sh', 'deploy-integration-app.sh', 'seed-ssm.sh', 'deploy-aws.sh',
-                                               'deploy-salesforce.sh', 'deploy-integration-app.sh', 'bootstrap-salesforce.sh'])
+                                               'deploy-salesforce.sh', 'deploy-integration-app.sh', 'bootstrap-salesforce.sh',
+                                               'assign-data-cloud-user.sh'])
 
     def test_seeds_the_integration_user_it_found_or_made(self):
         _, calls, _ = self.run_install()
@@ -372,6 +373,23 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('SlackAccess', state['assigned'])
         self.assertIn('no SlackAccess (Slack Access)', result.stdout + result.stderr)
+
+    def test_gives_you_data_cloud_user_after_the_other_sets(self):
+        # Dec 2: the step 9 click path is now scripts/assign-data-cloud-user.sh,
+        # which install.sh runs for you on every run (a note until Data Cloud is set up).
+        result, calls, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dc = next(i for i, c in enumerate(calls) if c.startswith('assign-data-cloud-user.sh'))
+        self.assertTrue(calls[dc].startswith('assign-data-cloud-user.sh test-me '))
+        slack = max(i for i, c in enumerate(calls) if 'SlackAccess' in c)
+        self.assertLess(slack, dc)
+
+    def test_a_failed_data_cloud_user_assignment_does_not_stop_the_install(self):
+        self._write(os.path.join(self.repo, 'scripts', 'assign-data-cloud-user.sh'), STUB + 'exit 1\n')
+        result, calls, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('run: scripts/assign-data-cloud-user.sh test-me', result.stderr)
+        self.assertIn('Values for the Setup steps', result.stdout)
 
     def test_puts_the_sample_file_in_the_data_cloud_folder(self):
         # Data Cloud won't create a stream on an empty folder (Dec 2).
