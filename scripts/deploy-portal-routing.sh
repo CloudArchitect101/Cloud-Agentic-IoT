@@ -65,4 +65,3 @@ step "Deploy the routing flow and the queue to $ORG${DRY:+ (dry run)}"
 sf project deploy start --metadata-dir "$work" --target-org "$ORG" --test-level NoTestRun --wait 10 $DRY
 endstep
 
-note "Next: Messaging Settings > Patient Portal Chat > Routing Type Omni-Flow, Flow Route_Patient_Portal_Chat, Fallback Queue Care Team Queue."
