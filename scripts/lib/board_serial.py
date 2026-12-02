@@ -5,6 +5,11 @@ port. scripts/provision-device.sh, update-wifi.sh and setup-device.sh use it.
 
     board_serial.py provision <port> <bundle.json>
     board_serial.py wifi <port>      (WIFI_SSID and WIFI_PASS in the environment)
+    board_serial.py check <bundle.json>
+
+`check` only reads the bundle and says which Thing it is for, or why it is not
+one. provision-device.sh runs it before it erases the board's NVS, so a bad
+bundle never costs a board its identity.
 
 Why this is more than `printf ... > /dev/cu.usbserial-0001`:
 
@@ -77,7 +82,8 @@ MQTT_STATES = {
 }
 
 USAGE = ('usage: board_serial.py provision <port> <bundle.json>\n'
-         '       board_serial.py wifi <port>   (WIFI_SSID and WIFI_PASS in the environment)')
+         '       board_serial.py wifi <port>   (WIFI_SSID and WIFI_PASS in the environment)\n'
+         '       board_serial.py check <bundle.json>')
 
 
 class Stop(Exception):
@@ -443,7 +449,8 @@ def already_has_identity(board, shown, thing):
     say()
     if on_board and on_board != thing:
         say('This board already has another identity, {}, so nothing was sent: it keeps the '
-            'first identity it gets.'.format(on_board))
+            'first identity it gets. ./scripts/provision-device.sh erases the old one first, '
+            'then sends this bundle.'.format(on_board))
         return OTHER_THING
     if on_board and outcome == 'online':
         say('This board is already online as {}, so it does not need the bundle.'.format(thing))
@@ -540,6 +547,9 @@ def main(argv):
             return provision(argv[1], argv[2])
         if len(argv) == 2 and argv[0] == 'wifi':
             return update_wifi(argv[1], os.environ.get('WIFI_SSID', ''), os.environ.get('WIFI_PASS', ''))
+        if len(argv) == 2 and argv[0] == 'check':
+            say('Thing:  ' + read_bundle(argv[1])[1])
+            return DONE
         say(USAGE)
         return NOT_STORED
     except Stop as stop:
