@@ -355,8 +355,9 @@ aws iam create-access-key --user-name "$CALLER"
 1. In Slack, as the workspace owner: **Tools & settings** → **Manage Salesforce Organizations** → **Connect Salesforce Org**: paste your My Domain URL, leave **Map user accounts automatically** off (you map users yourself in step 3) → **Request Connection**.
 2. In Salesforce: Setup → Quick Find **Slack** → **Manage Slack Connection** → approve. Back in Slack's **Manage Salesforce Organizations**, open the pending connection → **Activate**.
 3. Same page → the org → **Users** → **Add Individually**: yourself. The install already gave your Salesforce user **Slack Access** and **Patient Care Agent**.
-4. Slack **Admin** → **Manage Agentforce** → **Review agent** → **Install Agent**. Quit and reopen Slack.
-5. DM the agent: "What is PatientExternalESP32 reading?"
+4. Sign in to Salesforce from Slack: the **Bring Salesforce data into Slack** prompt → **Sign in to Salesforce** (or your workspace name → **Preferences** → **Salesforce**) → **Continue** → **Continue to Salesforce** → your Salesforce login → **Allow**. The **Users** page now shows you as **Authenticated**.
+5. Slack **Admin** → **Manage Agentforce** → **Review agent** → **Install Agent**. Quit and reopen Slack.
+6. DM the agent: "What is PatientExternalESP32 reading?"
 
 > [!TIP]
 > **Check before you go on.** `/patient-status` answers in the channel, and the agent answers your DM. Both show the board's live reading once you add it in step 12.
