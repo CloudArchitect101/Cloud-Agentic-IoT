@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  The Smart Ward MCP server: room status, the rooms out of range, and one
+  The Cloud Agentic IoT MCP server: room status, the rooms out of range, and one
   command to one room, as Model Context Protocol tools behind a Lambda
   function URL that only SigV4-signed requests from McpClientRole (or another
   identity in this account given the same two actions) can call. It reads
@@ -124,7 +124,7 @@ Resources:
   McpClientRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: Assumed by an MCP client to call the Smart Ward MCP server's function URL.
+      Description: Assumed by an MCP client to call the Cloud Agentic IoT MCP server's function URL.
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
         Version: '2012-10-17'

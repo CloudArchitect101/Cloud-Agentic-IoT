@@ -89,7 +89,7 @@ test('initialize answers the protocol version the client asked for when it is on
   assert.deepEqual((await rpc(handler, 'ping')).result, {});
 });
 
-test('tools/list offers the three Smart Ward tools, reads marked read-only', async (t) => {
+test('tools/list offers the three Cloud Agentic IoT tools, reads marked read-only', async (t) => {
   const { handler } = load(t);
   const { tools } = (await rpc(handler, 'tools/list')).result;
   assert.deepEqual(tools.map((tool) => tool.name), ['get_room_status', 'list_rooms_out_of_range', 'send_device_command']);

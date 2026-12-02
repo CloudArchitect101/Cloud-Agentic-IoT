@@ -6,7 +6,7 @@ owner: Nurse unit manager
 reviewed: 2026-10-15
 ---
 
-> Sample procedure for the Smart Ward demo. Fictional, not clinical advice,
+> Sample procedure for the Cloud Agentic IoT demo. Fictional, not clinical advice,
 > and not a substitute for your organisation's own policies.
 
 ## Escalation levels

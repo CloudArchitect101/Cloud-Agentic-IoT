@@ -157,7 +157,7 @@ The read action works as the user: `with sharing` and `WITH USER_MODE`, so the a
 
 ## 06 · Multi-Agent Orchestration (MCP + Agent2Agent)
 
-The Smart Ward MCP server: each patient room's monitor as tools any MCP-speaking agent can discover at runtime (`get_room_status`, `list_rooms_out_of_range`, `send_device_command`), plus the A2A pattern for one agent delegating to a specialist.
+The Cloud Agentic IoT MCP server: each patient room's monitor as tools any MCP-speaking agent can discover at runtime (`get_room_status`, `list_rooms_out_of_range`, `send_device_command`), plus the A2A pattern for one agent delegating to a specialist.
 
 **Why MCP instead of a REST API the agent calls:** an agent talking to a bespoke REST API needs the endpoint, the shape, and the "when to use it" baked into its prompt. Change the API and you re-prompt the agent. With MCP the agent calls `tools/list` at runtime and discovers what exists, including the JSON Schema for each argument. **The contract is the schema, not the prompt.** Adding a capability is a server-side change — no agent redeployment, no prompt edit.
 

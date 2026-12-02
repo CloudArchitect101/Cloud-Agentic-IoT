@@ -104,7 +104,7 @@ test('every SOP in knowledge/sops reads, has its own ID, matches its file name, 
   assert.equal(new Set(all.map((s) => s.id)).size, all.length);
   for (const sop of all) {
     assert.ok(path.basename(sop.file).startsWith(`${sop.id}-`), `${sop.file} should start with ${sop.id}-`);
-    assert.match(sop.markdown, /Sample procedure for the Smart Ward demo\. Fictional, not clinical advice/, sop.file);
+    assert.match(sop.markdown, /Sample procedure for the Cloud Agentic IoT demo\. Fictional, not clinical advice/, sop.file);
     assert.ok(sop.sections.some((s) => /steps|levels/i.test(s.heading)), `${sop.file} has no steps`);
     // An SOP is quoted to the care team as it is: nothing in it may need masking.
     assert.equal(maskPii(sop.markdown).masked, 0, `${sop.file} holds something that looks like personal data`);

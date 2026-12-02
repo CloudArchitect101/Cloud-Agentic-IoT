@@ -1,6 +1,6 @@
 # Guardrails and the MCP server
 
-The Smart Ward use case: monitored devices report temperature and humidity
+The Cloud Agentic IoT use case: monitored devices report temperature and humidity
 from wherever their sensor sits (against a patient, in a medication fridge,
 in a room), each with an alert motor that turns while its sensor reads high,
 and the care team works from Salesforce, where the **Patient Care Agent** reads
@@ -191,7 +191,7 @@ it. It needs [`uv`](https://docs.astral.sh/uv/) (`brew install uv`).
    cannot get credentials that way, pass the `aws login` profile directly:
 
    ```ini
-   [profile smart-ward-mcp]
+   [profile cloud-agentic-iot-mcp]
    source_profile = iot-dev
    role_arn = <McpClientRoleArn>
    region = <your region>
@@ -200,8 +200,8 @@ it. It needs [`uv`](https://docs.astral.sh/uv/) (`brew install uv`).
 3. **The client.** For Claude Code:
 
    ```bash
-   claude mcp add smart-ward -- uvx mcp-proxy-for-aws-cli@latest <McpServerEndpoint> \
-     --service lambda --region <your region> --profile smart-ward-mcp
+   claude mcp add cloud-agentic-iot -- uvx mcp-proxy-for-aws-cli@latest <McpServerEndpoint> \
+     --service lambda --region <your region> --profile cloud-agentic-iot-mcp
    ```
 
    For a client configured in JSON (Claude Desktop and others):
@@ -209,10 +209,10 @@ it. It needs [`uv`](https://docs.astral.sh/uv/) (`brew install uv`).
    ```json
    {
      "mcpServers": {
-       "smart-ward": {
+       "cloud-agentic-iot": {
          "command": "uvx",
          "args": ["mcp-proxy-for-aws-cli@latest", "<McpServerEndpoint>",
-                  "--service", "lambda", "--region", "<your region>", "--profile", "smart-ward-mcp"]
+                  "--service", "lambda", "--region", "<your region>", "--profile", "cloud-agentic-iot-mcp"]
        }
      }
    }

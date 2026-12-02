@@ -36,7 +36,7 @@ function foldOut() {
 
 test('step 11a adds the version-pinned MCP Proxy for AWS, signing for Lambda', () => {
   const s = step(read('docs/INSTALL.md'), 11);
-  const add = s.match(/claude mcp add smart-ward -- (.+\\\n.+)/);
+  const add = s.match(/claude mcp add cloud-agentic-iot -- (.+\\\n.+)/);
   assert.ok(add, 'step 11a has the claude mcp add line');
   const line = add[1].replace(/\\\n\s*/, ' ');
   // The -cli build freezes every dependency; the bare package does not.
@@ -71,7 +71,7 @@ test('the Detailed Install Guide explains how the connection runs on your comput
     'telemetry': /telemetry/i,
     'cost': /\*\*Cost\.\*\*[\s\S]*free/,
     'how to check it': /claude mcp list/,
-    'how to remove it': /claude mcp remove smart-ward[\s\S]*uv cache clean mcp-proxy-for-aws-cli/,
+    'how to remove it': /claude mcp remove cloud-agentic-iot[\s\S]*uv cache clean mcp-proxy-for-aws-cli/,
   };
   for (const [what, re] of Object.entries(covers)) assert.match(f, re, `the fold-out covers ${what}`);
 });
@@ -80,5 +80,5 @@ test('the tools tables and Troubleshooting point at the explanation', () => {
   assert.match(read('docs/INSTALL.md'), /\| uv \| latest \| `brew install uv` \| MCP server \(step 11\) \|/);
   const t = read('docs/TROUBLESHOOTING.md');
   assert.match(t, /INSTALL-GUIDE\.md#mcp-on-your-computer/);
-  assert.match(t, /\| 11 \| `claude mcp list` shows no `smart-ward` \|/);
+  assert.match(t, /\| 11 \| `claude mcp list` shows no `cloud-agentic-iot` \|/);
 });
