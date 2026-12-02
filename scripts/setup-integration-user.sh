@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # setup-integration-user.sh - the integration user the AWS Lambdas sign in to
-# Salesforce as (docs/INSTALL.md, step 5b): find it or create it, and give it
+# Salesforce as (docs/INSTALL.md, step 6): find it or create it, and give it
 # the Salesforce API Integration permission set licence.
 #
 #   scripts/setup-integration-user.sh <org alias>
@@ -52,7 +52,7 @@ if [ -n "$user" ]; then
   echo "  $user"
 else
   profile=$(query "SELECT Id FROM Profile WHERE Name = '$PROFILE'" | jq -r '.[0].Id // empty')
-  [ -n "$profile" ] || die "$ORG has no '$PROFILE' profile. Make the integration user in Setup instead (docs/INSTALL.md, step 5b)."
+  [ -n "$profile" ] || die "$ORG has no '$PROFILE' profile. Make the integration user in Setup instead (docs/INSTALL.md, step 6)."
   display=$(sf org display --target-org "$ORG" --json 2>/dev/null) || die "Could not read $ORG: run sf org login web --alias $ORG."
   me=$(jq -r '.result.username // empty' <<< "$display")
   org_id=$(jq -r '.result.id // empty' <<< "$display")
@@ -73,7 +73,7 @@ fi
 
 licence=$(query "SELECT Id FROM PermissionSetLicense WHERE MasterLabel = '$LICENCE'" | jq -r '.[0].Id // empty')
 if [ -z "$licence" ]; then
-  warn "$ORG has no '$LICENCE' permission set licence, so $user did not get it. Assign it on the user's page in Setup (docs/INSTALL.md, step 5b)."
+  warn "$ORG has no '$LICENCE' permission set licence, so $user did not get it. Assign it on the user's page in Setup (docs/INSTALL.md, step 6)."
 else
   user_id=$(query "SELECT Id FROM User WHERE Username = '$user'" | jq -r '.[0].Id')
   if [ "$(query "SELECT Id FROM PermissionSetLicenseAssign WHERE AssigneeId = '$user_id' AND PermissionSetLicenseId = '$licence'" | jq length)" != "0" ]; then

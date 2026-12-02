@@ -18,7 +18,7 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 | [2](#step-2) | [Create the AWS project and the Salesforce org](#step-2) | A spend-limited AWS project and a free Developer Edition org |
 | [3](#step-3) | [Turn on the org's features](#step-3) | The org features that accept terms or can't be turned off again |
 | [4](#step-4) | [Clone and sign in](#step-4) | The repo on your computer, and both CLIs signed in without a stored key |
-| [5](#step-5) | [Make what the deploy reads](#step-5) | The identities and keys only this org can make |
+| [5](#step-5) | [Make the Slack app](#step-5) | The Slack workspace and app the slash commands come from |
 | [6](#step-6) | [Deploy everything in one run](#step-6) | Every AWS stack, all Salesforce metadata, the permission sets and the staff agent |
 | [7](#step-7) | [Let Salesforce call AWS](#step-7) | The one signed credential every Salesforce to AWS call uses |
 | [8](#step-8) | [Slack](#step-8) | `/patient-status` and the Patient Care Agent in Slack |
@@ -39,7 +39,7 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 2. AWS IoT **Basic Ingest** hands it straight to the IoT rule `cloud_agentic_iot_patient_vitals`, skipping the message broker, which is why AWS does not bill it as a message ([SCALING.md](SCALING.md#levers-in-order-of-effect)).
 3. The rule puts it on an SQS telemetry queue, and the `patient-vitals` Lambda takes the queue in batches.
 4. `patient-vitals` keeps each board's current state in DynamoDB, writes every reading to the S3 archive (and a CSV copy for Data Cloud, step 9), and passes on only what changed: a state change, a reminder, or a crossing of the board's alert temperature (40 C by default) temperature alert threshold.
-5. A second queue and the `salesforce-sync` Lambda write those few readings to `Patient_Vitals__c` in Salesforce, signed in as the integration user (step 5b).
+5. A second queue and the `salesforce-sync` Lambda write those few readings to `Patient_Vitals__c` in Salesforce, signed in as the integration user (step 6).
 6. A trigger opens a Case in `Care_Team_Queue`, and the corp ticket gauge, which follows that queue, starts to sweep and ring (step 12b).
 7. Every call from Salesforce back to AWS (a command, provisioning, the live card, the spend card, the agent's procedure search) goes through one signed named credential, `AWS_IoT_Relay` (step 7), to API Gateway, and from there to a board through the `device-command` Lambda and its guardrails (step 11).
 
@@ -59,7 +59,7 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 
 | By hand | Step | Why it is not automated |
 |---|---|---|
-| Creating the AWS project, the org and the Slack workspace | 2, 5d | Billing identity, sign-up and terms belong to a person |
+| Creating the AWS project, the org and the Slack workspace | 2, 5 | Billing identity, sign-up and terms belong to a person |
 | Turning on Einstein, Agentforce, Person Accounts, Digital Experiences, Omni-Channel and Messaging | 3 | Each accepts terms or can't be turned off. The settings that switch Einstein and Agentforce on are documented for scratch orgs, not for deploying to an existing org ([SETUP.md §2.1](SETUP.md#21-create-the-org-and-secure-the-admin)) |
 | The integration user, its External Client App and the chat certificate | 5 | Each holds something only this org can make: a username in your domain with its own licence, a consumer key Salesforce generates on save, a private key that never leaves Salesforce |
 | The caller IAM user, its access key and the role ARN in the external credential | 7 | The deploy identities may not create IAM users or access keys (`NoBillingNoUsers` in [`scripts/aws-project-policy.json`](../scripts/aws-project-policy.json)), and Salesforce stores the key and the ARN as credentials, not as metadata a file can carry |
@@ -116,7 +116,7 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 
 | Tool | What it does here |
 |---|---|
-| Node.js 22+ | Runs the Lambda tests and `scripts/check.sh`, reads `config/<env>.json` for the deploy scripts, turns the portal's certificate into a key (step 5e), and builds the React portal |
+| Node.js 22+ | Runs the Lambda tests and `scripts/check.sh`, reads `config/<env>.json` for the deploy scripts, turns the portal's certificate into a key (step 10), and builds the React portal |
 | Salesforce CLI `sf` | Deploys `force-app/`, assigns permission sets, publishes the agents, runs queries |
 | AWS CLI 2.32.0+ | Deploys the CloudFormation stacks. 2.32.0 is the first version with `aws login`, the browser sign-in step 4 uses, so no access key is stored on your computer ([AWS docs: Login with console credentials](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html)) |
 | jq | Reads the JSON the two CLIs print, inside the scripts |
@@ -156,8 +156,8 @@ A Developer Edition is licensed for development and testing, not for running a b
 | Licence | Kind | How many | Who or what uses it | Step | Checked by |
 |---|---|---|---|---|---|
 | **Salesforce** | User licence | 1 | You, the admin who installs | 2 | (you sign in with it) |
-| **Salesforce Integration** | User licence | 1 | The integration user the AWS Lambdas sign in as | 5b | `scripts/setup-integration-user.sh` (its profile, Salesforce API Only System Integrations) |
-| **Salesforce API Integration** | Permission set licence | 1 | The same integration user | 5b | `scripts/setup-integration-user.sh` |
+| **Salesforce Integration** | User licence | 1 | The integration user the AWS Lambdas sign in as | 6 | `scripts/setup-integration-user.sh` (its profile, Salesforce API Only System Integrations) |
+| **Salesforce API Integration** | Permission set licence | 1 | The same integration user | 6 | `scripts/setup-integration-user.sh` |
 | **Einstein Agent** | User licence | 1 | The Patient Portal Agent's own user | 10 | `scripts/setup-portal-agent.sh` (its profile, Einstein Agent User) |
 | **Customer Community** or **Customer Community Login** | User licence | 1 per test patient | Portal patients | 10 | The licence query in step 4 |
 | **Data Cloud** | Org feature (Data Cloud Setup Home → Get Started) | 1 org | Readings history, calculated insights, Get Device History | 9 | Data Cloud Setup Home shows the instance |
@@ -255,25 +255,15 @@ Person Accounts can't be turned off once on, which is a reason to turn them on i
 
 **Why the licence query.** Each patient in the portal (step 10) needs a Customer Community user licence, and the number a Developer Edition comes with varies. Counting them now means step 10 doesn't stop halfway.
 
-[Quick Install Guide, step 4](INSTALL.md#step-4) · [← 3. Turn on the org's features](#step-3) · [Step map](#step-map) · [5. Make what the deploy reads →](#step-5)
+[Quick Install Guide, step 4](INSTALL.md#step-4) · [← 3. Turn on the org's features](#step-3) · [Step map](#step-map) · [5. Make the Slack app →](#step-5)
 
 <a id="step-5"></a>
 
-## 5. Make what the deploy reads
+## 5. Make the Slack app
 
-**What it builds.** Five things that only this org or you can make, which step 6 reads: a certificate and key for AWS to sign in to Salesforce, the integration user AWS signs in as, the External Client App that lets it, a Slack app, and the portal chat's signing certificate.
+**What it builds.** A Slack workspace of your own and the `Ward Bot` app in it. Step 6 asks for the app's signing secret.
 
-**Why they come before the deploy.** Step 6 stores the integration user's username, the app's consumer key, the private key and the Slack signing secret in AWS SSM Parameter Store, where the Lambdas read them at runtime. They must exist first. One piece comes after the deploy: the app's policy needs the `Device_Integration` permission set, which lives in the repo and so exists in the org only once step 6 has deployed it. That order is the "chicken and egg" of every new environment ([SETUP.md §2.3](SETUP.md#23-the-bootstrap-order--read-this-before-clicking-anything)).
-
-**a. The integration certificate.** AWS signs in to Salesforce with the **JWT Bearer Flow**: the Lambda signs a short token with `scripts/server-integration.key`, and Salesforce checks it against `server-integration.crt`, uploaded to the app in 5c. No password exists anywhere. The certificate is self-signed, which is fine here because Salesforce trusts exactly the certificate you upload, not a certificate authority. It lasts 10 years (`-days 3650`). `.gitignore` keeps `*.key` and `*.crt` out of Git, and the key stays on your computer until step 6 stores it in SSM.
-
-**b. The integration user.** A separate, least-privilege user for runtime calls, never the admin and never the deploy user ([CI-CD-SECRETS.md](CI-CD-SECRETS.md)). Its **Salesforce Integration** licence and **Salesforce API Only System Integrations** profile allow API access and nothing else, and the profile grants almost nothing: all of its access arrives through the `Salesforce API Integration` permission set licence and the repo's `Device_Integration` permission set. So what it can do is answered by reading one permission set, not by auditing a profile ([SETUP.md §2.2](SETUP.md#22-create-the-two-service-users)). Its email is a plus address of yours, never the admin's, because Slack links people to Salesforce users by email and refuses an address that more than one active user has (step 8). `scripts/install.sh` makes it through `scripts/setup-integration-user.sh` before seeding SSM: it reuses the user SSM names, or an active `integration…` user on that profile, or creates `integration.<org id>@<your username's domain>` (usernames are unique across every org, hence the org Id) with your plus address, then assigns the permission set licence. It prints the username, which install.sh hands to `seed-ssm.sh`, so nobody types it.
-
-**c. The External Client App.** The app is what the JWT in 5a signs in through. External Client Apps are the current form of the OAuth apps Connected Apps used to provide, and new orgs have creating legacy Connected Apps switched off. Its scopes are `api` and `refresh_token, offline_access`, enough for the REST calls and nothing more. Salesforce generates the **Consumer Key** when the app is saved, so it can't be in the repo; step 6 asks for it. Its policy pre-authorizes only users who hold `Device_Integration`, so the app can't be used by anyone else. `scripts/deploy-integration-app.sh` deploys the app and its OAuth settings from `salesforce-templates/integration-app/` (once: an app that exists is never redeployed), and the policy as soon as `Device_Integration` exists, so `scripts/install.sh` runs it again after the first Salesforce deploy. The JWT certificate, the callback URL and the consumer key stay in Setup: they live in the app's global OAuth settings, which the Metadata API reaches only after **Allow Access to OAuth Consumer Secrets via Metadata API** is turned on, and that would put consumer secrets in reach of every metadata retrieve.
-
-**d. The Slack workspace and app.** A free workspace of your own: slash commands and Agentforce in Slack both work on the free plan, and as its **owner** you can install apps and connect a Salesforce org (step 8), which in a company workspace needs an admin. The app's **Signing Secret** lets AWS prove each request really comes from Slack (step 8).
-
-**e. The portal chat's certificate.** The portal proves to Enhanced Chat who the patient is with a token that Apex signs with this certificate (step 10). **Exportable Private Key** stays off, so the private key never leaves Salesforce: not to you, not to the repo. `scripts/portal-chat-jwk.mjs` turns the downloaded public certificate into the JSON Web Key that Messaging's user verification asks for. The key file is public, but it belongs in Setup, not in the repo.
+**The workspace and app.** A free workspace of your own: slash commands and Agentforce in Slack both work on the free plan, and as its **owner** you can install apps and connect a Salesforce org (step 8), which in a company workspace needs an admin. The app's **Signing Secret** lets AWS prove each request really comes from Slack (step 8).
 
 [Quick Install Guide, step 5](INSTALL.md#step-5) · [← 4. Clone and sign in](#step-4) · [Step map](#step-map) · [6. Deploy everything in one run →](#step-6)
 
@@ -285,10 +275,18 @@ Person Accounts can't be turned off once on, which is a reason to turn them on i
 
 **What it builds.** Every CloudFormation stack and its real Lambda code in AWS, everything in `force-app/` in Salesforce (the **Cloud Agentic IoT** app, objects, Apex, Flows, the React portal, the agents' actions, permission sets, the queue and its settings), the `AWS_IoT_Relay` credential pieces, your permission sets, and the published Patient Care Agent.
 
+**The integration certificate, user and app.** AWS needs an identity in Salesforce before anything is deployed: `scripts/install.sh` makes all three, then stores the username, the consumer key and the private key in SSM, where the Lambdas read them at runtime ([SETUP.md §2.3](SETUP.md#23-the-bootstrap-order--read-this-before-clicking-anything)).
+
+**The certificate.** AWS signs in to Salesforce with the **JWT Bearer Flow**: the Lambda signs a short token with `scripts/server-integration.key`, and Salesforce checks it against `server-integration.crt`, uploaded to the app while the install waits for the consumer key. No password exists anywhere. The certificate is self-signed, which is fine here because Salesforce trusts exactly the certificate you upload, not a certificate authority. It lasts 10 years (`-days 3650`). `.gitignore` keeps `*.key` and `*.crt` out of Git, and the key stays on your computer until the install stores it in SSM. `scripts/install.sh` makes the pair with `openssl` when neither file exists, and never replaces a pair: a new certificate would need a new upload.
+
+**The user.** A separate, least-privilege user for runtime calls, never the admin and never the deploy user ([CI-CD-SECRETS.md](CI-CD-SECRETS.md)). Its **Salesforce Integration** licence and **Salesforce API Only System Integrations** profile allow API access and nothing else, and the profile grants almost nothing: all of its access arrives through the `Salesforce API Integration` permission set licence and the repo's `Device_Integration` permission set. So what it can do is answered by reading one permission set, not by auditing a profile ([SETUP.md §2.2](SETUP.md#22-create-the-two-service-users)). Its email is a plus address of yours, never the admin's, because Slack links people to Salesforce users by email and refuses an address that more than one active user has (step 8). `scripts/install.sh` makes it through `scripts/setup-integration-user.sh` before seeding SSM: it reuses the user SSM names, or an active `integration…` user on that profile, or creates `integration.<org id>@<your username's domain>` (usernames are unique across every org, hence the org Id) with your plus address, then assigns the permission set licence. It prints the username, which install.sh hands to `seed-ssm.sh`, so nobody types it.
+
+**The app.** The app is what the JWT signs in through. External Client Apps are the current form of the OAuth apps Connected Apps used to provide, and new orgs have creating legacy Connected Apps switched off. Its scopes are `api` and `refresh_token, offline_access`, enough for the REST calls and nothing more. Salesforce generates the **Consumer Key** when the app is saved, so it can't be in the repo; the install deploys the app first, then asks for the key, and prints where to find it. Its policy pre-authorizes only users who hold `Device_Integration`, so the app can't be used by anyone else. `scripts/deploy-integration-app.sh` deploys the app and its OAuth settings from `salesforce-templates/integration-app/` (once: an app that exists is never redeployed), and the policy as soon as `Device_Integration` exists, so `scripts/install.sh` runs it again after the first Salesforce deploy. The JWT certificate, the callback URL and the consumer key stay in Setup: they live in the app's global OAuth settings, which the Metadata API reaches only after **Allow Access to OAuth Consumer Secrets via Metadata API** is turned on, and that would put consumer secrets in reach of every metadata retrieve.
+
 **What `scripts/install.sh` runs, in order.** It only chains scripts that exist on their own, each with its own guards ([`scripts/install.sh`](../scripts/install.sh)):
 
 1. Creates Data Cloud's IAM reader user, `cloud-agentic-iot-data-cloud-reader`, when `DATA_CLOUD_READER_USER` names it. It must exist before the deploy, because S3 refuses a bucket policy that names a user who doesn't exist (step 9).
-2. `seed-ssm.sh`. It gets the integration **username** (5b) from the step before, asks for the **consumer key** (5c), offers `scripts/server-integration.key` (5a), and asks for the **Slack signing secret** (5d). Nothing you type is shown, and no value passes through a command line: each is written to a private temporary file and handed to the AWS CLI as `file://`. A value you don't have yet is written as `placeholder`, so the stacks still deploy; a value already in SSM is never replaced by a placeholder.
+2. Finds or makes the integration user, makes the integration certificate, and deploys the External Client App (above). Then `seed-ssm.sh`: it gets the integration **username** from the step before, asks for the **consumer key**, takes `scripts/server-integration.key`, and asks for the **Slack signing secret** (step 5). Nothing you type is shown, and no value passes through a command line: each is written to a private temporary file and handed to the AWS CLI as `file://`. A value you don't have yet is written as `placeholder`, so the stacks still deploy; a value already in SSM is never replaced by a placeholder.
 3. `check.sh`, the local tests: Lambda tests, template lint, shellcheck, Salesforce metadata checks, the portal build and a firmware build. The same parts the pull request checks run.
 4. `deploy-aws.sh`. It validates every template before deploying any, publishes the clinical bands from `config/vital-thresholds.json` to SSM (the Lambdas read them at runtime, so a change needs no code), checks that every SSM parameter a template reads exists, then deploys each stack as `cloud-agentic-iot-<directory>-Dev`, sized by that directory's section of `config/Dev.json`. It ends by building the SOP index with Bedrock (`scripts/index-sops.sh`), or, in an account AWS has not enabled Bedrock for yet, warns and leaves the index for later ([step 2](#without-bedrock)), and records the commit it shipped in SSM.
 5. `deploy-salesforce.sh`. It builds the React app, then validates and deploys all of `force-app/`. Before anything changes, it checks that the org is the one paired with this AWS account (SSM `/cloud-agentic-iot/salesforce/org-id`, written by the first deploy), so the wrong alias can't deploy over another environment's org. A laptop deploy to Dev skips Apex tests to keep iterating fast; the pipeline, Prod and `--with-tests` always run them.
@@ -313,7 +311,7 @@ Every part is safe to run again: a permission set that is already assigned is le
 
 **What the install leaves off: the Business Value dashboard.** The deploy ships the **Business Value** dashboard, which compares what the platform saves (staff time, chats the agent handled, faster responses) with what it costs (Agentforce and AWS), but the Quick Install Guide doesn't turn it on. It needs two things a deploy doesn't do: the `Business_Value_Viewer` permission set to read its snapshots, and a nightly scheduled Apex job, `ValueSnapshotJob`, that measures the trailing week once a day. A scheduled job is a record in the org, not metadata, so it is started with `System.schedule` rather than deployed. The business owner scenario does both once ([use case scenario 10](TRY-IT.md#scenario-10), [BUSINESS-VALUE.md](BUSINESS-VALUE.md#set-it-up)). Its as-is baseline (minutes a manual check, checks a device a day, the price of a staff hour) is custom metadata, **Value Assumption**, so each org compares against its own numbers.
 
-The Lambda check at the end prints the username AWS signs in to Salesforce as, read from the `salesforce-sync` function's settings. It must be the user from 5b, the one the app's policy allows, or every write to Salesforce fails.
+The Lambda check at the end prints the username AWS signs in to Salesforce as, read from the `salesforce-sync` function's settings. It must be the integration user the install made, the one the app's policy allows, or every write to Salesforce fails.
 
 **Design choices.**
 
@@ -326,7 +324,7 @@ The Lambda check at the end prints the username AWS signs in to Salesforce as, r
 
 **Scale and cost.** AWS costs about $0.077 a month per monitored device at Prod settings: readings skip IoT messaging through Basic Ingest, and the Lambdas work in batches ([COST-MODEL.md §2](COST-MODEL.md#2-aws--per-device-per-month-usd-us-east-1west-2)). Dev and Prod differ only in `config/<env>.json`: for example Dev takes readings in batches of 100 and Prod in batches of 1,000. [SCALING.md](SCALING.md) carries the same design to a million boards, with a simulation behind it.
 
-[Quick Install Guide, step 6](INSTALL.md#step-6) · [← 5. Make what the deploy reads](#step-5) · [Step map](#step-map) · [7. Let Salesforce call AWS →](#step-7)
+[Quick Install Guide, step 6](INSTALL.md#step-6) · [← 5. Make the Slack app](#step-5) · [Step map](#step-map) · [7. Let Salesforce call AWS →](#step-7)
 
 <a id="step-7"></a>
 
@@ -526,7 +524,7 @@ An Agentforce **service agent** runs as its own agent user, not as the patient, 
 **What each item does.**
 
 1. **Chat deployment.** An Enhanced Chat web deployment on the site's `*.my.site.com` domain, with its own Messaging channel. **Switch to V2** because only Enhanced Chat v2 supports Agentforce Voice, for an org licensed for it later. The channel is made first, in Messaging Settings, because on a new org the deployment wizard's own **create a channel** fails at **Save** with "Sorry to interrupt" after it has already made the deployment's `ESW_Patient_Portal_…` site, so each retry leaves one more site. The channel starts on **Omni-Queue** to **Care Team Queue** because its Omni-Flow, `Route_Patient_Portal_Chat`, needs the agent and is deployed in item 3; item 4 switches the channel to it.
-2. **User verification.** The JSON Web Key from 5e goes into a keyset with the issuer `cloud-agentic-iot-patient-portal` (the setting's `Issuer__c`), and the channel requires it. From then on an unverified conversation gets nothing from the agent.
+2. **User verification.** The portal proves to Enhanced Chat who the patient is with a token that Apex signs with this certificate (step 10). **Exportable Private Key** stays off, so the private key never leaves Salesforce: not to you, not to the repo. `scripts/portal-chat-jwk.mjs` turns the downloaded public certificate into the JSON Web Key that Messaging's user verification asks for. The key file is public, but it belongs in Setup, not in the repo. The JSON Web Key goes into a keyset with the issuer `cloud-agentic-iot-patient-portal` (the setting's `Issuer__c`), and the channel requires it. From then on an unverified conversation gets nothing from the agent.
 3. **The agent user.** The service agent's own user, licence **Einstein Agent**. `scripts/install.sh` runs `scripts/setup-portal-agent.sh`, which does all of this item: it reuses an active Einstein Agent user or creates `portal-agent.<org id>@<your username's domain>` with your email and locale (usernames are unique across all orgs, hence the org Id), gives it the sets below, publishes and activates the agent on a first install only (`REPUBLISH_PORTAL_AGENT=yes` to replace a running one), and deploys the routing flow. Run it on its own any time: `scripts/setup-portal-agent.sh "$NAME"`. Its four permission sets let it run as an Agentforce service agent, use prompt templates, and run the portal agent's Apex. `publish-portal-agent.sh` writes this username into the Agent Script for the publish only, then puts the repo's placeholder back, because the username differs in every org. The agent is published, not deployed: Salesforce compiles the script into the agent with its version and planner. `deploy-portal-routing.sh` fills the agent's, the channel's and the queue's Ids into the Omni-Channel flow `Route_Patient_Portal_Chat` and deploys it; the flow lives in `salesforce-templates/portal-routing/` with placeholders, because its Route Work action stores org-specific Ids. The agent user also needs `AWS_IoT_Relay_Callers`, so the chat can fetch the device's newest reading from AWS.
 4. **Routing.** The channel hands each chat to the flow, which gives it to the agent, with **Care Team Queue** as the fallback, so a chat is never dropped.
 5. **The site's chat link.** The chat URL differs in every org, so it is not in `force-app/`. `set-portal-chat-url.sh` deploys a copy of `Patient_Portal_Setting.Default` that names only `Chat_Site_Url__c`; later deploys from `force-app/`, which don't name that field, keep it.
@@ -821,10 +819,10 @@ Expect the Wi-Fi and AWS IoT connection lines, then a reading line every 30 seco
 | `SF_USERNAME` | Secret | `deploy@iot-dev.<yourdomain>` (3) | Yes |
 | `SF_JWT_KEY` | Secret | `scripts/server-deploy.key`, base64-encoded (3) | Yes, from the file |
 | `SF_LOGIN_URL` | Variable | `https://login.salesforce.com` | Yes |
-| `SF_INTEGRATION_CONSUMER_KEY` | Secret | Consumer key of `Cloud Agentic IoT Integration` (5c) | Yes |
-| `SF_INTEGRATION_USERNAME` | Secret | `integration@iot-dev.<yourdomain>` (5b) | Yes |
-| `SF_INTEGRATION_JWT_KEY` | Secret | `scripts/server-integration.key`, base64-encoded (5a) | Yes, from the file |
-| `SLACK_SIGNING_SECRET` | Secret | The Slack app's signing secret (5d) | Yes |
+| `SF_INTEGRATION_CONSUMER_KEY` | Secret | Consumer key of `Cloud Agentic IoT Integration` (step 6) | Yes |
+| `SF_INTEGRATION_USERNAME` | Secret | The integration user's username (step 6) | Yes |
+| `SF_INTEGRATION_JWT_KEY` | Secret | `scripts/server-integration.key`, base64-encoded (step 6) | Yes, from the file |
+| `SLACK_SIGNING_SECRET` | Secret | The Slack app's signing secret (step 5) | Yes |
 | `DATA_CLOUD_OIDC_PROVIDER_ARN` | Variable | The provider ARN from the Data Cloud commands | **No, by hand** |
 | `DATA_CLOUD_EXTERNAL_ID` | Variable | The Data Cloud connection's External ID, with **Identity Provider (IdP) Based** | **No, by hand** |
 

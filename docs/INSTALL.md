@@ -16,7 +16,7 @@ Every feature, from a fresh clone to a working system, in order: copy each block
 | [2](#step-2) | [Create the AWS project and the Salesforce org](#step-2) | <img class="pi" src="images/platforms/aws.svg" alt="AWS" title="AWS" width="20" height="20"> <img class="pi" src="images/platforms/salesforce.svg" alt="Salesforce" title="Salesforce" width="20" height="20"> Browser |
 | [3](#step-3) | [Turn on the org's features](#step-3) | <img class="pi" src="images/platforms/salesforce.svg" alt="Salesforce" title="Salesforce" width="20" height="20"> Setup |
 | [4](#step-4) | [Clone and sign in](#step-4) | <img class="pi" src="images/platforms/terminal.svg" alt="Terminal" title="Terminal" width="20" height="20"> <img class="pi" src="images/platforms/git.svg" alt="Git and GitHub" title="Git and GitHub" width="20" height="20"> Terminal |
-| [5](#step-5) | [Make what the deploy reads](#step-5) | <img class="pi" src="images/platforms/salesforce.svg" alt="Salesforce" title="Salesforce" width="20" height="20"> <img class="pi" src="images/platforms/terminal.svg" alt="Terminal" title="Terminal" width="20" height="20"> Setup + terminal |
+| [5](#step-5) | [Make the Slack app](#step-5) | <img class="pi" src="images/platforms/slack.svg" alt="Slack" title="Slack" width="20" height="20"> Slack |
 | [6](#step-6) | [Deploy everything in one run](#step-6) | <img class="pi" src="images/platforms/terminal.svg" alt="Terminal" title="Terminal" width="20" height="20"> <img class="pi" src="images/platforms/aws.svg" alt="AWS" title="AWS" width="20" height="20"> <img class="pi" src="images/platforms/salesforce.svg" alt="Salesforce" title="Salesforce" width="20" height="20"> Terminal + Setup |
 | [7](#step-7) | [Let Salesforce call AWS](#step-7) | <img class="pi" src="images/platforms/salesforce.svg" alt="Salesforce" title="Salesforce" width="20" height="20"> <img class="pi" src="images/platforms/aws.svg" alt="AWS" title="AWS" width="20" height="20"> Setup + terminal |
 | [8](#step-8) | [Slack](#step-8) | <img class="pi" src="images/platforms/slack.svg" alt="Slack" title="Slack" width="20" height="20"> <img class="pi" src="images/platforms/salesforce.svg" alt="Salesforce" title="Salesforce" width="20" height="20"> Slack + Setup |
@@ -198,35 +198,13 @@ sf data query --target-org "$NAME" \
 > [!TIP]
 > **Check before you go on.** `aws sts get-caller-identity` prints your project's account, and `sf org display --target-org "$NAME"` shows **Connected Status** `Connected`. The licence query above lists at least one Customer Community licence.
 
-[← 3. Turn on the org's features](#step-3) · [Step map](#step-map) · [5. Make what the deploy reads →](#step-5) · [Why: Detailed guide, step 4](INSTALL-GUIDE.md#step-4)
+[← 3. Turn on the org's features](#step-3) · [Step map](#step-map) · [5. Make the Slack app →](#step-5) · [Why: Detailed guide, step 4](INSTALL-GUIDE.md#step-4)
 
 <a id="step-5"></a>
 
-## 5. Make what the deploy reads
+## 5. Make the Slack app
 
-**a. The integration certificate.**
-
-**Paste into your terminal.** Once per org. It makes `scripts/server-integration.key` (private, stays on your computer) and `scripts/server-integration.crt` (you upload it in 5c).
-
-```bash
-openssl req -x509 -sha256 -nodes -days 3650 -newkey rsa:2048 \
-  -keyout scripts/server-integration.key -out scripts/server-integration.crt \
-  -subj "/CN=CloudAgenticIoT-Integration/O=Personal/C=CA"
-```
-
-**b. The integration user.** Nothing to do: step 6 makes it, `integration.<org id>@<your domain>` with the **Salesforce Integration** licence, and your plus address `you+integration@…` as its email.
-
-**c. The External Client App.**
-
-**Paste into your terminal.** Once per org. It makes the app `Cloud Agentic IoT Integration` with OAuth on and its scopes.
-
-```bash
-scripts/deploy-integration-app.sh "$NAME"
-```
-
-Then Setup → **External Client App Manager** → **Cloud Agentic IoT Integration** → **Settings** → **OAuth Settings** → **Edit**: Callback URL `http://localhost:1717/OauthRedirect`, tick **Enable JWT Bearer Flow**, upload `scripts/server-integration.crt` → **Save**. Then **Consumer Key and Secret**: copy the **Consumer Key** for step 6.
-
-**d. The Slack app.** First a free Slack workspace of your own:
+First a free Slack workspace of your own:
 
 1. Go to [slack.com/get-started#/createnew](https://slack.com/get-started#/createnew), enter your email, and type the code Slack emails you.
 2. **Create a workspace**: name it, for example `Smart Ward Demo`, and enter your name.
@@ -234,20 +212,8 @@ Then Setup → **External Client App Manager** → **Cloud Agentic IoT Integrati
 
 Then the app: at [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From scratch**, name `Ward Bot`, pick your workspace → **Create App**. Then **Basic Information** → **App Credentials** → **Signing Secret** → **Show**. Step 6 asks for it.
 
-**e. The portal's chat certificate.** Setup → **Certificate and Key Management** → **Create Self-Signed Certificate**: Label and Unique Name `Patient_Portal_Chat`, key size 2048, **Exportable Private Key off**. Download the `.crt`, then:
-
-**Fill in first:**
-- `CRT=~/Downloads/Patient_Portal_Chat.crt`: where your browser saved the certificate. Change it only if it isn't in `~/Downloads`.
-
-**Paste into your terminal.** Once per org. It makes `~/Downloads/patient-portal-chat-key.json`, which you upload in step 10.
-
-```bash
-CRT=~/Downloads/Patient_Portal_Chat.crt
-node scripts/portal-chat-jwk.mjs "$CRT" patient-portal-chat-1 > ~/Downloads/patient-portal-chat-key.json
-```
-
 > [!TIP]
-> **Check before you go on.** `ls scripts/server-integration.key scripts/server-integration.crt` lists both files. You have the External Client App's **Consumer Key**, the Slack **Signing Secret**, and `~/Downloads/patient-portal-chat-key.json`.
+> **Check before you go on.** You have the Slack app's **Signing Secret**.
 
 [← 4. Clone and sign in](#step-4) · [Step map](#step-map) · [6. Deploy everything in one run →](#step-6) · [Why: Detailed guide, step 5](INSTALL-GUIDE.md#step-5)
 
@@ -255,17 +221,18 @@ node scripts/portal-chat-jwk.mjs "$CRT" patient-portal-chat-1 > ~/Downloads/pati
 
 ## 6. Deploy everything in one run
 
-**Paste into your terminal.** Once per org. It deploys AWS and Salesforce and asks for the values from step 5 as it goes (typing is hidden).
+**Paste into your terminal.** Once per org. It makes the integration certificate, user and External Client App, deploys AWS and Salesforce, and asks for two values as it goes (typing is hidden).
 
 ```bash
 SF_TARGET_ORG="$NAME" DATA_CLOUD_READER_USER=cloud-agentic-iot-data-cloud-reader scripts/install.sh Dev
 ```
 
+When it asks for the **consumer key**: Setup → **External Client App Manager** → **Cloud Agentic IoT Integration** → **Settings** → **OAuth Settings** → **Edit**: Callback URL `http://localhost:1717/OauthRedirect`, tick **Enable JWT Bearer Flow**, upload `scripts/server-integration.crt` → **Save**. Then **Consumer Key and Secret**: copy the **Consumer Key** and paste it. When it asks for the **Slack signing secret**, paste the one from step 5.
+
 Then:
 
-1. **The app's policy.** External Client App Manager → `Cloud Agentic IoT Integration` → **Manage Policies**: **Admin approved users are pre-authorized**, permission set `Device_Integration`.
-2. **The queue.** Setup → **Queues** → `Care_Team_Queue` → add the members who should get the temperature alert Cases.
-3. **The spend card's budget.**
+1. **The queue.** Setup → **Queues** → `Care_Team_Queue` → add the members who should get the temperature alert Cases.
+2. **The spend card's budget.**
 
 **Fill in first:**
 - `LIMIT='20'`: your project's monthly spend limit in US dollars, from step 2. Example: `LIMIT='50'`.
@@ -282,7 +249,7 @@ aws budgets create-budget --region us-east-1 --account-id "$ACCOUNT" \
   --notifications-with-subscribers "[{\"Notification\":{\"NotificationType\":\"ACTUAL\",\"ComparisonOperator\":\"GREATER_THAN\",\"Threshold\":80,\"ThresholdType\":\"PERCENTAGE\"},\"Subscribers\":[{\"SubscriptionType\":\"EMAIL\",\"Address\":\"$EMAIL\"}]},{\"Notification\":{\"NotificationType\":\"FORECASTED\",\"ComparisonOperator\":\"GREATER_THAN\",\"Threshold\":100,\"ThresholdType\":\"PERCENTAGE\"},\"Subscribers\":[{\"SubscriptionType\":\"EMAIL\",\"Address\":\"$EMAIL\"}]}]"
 ```
 
-**Paste into your terminal.** Once. It prints the integration username AWS signs in as: the user from 5b.
+**Paste into your terminal.** Once. It prints the integration username AWS signs in as: the user `scripts/install.sh` made.
 
 ```bash
 aws lambda get-function-configuration --function-name cloud-agentic-iot-salesforce-sync \
@@ -290,9 +257,9 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 ```
 
 > [!TIP]
-> **Check before you go on.** `scripts/install.sh` ends by printing the values for the next steps. The App Launcher shows **Cloud Agentic IoT**, and the last command prints the same integration username as the user in 5b.
+> **Check before you go on.** `scripts/install.sh` ends by printing the values for the next steps. The App Launcher shows **Cloud Agentic IoT**, and the last command prints the integration username `scripts/install.sh` printed.
 
-[← 5. Make what the deploy reads](#step-5) · [Step map](#step-map) · [7. Let Salesforce call AWS →](#step-7) · [Why: Detailed guide, step 6](INSTALL-GUIDE.md#step-6)
+[← 5. Make the Slack app](#step-5) · [Step map](#step-map) · [7. Let Salesforce call AWS →](#step-7) · [Why: Detailed guide, step 6](INSTALL-GUIDE.md#step-6)
 
 <a id="step-7"></a>
 
@@ -332,7 +299,7 @@ aws iam create-access-key --user-name "$CALLER"
 
 `PatientExternalESP32` is the name you give the monitored device in step 12.
 
-**a. The `/patient-status` command** (the Ward Bot app from 5d):
+**a. The `/patient-status` command** (the Ward Bot app from step 5):
 
 1. In your browser (not the Slack app), open [api.slack.com/apps](https://api.slack.com/apps) → **Ward Bot**.
 2. Left menu, under **Features**: **Slash Commands** → **Create New Command**: Command `/patient-status`, Request URL = the Slack Request URL step 6 printed, usage hint `PatientExternalESP32` → **Save**.
@@ -394,7 +361,19 @@ aws iam create-access-key --user-name "$CALLER"
 ## 10. Patient portal with Enhanced Chat
 
 1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat`, Routing Type **Omni-Queue**, queue **Care Team Queue** → **Save**. Then Setup → **Embedded Service Deployments** → **New Deployment** → **Enhanced Chat** → Web. Name `Patient_Portal_Chat`, domain = the site's `*.my.site.com` domain, Messaging channel `Patient_Portal_Chat` → **Save**. Open it → **Switch to V2** → **Publish**.
-2. **User verification.** Setup → **Enhanced Chat User Verification** → **JSON Web Keys** → **New Key**: upload `patient-portal-chat-key.json` (5e). Then **JSON Web Keysets** → **New Keyset**: name `Patient_Portal_Keyset`, issuer `cloud-agentic-iot-patient-portal`, add the key. In **Messaging Settings**, open the channel: tick **Add User Verification**, save, then **User Verification Configuration** → **New** → `Patient_Portal_Keyset`.
+2. **User verification.** First the chat certificate: Setup → **Certificate and Key Management** → **Create Self-Signed Certificate**: Label and Unique Name `Patient_Portal_Chat`, key size 2048, **Exportable Private Key off**. Download the `.crt`, then:
+
+   **Fill in first:**
+   - `CRT=~/Downloads/Patient_Portal_Chat.crt`: where your browser saved the certificate. Change it only if it isn't in `~/Downloads`.
+
+   **Paste into your terminal.** Once per org. It makes `~/Downloads/patient-portal-chat-key.json`, which you upload next.
+
+   ```bash
+   CRT=~/Downloads/Patient_Portal_Chat.crt
+   node scripts/portal-chat-jwk.mjs "$CRT" patient-portal-chat-1 > ~/Downloads/patient-portal-chat-key.json
+   ```
+
+   Then Setup → **Enhanced Chat User Verification** → **JSON Web Keys** → **New Key**: upload `~/Downloads/patient-portal-chat-key.json`. Then **JSON Web Keysets** → **New Keyset**: name `Patient_Portal_Keyset`, issuer `cloud-agentic-iot-patient-portal`, add the key. In **Messaging Settings**, open the channel: tick **Add User Verification**, save, then **User Verification Configuration** → **New** → `Patient_Portal_Keyset`.
 3. **The agent user.** Step 6 already made it. Setup → **Users** lists **Patient Portal Agent** (licence Einstein Agent), and Agentforce Builder shows **Patient Portal Agent** as Active.
 4. **Routing.** **Messaging Settings** → the channel → Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue**.
 5. **The site's chat link.** From the deployment's code snippet, copy the site URL (it holds `ESW`).
@@ -666,7 +645,7 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
    BUDGET_USD="$BUDGET_USD" BUDGET_EMAIL="$BUDGET_EMAIL" scripts/bootstrap-aws.sh Dev
    ```
 
-3. **The org's two service users and apps.** In the environment's org, do steps 3 and 5a to 5c as before (the integration user and app). Then add the deploy user the pipeline signs in as:
+3. **The org's two service users and apps.** In the environment's org, do steps 3, 5 and 6 as before (the integration certificate, user and app come with step 6). Then add the deploy user the pipeline signs in as:
 
    **Paste into your terminal.** Once per environment's org. It signs you in to that org as `iot-dev-admin`, makes the deploy certificate in `scripts/`, and deploys the `Metadata_Deploy` permission set.
 
@@ -691,7 +670,7 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
    sf org assign permset --name Metadata_Deploy --on-behalf-of "$DEPLOY_USER" --target-org iot-dev-admin
    ```
 
-   Create a second External Client App, `Cloud Agentic IoT Deploy`, as in 5c with `scripts/server-deploy.crt`, and set its policy: **Admin approved users are pre-authorized**, permission set `Metadata_Deploy`. Copy its **Consumer Key**.
+   Create a second External Client App, `Cloud Agentic IoT Deploy`, like the Integration app in step 6 (Settings → OAuth Settings: Enable JWT Bearer Flow) with `scripts/server-deploy.crt`, and set its policy: **Admin approved users are pre-authorized**, permission set `Metadata_Deploy`. Copy its **Consumer Key**.
 
 4. **GitHub secrets and variables.**
 

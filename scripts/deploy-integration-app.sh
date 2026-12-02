@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # deploy-integration-app.sh - the Integration External Client App the AWS
-# Lambdas sign in through (docs/INSTALL.md, step 5c), from
+# Lambdas sign in through (docs/INSTALL.md, step 6), from
 # salesforce-templates/integration-app/.
 #
 #   scripts/deploy-integration-app.sh <org alias> [--dry-run]
