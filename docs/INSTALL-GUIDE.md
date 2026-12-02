@@ -491,6 +491,24 @@ It can't write, delete, read `readings/` or call any other AWS service, and the 
 
 **6. Who may ask for history.** Get Device History queries Data Cloud as the person asking, and the `Patient_Care_Agent` permission set can't grant Data Cloud access, so each asker holds the standard **Data Cloud User** permission set ([DATA-CLOUD.md, How the agent reads it](DATA-CLOUD.md#how-the-agent-reads-it)).
 
+`scripts/assign-data-cloud-user.sh` assigns it. Its API name is `GenieUserEnhancedSecurity` (namespace `force`), and it needs the **Data Cloud** permission set licence (`GenieDataPlatformStarterPsl`), so the script gives that licence first, as Setup does when you assign the set there. It finds the set by its label, **Data Cloud User**, so a renamed API name doesn't break it.
+
+**Why a second run in step 9.** Data Cloud makes its permission sets when its instance is set up (step 9.1). `scripts/install.sh` runs the script every time, so on a first install, before Data Cloud is set up, it prints a note and goes on; step 9.6 runs it again once the set exists. Running it again changes nothing for someone who already holds it. After Get Started your admin user already holds **Data Cloud Architect** (`GenieAdmin`), but not Data Cloud User.
+
+**Adding more care team members later.** Name their usernames after the org.
+
+**Fill in first:**
+- `CARE_TEAM`: the Salesforce usernames of the care team members who ask the agent for history, separated by spaces. They come from Setup → **Users**. Example: `CARE_TEAM='nurse.a@example.com nurse.b@example.com'`.
+
+**Paste into your terminal.** Once per new member.
+
+```bash
+CARE_TEAM='nurse.a@example.com nurse.b@example.com'
+scripts/assign-data-cloud-user.sh "$NAME" $CARE_TEAM
+```
+
+Each one uses a Data Cloud licence seat; a Developer Edition org has plenty (200,000 on Dec 2).
+
 **Design choices.**
 
 - **SQL, not a search index, for history.** "How long was it at or above its alert temperature yesterday" is a question about numbers over time. A search index would chunk and embed readings and leave the model to count minutes, at a cost that grows with the fleet (2,880 rows a device a day). The action sends three Data Cloud SQL queries and returns a summary line the agent quotes as written; the model never adds readings up itself.

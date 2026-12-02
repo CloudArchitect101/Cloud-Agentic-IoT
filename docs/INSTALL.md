@@ -349,10 +349,16 @@ aws iam create-access-key --user-name "$CALLER"
    **Deploy**, then **Refresh Now**.
 
 5. **Mapping.** On the stream, **Start** the mapping → **New Custom Object** `Room_Readings`, every field under the same name, `reading_id` as primary key → Save.
-6. **Who may ask the agent for a device's history.** Give yourself, and every care team member who uses the agent, the **Data Cloud User** permission set: Setup → **Users** → the user → **Permission Set Assignments** → **Edit Assignments** → **Data Cloud User** → **Save**.
+6. **Who may ask the agent for a device's history.** Data Cloud made its **Data Cloud User** permission set when the instance in 1 was set up. Give it to yourself.
+
+   **Paste into your terminal.** Once per org. It gives you the **Data Cloud** licence and the **Data Cloud User** permission set.
+
+   ```bash
+   scripts/assign-data-cloud-user.sh "$NAME"
+   ```
 
 > [!TIP]
-> **Check before you go on.** Data Cloud Setup Home shows the instance set up, the data stream is deployed, its mapping to `Room_Readings` is saved, and you hold **Data Cloud User**.
+> **Check before you go on.** Data Cloud Setup Home shows the instance set up, the data stream is deployed, its mapping to `Room_Readings` is saved, and the last command printed that you hold **Data Cloud User**.
 
 [← 8. Slack](#step-8) · [Step map](#step-map) · [10. Patient portal with Enhanced Chat →](#step-10) · [Why: Detailed guide, step 9](INSTALL-GUIDE.md#step-9)
 

@@ -2,7 +2,8 @@
 #
 # install.sh - the Quick install's deploy in one run: find or make the
 # integration user, seed the settings, check,
-# deploy AWS and Salesforce, give the people their permission sets, publish the
+# deploy AWS and Salesforce, give the people their permission sets (Data Cloud
+# User too, once Data Cloud has made it), publish the
 # agent on a first install (then its permission set, which needs it), set up
 # the patient portal's agent and its user, then
 # print every value the remaining Setup steps ask for.
@@ -266,6 +267,12 @@ else
   assign SlackAccess
 fi
 endstep
+
+# Data Cloud User lets you ask the agent for a device's history (docs/INSTALL.md,
+# step 9). Data Cloud makes the set only once its instance is set up (step 9.1),
+# so a first install gets a note; step 9 runs the same script again.
+"$scripts/assign-data-cloud-user.sh" "$org" \
+  || warn "You do not hold Data Cloud User yet: fix what scripts/assign-data-cloud-user.sh named above, then run: scripts/assign-data-cloud-user.sh $org"
 
 # The patient portal's agent: its Einstein Agent user, permission sets,
 # publish and routing flow (docs/INSTALL.md, step 10). Never fatal: what it
