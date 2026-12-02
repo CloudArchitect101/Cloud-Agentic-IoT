@@ -5,6 +5,7 @@ private class DataCloudValueControllerTest {
     private class FakeQuerier implements DataCloudValueController.Querier {
         Map<String, List<Map<String, Object>>> answers = new Map<String, List<Map<String, Object>>>();
         String failFor;
+        String failMessage = 'Data Cloud is not set up in this org';
         List<String> asked = new List<String>();
 
         public List<Map<String, Object>> query(String sql) {
@@ -12,7 +13,7 @@ private class DataCloudValueControllerTest {
             for (String insight : answers.keySet()) {
                 if (sql.contains('FROM ' + insight + ' ')) {
                     if (insight == failFor) {
-                        throw new CalloutException('Data Cloud is not set up in this org');
+                        throw new CalloutException(failMessage);
                     }
                     return answers.get(insight);
                 }
@@ -80,6 +81,33 @@ private class DataCloudValueControllerTest {
         Map<String, Object> silence = (Map<String, Object>) answer.get('silence');
         Assert.isNull(silence.get('error'));
         Assert.areEqual(1, ((List<Object>) silence.get('rows')).size());
+    }
+
+    @IsTest
+    static void anInsightNotMadeYetIsASetupStateNotAnError() {
+        // Dec 2, a fresh org before install step 12c: Data Cloud's 404 for
+        // an insight that does not exist yet.
+        FakeQuerier fake = useFake();
+        fake.failFor = DataCloudValueController.OUT_OF_RANGE;
+        fake.failMessage = '{"error":"404 NOT_FOUND","message":"Calculated Insight \'Room_Out_Of_Range_Daily__cio\' '
+            + 'does not exist in data space context default","path":"uri=/query/v1/queries"}';
+
+        Map<String, Object> answer = DataCloudValueController.read();
+
+        Map<String, Object> outOfRange = (Map<String, Object>) answer.get('outOfRange');
+        Assert.isNull(outOfRange.get('error'), 'no raw exception on the card');
+        Assert.areEqual(true, outOfRange.get('missing'));
+        Map<String, Object> silence = (Map<String, Object>) answer.get('silence');
+        Assert.areEqual(false, silence.get('missing'));
+        Assert.areEqual(1, ((List<Object>) silence.get('rows')).size());
+    }
+
+    @IsTest
+    static void onlyANotFoundAnswerCountsAsMissing() {
+        Assert.isTrue(DataCloudValueController.isMissingInsight('Calculated Insight \'X__cio\' does not exist in data space context default'));
+        Assert.isFalse(DataCloudValueController.isMissingInsight('Data Cloud is not set up in this org'));
+        Assert.isFalse(DataCloudValueController.isMissingInsight('INSUFFICIENT_ACCESS'));
+        Assert.isFalse(DataCloudValueController.isMissingInsight(null));
     }
 
     @IsTest

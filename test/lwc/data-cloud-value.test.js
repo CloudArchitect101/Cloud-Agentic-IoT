@@ -112,6 +112,32 @@ test('the view: six tiles, the errors per insight, and the no-data note when bot
   assert.equal(empty.silenceError, null);
 });
 
+test('an insight not made yet shows the setup note, never the raw 404 (Dec 2, before install step 12c)', () => {
+  const view = value.viewOf({
+    outOfRange: { rows: [], error: null, missing: true },
+    silence: { rows: [], error: null, missing: true },
+    assumptions: ASSUMPTIONS
+  }, NOW, ...EN);
+  assert.equal(view.notSetUp, true);
+  assert.equal(view.hasData, false);
+  assert.equal(view.outOfRangeError, null);
+  assert.equal(view.silenceError, null);
+  assert.equal(view.noData, value.NOT_SET_UP);
+  assert.match(view.noData, /step 12c/);
+
+  const ready = value.viewOf({ outOfRange: { rows: [], error: null, missing: false }, silence: { rows: [], error: null }, assumptions: ASSUMPTIONS }, NOW, ...EN);
+  assert.equal(ready.notSetUp, false);
+  assert.equal(ready.noData, value.NO_DATA, 'made but empty: the waiting-for-readings note');
+});
+
+test('the card shows the view\'s own note and raw errors only for a real failure', () => {
+  const html = app('lwc/dataCloudValueCard/dataCloudValueCard.html');
+  assert.match(html, /\{view\.noData\}/);
+  const apex = app('classes/DataCloudValueController.cls');
+  assert.match(apex, /'missing' => true/);
+  assert.match(apex, /does not exist/);
+});
+
 test('a cached answer is used for 10 minutes and no longer', () => {
   assert.equal(value.isFresh(NOW - 9 * 60000, NOW), true);
   assert.equal(value.isFresh(NOW - 10 * 60000, NOW), false);

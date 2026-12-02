@@ -194,7 +194,11 @@ fi
 step "Permission sets"
 # Patient_Care_Agent comes after the agent is published, below: it opens the
 # agent, so on a first install it only exists once the agent does.
-for set in Device_Platform_Admin Platform_Usage_Viewer AWS_IoT_Relay_Credential_Reader AWS_IoT_Relay_Callers; do
+# Business_Value_Viewer: the Home page's Business Value dashboard reads
+# Value_Snapshot__c fields, hidden even from admins until a set grants them;
+# without it every tile says "This report cannot be used as the source"
+# (Dec 2, docs/TROUBLESHOOTING.md).
+for set in Device_Platform_Admin Platform_Usage_Viewer Business_Value_Viewer AWS_IoT_Relay_Credential_Reader AWS_IoT_Relay_Callers; do
   assign "$set"
 done
 integration=$(aws ssm get-parameter --name "/$PROJECT/salesforce/username" --query Parameter.Value --output text 2>/dev/null || true)
@@ -266,6 +270,29 @@ if [ "$(count "SELECT Id FROM PermissionSet WHERE Name = 'SlackAccess'")" = "0" 
   note "The org has no SlackAccess (Slack Access) permission set, so you did not get it. Step 8b needs it only to use the agent from Slack."
 else
   assign SlackAccess
+fi
+endstep
+
+# The Business Value dashboard's nightly snapshot (docs/BUSINESS-VALUE.md):
+# a scheduled job is a record, not metadata, so the deploy cannot bring it.
+# Scheduled once, by name; the first snapshot is taken now so the dashboard
+# shows numbers (zeros until boards and chats run) instead of nothing.
+# Never fatal.
+step "Business Value snapshot"
+if [ "$(count "SELECT Id FROM ApexClass WHERE Name = 'ValueSnapshotJob'")" = "0" ]; then
+  warn "The org has no ValueSnapshotJob class yet, so the Business Value snapshot is not scheduled. Run this script again after the Salesforce deploy succeeds."
+elif [ "$(count "SELECT Id FROM CronTrigger WHERE CronJobDetail.Name = 'Business Value snapshot'")" != "0" ]; then
+  echo "  the nightly Business Value snapshot is already scheduled"
+else
+  if sf apex run --target-org "$org" > /dev/null <<'EOF_APEX'
+System.schedule('Business Value snapshot', '0 0 1 * * ?', new ValueSnapshotJob());
+ValueSnapshotService.takeSnapshot();
+EOF_APEX
+  then
+    echo "  scheduled the nightly Business Value snapshot (01:00) and took the first one"
+  else
+    warn "Could not schedule the Business Value snapshot. Run the two lines in docs/BUSINESS-VALUE.md, Set it up."
+  fi
 fi
 endstep
 

@@ -118,7 +118,9 @@ pass rate, cost per answer) are in
 
 ## Set it up
 
-After `scripts/deploy-salesforce.sh` has deployed it:
+`scripts/install.sh` does this for you on every install (once: it leaves an
+existing schedule alone). By hand, after `scripts/deploy-salesforce.sh` has
+deployed it:
 
 ```sh
 sf org assign permset --name Business_Value_Viewer --target-org "$NAME"

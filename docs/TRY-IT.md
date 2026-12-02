@@ -348,19 +348,7 @@ Whoever pays for the platform and answers for its value, reading the dashboards 
 
 **Situation.** The owner wants to know what the platform costs this month, how close it is to its limits, and whether it pays for itself.
 
-**Do.** The value dashboard needs one setup the install doesn't do: a permission set and a nightly snapshot.
-
-**Paste into your terminal.** Once per org. It schedules the nightly snapshot (01:00) and takes the first one now.
-
-```bash
-sf org assign permset --name Business_Value_Viewer --target-org "$NAME"
-sf apex run --target-org "$NAME" <<'APEX'
-System.schedule('Business Value snapshot', '0 0 1 * * ?', new ValueSnapshotJob());
-ValueSnapshotService.takeSnapshot();
-APEX
-```
-
-Then open the Cloud Agentic IoT app's **Home** tab and reload it.
+**Do.** Open the Cloud Agentic IoT app's **Home** tab and reload it. The install gave you `Business_Value_Viewer` and scheduled the nightly snapshot (01:00), so the dashboard shows the newest one.
 
 **See.**
 

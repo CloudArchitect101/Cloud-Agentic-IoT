@@ -556,7 +556,7 @@ SF_TARGET_ORG="$NAME" scripts/data-cloud-insights.sh
 ```
 
 > [!TIP]
-> **Check before you go on.** Within a minute or two each board's Asset shows Connection `Online` and readings on the Live Status card. Data Cloud's data stream shows a record count above 0, and `scripts/data-cloud-insights.sh --dry-run` prints the two insights.
+> **Check before you go on.** Within a minute or two each board's Asset shows Connection `Online` and readings on the Live Status card. Data Cloud's data stream shows a record count above 0, and `scripts/data-cloud-insights.sh` reports both insights created. The Home page's **Data Cloud value** card fills in after their first run, within an hour; until then it says **Not set up yet** or **No rows yet**.
 
 [← 11. MCP servers](#step-11) · [Step map](#step-map) · [13. Check that it works →](#step-13) · [Why: Detailed guide, step 12](INSTALL-GUIDE.md#step-12)
 
