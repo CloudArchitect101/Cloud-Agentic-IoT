@@ -1,0 +1,138 @@
+"""
+scripts/deploy-integration-app.sh: the Integration External Client App from
+salesforce-templates/integration-app/, deployed once, its policy once
+Device_Integration exists. `sf` is a fake; nothing touches a real org.
+"""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import textwrap
+import unittest
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+APP = 'Cloud_Agentic_IoT_Integration'
+SRC = os.path.join(REPO, 'salesforce-templates', 'integration-app')
+
+FAKE_SF = textwrap.dedent(r'''
+    #!/usr/bin/env python3
+    import json, os, shutil, sys
+    d = os.environ['FAKE_STATE']
+    state = json.load(open(os.path.join(d, 'state.json')))
+    args = sys.argv[1:]
+    open(os.path.join(d, 'calls.log'), 'a').write(' '.join(args) + '\n')
+    def opt(name):
+        return args[args.index(name) + 1] if name in args else None
+    if args[:3] == ['org', 'list', 'metadata']:
+        if state.get('org_down'):
+            sys.exit(1)
+        apps = [{'fullName': a} for a in state['apps']]
+        # The CLI answers one object, not a list, when there is only one.
+        print(json.dumps({'result': apps[0] if len(apps) == 1 else apps})); sys.exit(0)
+    if args[:2] == ['data', 'query']:
+        print(json.dumps({'result': {'totalSize': 1 if state['has_set'] else 0}})); sys.exit(0)
+    if args[:3] == ['project', 'deploy', 'start']:
+        shutil.copytree(opt('--metadata-dir'), os.path.join(d, 'deployed'))
+        sys.exit(0)
+    sys.stderr.write('fake sf: unexpected call\n'); sys.exit(2)
+    ''').lstrip()
+
+
+class DeployIntegrationAppTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.state_dir = os.path.join(self.tmp, 'state')
+        self.bin = os.path.join(self.tmp, 'bin')
+        os.makedirs(self.state_dir)
+        os.makedirs(self.bin)
+        sf = os.path.join(self.bin, 'sf')
+        with open(sf, 'w') as f:
+            f.write(FAKE_SF)
+        os.chmod(sf, 0o755)
+        self.state = {'apps': [], 'has_set': False}
+
+    def run_script(self, *extra):
+        with open(os.path.join(self.state_dir, 'state.json'), 'w') as f:
+            json.dump(self.state, f)
+        env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ['PATH'], FAKE_STATE=self.state_dir)
+        return subprocess.run(['bash', os.path.join(REPO, 'scripts', 'deploy-integration-app.sh'), 'my-org', *extra],
+                              env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def deployed(self):
+        root = os.path.join(self.state_dir, 'deployed')
+        if not os.path.isdir(root):
+            return None
+        return sorted(os.path.relpath(os.path.join(p, f), root) for p, _, fs in os.walk(root) for f in fs)
+
+    def calls(self):
+        return open(os.path.join(self.state_dir, 'calls.log')).read().splitlines()
+
+    def test_a_new_org_gets_the_app_and_oauth_and_the_policy_waits(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.deployed(), ['externalClientApps/%s.eca' % APP,
+                                           'extlClntAppOauthSettings/%s_oauth.ecaOauth' % APP, 'package.xml'])
+        package = open(os.path.join(self.state_dir, 'deployed', 'package.xml')).read()
+        self.assertIn('<members>%s</members><name>ExternalClientApplication</name>' % APP, package)
+        self.assertNotIn('Policies', package)
+        self.assertIn('waits for Device_Integration', result.stdout)
+
+    def test_after_the_deploy_the_policy_goes_in_and_the_existing_app_is_left_alone(self):
+        self.state.update(apps=[APP], has_set=True)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.deployed(), ['extlClntAppOauthPolicies/%s_oauthPlcy.ecaOauthPlcy' % APP, 'package.xml'])
+
+    def test_an_app_made_in_setup_among_others_is_found(self):
+        self.state.update(apps=['Other_App', APP], has_set=False)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(self.deployed())
+        self.assertFalse([c for c in self.calls() if c.startswith('project deploy')])
+
+    def test_a_new_org_with_the_set_gets_everything_at_once(self):
+        self.state['has_set'] = True
+        self.run_script()
+        self.assertEqual(len(self.deployed()), 4)
+
+    def test_dry_run_and_an_org_that_does_not_answer(self):
+        self.run_script('--dry-run')
+        self.assertIn('--dry-run', [c for c in self.calls() if c.startswith('project deploy')][0])
+        shutil.rmtree(os.path.join(self.state_dir, 'deployed'))
+        self.state['org_down'] = True
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIsNone(self.deployed())
+
+
+class TemplatesTest(unittest.TestCase):
+    def read(self, path):
+        with open(os.path.join(SRC, path)) as f:
+            return f.read()
+
+    def test_no_secret_certificate_or_global_oauth_settings_in_the_repo(self):
+        # Consumer key, secret and JWT certificate stay in Setup (see README there).
+        for root, _, files in os.walk(SRC):
+            for name in files:
+                with open(os.path.join(root, name)) as f:
+                    text = f.read()
+                self.assertNotIn('<consumerKey>', text, name)
+                self.assertNotIn('<consumerSecret>', text, name)
+                self.assertNotIn('<certificate>', text, name)
+                self.assertFalse(name.endswith('.ecaGlblOauth'), name)
+
+    def test_the_policy_admits_only_device_integration(self):
+        policy = self.read('extlClntAppOauthPolicies/%s_oauthPlcy.ecaOauthPlcy' % APP)
+        self.assertIn('<permittedUsersPolicyType>AdminApprovedPreAuthorized</permittedUsersPolicyType>', policy)
+        self.assertIn('<commaSeparatedPermissionSet>Device_Integration</commaSeparatedPermissionSet>', policy)
+        self.assertTrue(os.path.exists(os.path.join(REPO, 'force-app/main/default/permissionsets/Device_Integration.permissionset-meta.xml')))
+
+    def test_scopes_are_api_and_refresh_token_only(self):
+        oauth = self.read('extlClntAppOauthSettings/%s_oauth.ecaOauth' % APP)
+        self.assertIn('<commaSeparatedOauthScopes>Api, RefreshToken</commaSeparatedOauthScopes>', oauth)
+
+
+if __name__ == '__main__':
+    unittest.main()

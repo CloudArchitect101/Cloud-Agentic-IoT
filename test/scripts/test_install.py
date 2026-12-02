@@ -20,7 +20,7 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ROLE = 'arn:aws:iam::123456789012:role/cloud-agentic-iot-salesforce-caller-Dev'
 CHAINED = ['setup-integration-user.sh', 'seed-ssm.sh', 'check.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
-           'bootstrap-salesforce.sh', 'publish-agent.sh', 'setup-portal-agent.sh']
+           'deploy-integration-app.sh', 'bootstrap-salesforce.sh', 'publish-agent.sh', 'setup-portal-agent.sh']
 
 STUB = textwrap.dedent('''\
     #!/usr/bin/env bash
@@ -203,7 +203,7 @@ class InstallTest(unittest.TestCase):
     def test_skips_check_and_agent_when_asked(self):
         _, calls, _ = self.run_install(SKIP_CHECK='yes', SKIP_AGENT='yes')
         self.assertEqual(self.chained(calls), ['setup-integration-user.sh', 'seed-ssm.sh', 'deploy-aws.sh', 'deploy-salesforce.sh',
-                                               'bootstrap-salesforce.sh'])
+                                               'deploy-integration-app.sh', 'bootstrap-salesforce.sh'])
 
     def test_seeds_the_integration_user_it_found_or_made(self):
         _, calls, _ = self.run_install()
