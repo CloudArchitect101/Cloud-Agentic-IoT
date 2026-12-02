@@ -9,7 +9,10 @@
 #      role"), and you own the sample account.
 #   2. The sample Person Account, "Test Monitored Person", with your own plus
 #      address (you+monitored-person@...) as its email.
-#   3. Its portal login: a Customer Community user on that account.
+#   3. Its portal login: a Customer Community user on that account. First it
+#      turns on Digital Experiences > Settings > "Allow using standard external
+#      profiles for self-registration, user creation, and login", which a new
+#      org needs before it takes a user on that profile.
 #   4. That user's permission sets: Patient_Portal_User (the site and its API)
 #      and AWS_IoT_Relay_Callers (live readings on My monitor).
 #
@@ -47,6 +50,36 @@ query() {   # query <SOQL>: the records as JSON; stops when the org would not an
   jq -c '.result.records // []' <<< "$out"
 }
 first() { jq -r ".[0].$1 // empty"; }   # first <field>: that field of the first record, or nothing
+
+# A new org refuses users on the standard Customer Community User profile until
+# Digital Experiences > Settings > "Allow using standard external profiles for
+# self-registration, user creation, and login" is on. It is a Communities
+# setting, so it is deployed here, just before the first portal user is made.
+# Deploying it again changes nothing.
+allow_standard_external_profiles() {
+  local work
+  work=$(mktemp -d)
+  mkdir -p "$work/settings"
+  cat > "$work/settings/Communities.settings" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<CommunitiesSettings xmlns="http://soap.sforce.com/2006/04/metadata">
+    <enableOotbProfExtUserOpsEnable>true</enableOotbProfExtUserOpsEnable>
+</CommunitiesSettings>
+XML
+  cat > "$work/package.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types><members>Communities</members><name>Settings</name></types>
+    <version>67.0</version>
+</Package>
+XML
+  if sf project deploy start --metadata-dir "$work" --target-org "$ORG" --test-level NoTestRun --wait 10 > /dev/null 2>&1; then
+    echo "  standard external profiles are allowed for user creation (Digital Experiences > Settings)"
+  else
+    warn "Could not turn on Allow using standard external profiles in $ORG; creating the login anyway."
+  fi
+  rm -rf "$work"
+}
 
 step "Your role, and the sample Person Account"
 display=$(sf org display --target-org "$ORG" --json 2>/dev/null) || die "Could not read $ORG: run sf org login web --alias $ORG."
@@ -118,8 +151,16 @@ else
   fi
   org15=$(tr '[:upper:]' '[:lower:]' <<< "${org_id:0:15}")
   user="monitored-person.$org15@${me#*@}"
-  sf data create record --target-org "$ORG" --sobject User --values \
-    "Username='$user' FirstName='$FIRST' LastName='$LAST' Alias='monitor' CommunityNickname='monitored-person-$org15' Email='$email' ContactId='$contact_id' ProfileId='$profile' TimeZoneSidKey='$(v TimeZoneSidKey)' LocaleSidKey='$(v LocaleSidKey)' EmailEncodingKey='$(v EmailEncodingKey)' LanguageLocaleKey='$(v LanguageLocaleKey)'" > /dev/null
+  allow_standard_external_profiles
+  if ! out=$(sf data create record --target-org "$ORG" --sobject User --values \
+    "Username='$user' FirstName='$FIRST' LastName='$LAST' Alias='monitor' CommunityNickname='monitored-person-$org15' Email='$email' ContactId='$contact_id' ProfileId='$profile' TimeZoneSidKey='$(v TimeZoneSidKey)' LocaleSidKey='$(v LocaleSidKey)' EmailEncodingKey='$(v EmailEncodingKey)' LanguageLocaleKey='$(v LanguageLocaleKey)'" 2>&1); then
+    printf '%s\n' "$out" >&2
+    case "$out" in
+      *"standard external profiles"*)
+        die "$ORG still refuses users on '$PROFILE'. Setup > Digital Experiences > Settings: tick Allow using standard external profiles for self-registration, user creation, and login > Save, then run: scripts/setup-sample-person.sh $ORG" ;;
+      *) die "Could not create the portal login $user: see above, then run: scripts/setup-sample-person.sh $ORG" ;;
+    esac
+  fi
   user_id=$(query "SELECT Id FROM User WHERE Username = '$user'" | first Id)
   echo "  created its portal login $user ($PROFILE)"
 fi

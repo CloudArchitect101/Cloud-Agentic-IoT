@@ -85,8 +85,20 @@ FAKE_SF = textwrap.dedent(r'''
             assert opt('--sobject') == 'User'
             if not state['my_role']:
                 print('portal account owner must have a role'); sys.exit(1)
+            if not state.get('ootb_profiles'):
+                print('Error (1): To create or update users for this profile, go to Setup > Digital Experiences > Settings and '
+                      'select Allow using standard external profiles for self-registration, user creation, and login.: Profile ID')
+                sys.exit(1)
             state['users'].append({'Id': '005NEW', 'Username': v['Username'], 'ContactId': v['ContactId'], 'values': v})
         save(); sys.exit(0)
+    if args[:3] == ['project', 'deploy', 'start']:
+        src = opt('--metadata-dir')
+        state.setdefault('deploys', []).append({
+            'package': open(os.path.join(src, 'package.xml')).read(),
+            'settings': open(os.path.join(src, 'settings', 'Communities.settings')).read()})
+        if not state.get('settings_deploy_fails'):
+            state['ootb_profiles'] = True
+        save(); sys.exit(1 if state.get('settings_deploy_fails') else 0)
     if args[:3] == ['org', 'assign', 'permset']:
         user = next(u for u in state['users'] if u['Username'] == opt('--on-behalf-of'))
         state['assigned'].setdefault(opt('--name'), []).append(user['Id']); save(); sys.exit(0)
@@ -233,6 +245,38 @@ class SetupSamplePersonTest(unittest.TestCase):
         with open(SCRIPT) as f:
             text = f.read()
         self.assertNotRegex(text, r"(FIRST|LAST)=.*[Pp]atient")
+
+    def test_allows_standard_external_profiles_before_the_first_login(self):
+        # Dec 2, first real run: a new org refused the Customer Community user
+        # until Digital Experiences > Settings allowed standard external profiles.
+        result, calls, state = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [deploy] = state['deploys']
+        self.assertIn('<members>Communities</members><name>Settings</name>', deploy['package'])
+        self.assertIn('<enableOotbProfExtUserOpsEnable>true</enableOotbProfExtUserOpsEnable>', deploy['settings'])
+        settings = next(i for i, c in enumerate(calls) if c.startswith('sf project deploy start'))
+        login = next(i for i, c in enumerate(calls) if c.startswith('sf data create record') and '--sobject User' in c)
+        self.assertLess(settings, login)
+        self.assertIn('NoTestRun', calls[settings])
+        # Once the login exists nothing is deployed again.
+        _, calls, _ = self.run_script(save=False)
+        self.assertFalse(any(c.startswith('sf project deploy') for c in calls))
+
+    def test_names_the_setup_switch_when_the_setting_cannot_be_deployed(self):
+        self.state['settings_deploy_fails'] = True
+        result, _, state = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(state['users'], [])
+        self.assertEqual(len(state['accounts']), 1)
+        self.assertIn('Allow using standard external profiles', result.stderr)
+        self.assertIn('run: scripts/setup-sample-person.sh test-me', result.stderr)
+        # The next run, with the switch on, makes the login on the same account.
+        self.state = state
+        self.state['settings_deploy_fails'] = False
+        result, _, state = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(state['accounts']), 1)
+        self.assertEqual(len(state['users']), 1)
 
 
 if __name__ == '__main__':
