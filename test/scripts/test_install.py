@@ -54,6 +54,10 @@ FAKE_AWS = textwrap.dedent(r'''
         if 'bedrock_auth' not in state:
             sys.exit(254)
         print(state['bedrock_auth']); sys.exit(0)
+    if args[:2] == ['s3', 'cp']:
+        state.setdefault('s3', []).append(args[3])
+        json.dump(state, open(os.path.join(d, 'state.json'), 'w'))
+        sys.exit(0)
     if args[:3] == ['configure', 'get', 'region']:
         print(state.get('region', '')); sys.exit(0)
     sys.stderr.write('fake aws: unexpected call\n'); sys.exit(2)
@@ -327,6 +331,21 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('SlackAccess', state['assigned'])
         self.assertIn('no SlackAccess (Slack Access)', result.stdout + result.stderr)
+
+    def test_puts_the_sample_file_in_the_data_cloud_folder(self):
+        # Data Cloud won't create a stream on an empty folder (Dec 2).
+        self.state['outputs']['cloud-agentic-iot-patient-vitals-Dev|ArchiveBucketName'] = 'archive-bucket'
+        self.state['outputs']['cloud-agentic-iot-patient-vitals-Dev|DataCloudFolder'] = 'datacloud/room-readings/'
+        result, _, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state['s3'], ['s3://archive-bucket/datacloud/room-readings/room-readings-sample.csv'])
+
+    def test_no_sample_file_when_the_data_cloud_copy_is_off(self):
+        self.state['outputs']['cloud-agentic-iot-patient-vitals-Dev|ArchiveBucketName'] = 'archive-bucket'
+        self.state['outputs']['cloud-agentic-iot-patient-vitals-Dev|DataCloudFolder'] = 'off: set DataCloudExport to true'
+        result, _, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('s3', state)
 
     def test_without_the_agents_permission_set_the_install_says_how_to_get_it(self):
         self.state['permsets'].remove('Patient_Care_Agent')
