@@ -12,8 +12,9 @@
 #   3. Its portal login: a Customer Community user on that account.
 #   4. That user's permission sets: Patient_Portal_User (the site and its API)
 #      and AWS_IoT_Relay_Callers (live readings on My monitor).
-#   5. On a new user only: Salesforce emails your plus address a link to set
-#      the login's password. No password is made, printed or stored here.
+#
+# It sends no email and sets no password: the login's password is set when a
+# use case scenario first signs in to the portal (docs/TRY-IT.md, scenario 7).
 #
 #   scripts/setup-sample-person.sh <org alias>
 #   SAMPLE_PERSON_EMAIL=you+someone@example.com scripts/setup-sample-person.sh <org alias>
@@ -106,7 +107,6 @@ contact_id=$(first PersonContactId <<< "$account")
 login=$(query "SELECT Id, Username FROM User WHERE ContactId = '$contact_id' LIMIT 1")
 user=$(first Username <<< "$login")
 user_id=$(first Id <<< "$login")
-new_user=no
 if [ -n "$user" ]; then
   echo "  its portal login $user exists"
 else
@@ -121,7 +121,6 @@ else
   sf data create record --target-org "$ORG" --sobject User --values \
     "Username='$user' FirstName='$FIRST' LastName='$LAST' Alias='monitor' CommunityNickname='monitored-person-$org15' Email='$email' ContactId='$contact_id' ProfileId='$profile' TimeZoneSidKey='$(v TimeZoneSidKey)' LocaleSidKey='$(v LocaleSidKey)' EmailEncodingKey='$(v EmailEncodingKey)' LanguageLocaleKey='$(v LanguageLocaleKey)'" > /dev/null
   user_id=$(query "SELECT Id FROM User WHERE Username = '$user'" | first Id)
-  new_user=yes
   echo "  created its portal login $user ($PROFILE)"
 fi
 
@@ -137,13 +136,5 @@ for set in "${SETS[@]}"; do
   fi
 done
 
-# 5. Its password: set by you, from the email Salesforce sends.
-if [ "$new_user" = yes ]; then
-  if echo "System.resetPassword('$user_id', true);" | sf apex run --target-org "$ORG" > /dev/null 2>&1; then
-    note "Salesforce emailed $email a link to set the password for $user. It is the login you sign in to the portal with (docs/TRY-IT.md, scenario 7)."
-  else
-    note "Set a password for $user: on the portal's sign-in page use Forgot password with that username (the email goes to $email)."
-  fi
-fi
-echo "  sign in to the portal as $user"
+echo "  its portal username is $user: set its password when a use case scenario first signs in (docs/TRY-IT.md, scenario 7)"
 endstep

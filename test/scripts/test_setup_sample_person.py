@@ -154,11 +154,11 @@ class SetupSamplePersonTest(unittest.TestCase):
         role = next(i for i, c in enumerate(calls) if c.startswith('sf data update record'))
         login = next(i for i, c in enumerate(calls) if c.startswith('sf data create record') and '--sobject User' in c)
         self.assertLess(role, login)
-        # The password is the owner's to set, from an email; never made here.
-        self.assertEqual(state['apex'], ["System.resetPassword('005NEW', true);\n"])
+        # No password email and no password: scenario 7 sets it at first sign-in.
+        self.assertNotIn('apex', state)
         self.assertNotIn('Password', ' '.join(calls))
-        self.assertIn('emailed ' + EMAIL, result.stdout)
-        self.assertIn('sign in to the portal as ' + USER, result.stdout)
+        self.assertIn('its portal username is ' + USER, result.stdout)
+        self.assertIn('scenario 7', result.stdout)
 
     def test_a_second_run_changes_nothing(self):
         self.run_script()
@@ -167,7 +167,6 @@ class SetupSamplePersonTest(unittest.TestCase):
         self.assertEqual(len(state['accounts']), 1)
         self.assertEqual(len(state['users']), 1)
         self.assertEqual(state['assigned'], {'Patient_Portal_User': ['005NEW'], 'AWS_IoT_Relay_Callers': ['005NEW']})
-        self.assertEqual(len(state['apex']), 1)
         for c in calls:
             self.assertFalse(c.startswith(('sf data create', 'sf data update', 'sf org assign', 'sf apex')), c)
         self.assertIn('already have the role', result.stdout)
