@@ -27,8 +27,9 @@ Every feature, from a fresh clone to a working system, in order: copy each block
 | [13](#step-13) | [Check that it works](#step-13), then the [use case scenarios](TRY-IT.md) | <img class="pi" src="images/platforms/salesforce.svg" alt="Salesforce" title="Salesforce" width="20" height="20"> App |
 | [14](#step-14) | [Dev and Prod pipelines](#step-14) | <img class="pi" src="images/platforms/git.svg" alt="Git and GitHub" title="Git and GitHub" width="20" height="20"> <img class="pi" src="images/platforms/aws.svg" alt="AWS" title="AWS" width="20" height="20"> GitHub + terminal |
 
-> [!NOTE]
-> About two hours, plus about 20 minutes for each board. Order and print (step 0) a few days before.
+> [!IMPORTANT]
+>
+> ### ⏱️ About 1 hour to set up + 1 hour for use cases, plus about 20 minutes for each board. Order and print (step 0) a few days before.
 
 > [!IMPORTANT]
 > **How to read a command block.** Every block starts with **Paste into your terminal** and how often to run it. Copy the whole block (the **Copy** button), paste it into the terminal in the `Cloud-Agentic-IoT` folder, and press Enter.
