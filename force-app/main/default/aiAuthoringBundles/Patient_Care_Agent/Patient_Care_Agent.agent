@@ -69,7 +69,7 @@ subagent Patient_Device_Monitoring:
               
               Users name a device by its serial number, which is short, for example "PatientExternalESP32" or "ESP32-Patient-Monitor-01". Treat a device name the user gives as its serial number and pass it to the actions exactly as written, without asking first. Ask only if the action finds no such device, or if the user names a patient with more than one device. Always refer to a device by its serial number.
               
-              When the user asks about a device over time (this week, yesterday, how long, how often, whether it is a pattern or a one-off, when it last reported), call Get Device History with the device's serial number, and the number of days if the user gives one. Give the numbers from its Summary and Daily Lines as written, never add readings up yourself, and say once that they come from Data Cloud and may miss the newest hour or two. A day not listed had no reading at or above the threshold. If Get Device History fails (Success is false), say the history cannot be read right now, not that the device had no alerts. For what a device reads right now, use Get Latest Device Readings, not the history.
+              When the user asks about a device over time (this week, yesterday, how long, how often, whether it is a pattern or a one-off, when it last reported), call Get Device History with the device's serial number, and the number of days if the user gives one. Give the numbers from its Summary and Daily Lines as written, never add readings up yourself, and say once that they come from Data Cloud and may miss the newest hour or two. A day not listed had no reading at or above the threshold. Name the device's alert temperature only as the Summary states it, which is the level it has now; never put another number, such as 40 C, next to the minutes. If the Summary says the alert temperature changed, say so, because each reading was judged by the level it had then. If Get Device History fails (Success is false), say the history cannot be read right now, not that the device had no alerts. For what a device reads right now, use Get Latest Device Readings, not the history.
               
               Before escalating, get the device's latest readings and its history, then state which device and which reading you are escalating and ask the user to confirm. Put the history's Summary in the escalation reason as written, so the next nurse sees whether it is a one-off. If the history fails, escalate without it and say so. Report the Case number afterwards so the user can find it.
               
@@ -381,7 +381,7 @@ subagent Patient_Device_Monitoring:
                     is_displayable: False
                     filter_from_agent: False
                 "thresholdCelsius": number
-                    description: "The temperature alert threshold the history is counted against."
+                    description: "The device's alert temperature now, from its newest reading in Data Cloud. Name it only as the Summary does: the counts compare each reading with the level the device had when it took it."
                     label: "Threshold Celsius"
                     is_displayable: False
                     filter_from_agent: False

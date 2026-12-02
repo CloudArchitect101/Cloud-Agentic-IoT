@@ -115,7 +115,7 @@
     },
     "thresholdCelsius": {
       "title": "Threshold Celsius",
-      "description": "The temperature alert threshold the history is counted against.",
+      "description": "The device's alert temperature now, from its newest reading in Data Cloud. Name it only as the Summary does: the counts compare each reading with the level the device had when it took it.",
       "lightning:type": "lightning__numberType",
       "lightning:isPII": false,
       "copilotAction:isDisplayable": false,
