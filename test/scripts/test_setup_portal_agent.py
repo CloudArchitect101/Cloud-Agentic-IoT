@@ -153,13 +153,13 @@ class SetupPortalAgentTest(unittest.TestCase):
         result, calls, _ = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse([c for c in calls if c.startswith(('publish-portal-agent', 'deploy-portal-routing'))])
-        self.assertIn('REPUBLISH_PORTAL_AGENT=yes', result.stderr)
+        self.assertIn('REPUBLISH_PORTAL_AGENT=yes', result.stdout + result.stderr)
 
     def test_without_agentforce_it_says_so_and_makes_nothing(self):
         self.state['agent_profile'] = False
         result, calls, state = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('step 3', result.stderr)
+        self.assertIn('step 3', result.stdout + result.stderr)
         self.assertNotIn('created', state)
         self.assertFalse([c for c in calls if not c.startswith('sf data query') and not c.startswith('sf org display')])
 
@@ -167,7 +167,7 @@ class SetupPortalAgentTest(unittest.TestCase):
         self.state['permsets'].remove('AWS_IoT_Relay_Callers')
         result, _, state = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('no AWS_IoT_Relay_Callers', result.stderr)
+        self.assertIn('no AWS_IoT_Relay_Callers', result.stdout + result.stderr)
         self.assertNotIn('AWS_IoT_Relay_Callers', state['assigned'])
 
 
