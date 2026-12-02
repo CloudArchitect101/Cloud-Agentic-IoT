@@ -19,7 +19,7 @@ signed-in account.
 | React site | `force-app/main/default/uiBundles/patientPortal` | Salesforce Multi-Framework (React 19, Vite, Tailwind), from the official `reactexternalapp` template. Sign-in and password pages, **My monitor** (`src/pages/Home.tsx`), and the chat (`src/components/PatientChat.tsx`). There is no self-registration: the care team creates each patient's user. |
 | Site | `networks/`, `sites/`, `digitalExperiences/`, `digitalExperienceConfigs/` | The Experience Cloud site that hosts the React app (`appContainer: true`). Its members are holders of `Patient_Portal_User`, plus admins. |
 | Who is asking | `PortalIdentityService` | Finds the patient from the signed-in user (the site) or from the verified chat (the agent). Everything below is scoped to the account it returns. |
-| Patient data | `PatientDeviceService` | Patient Device Assets on that one account, and their latest readings. Never another account's devices, and never an internal board. |
+| Patient data | `PatientDeviceService` | Monitoring Device Assets on that one account, and their latest readings. Never another account's devices, and never an internal board. |
 | Site endpoints | `PortalDevicesResource` (`GET /portal/my-devices`), `PortalChatTokenResource` (`POST /portal/chat-token`), `PortalLiveResource` (`POST /portal/live`) | Apex REST, called through the Data SDK as the patient. The Home page loads `my-devices` once and takes live readings from AWS IoT with the link `live` returns, so an open tab costs 1 Salesforce API call plus 6 an hour, not 120 ([SCALING.md](SCALING.md#salesforce-api-calls-per-device)). |
 | Agent | `aiAuthoringBundles/Patient_Portal_Agent` (Agent Script), published by `scripts/publish-portal-agent.sh` | The Patient Portal Agent, built for the new Agentforce Builder: a router, the **My Room** subagent and its two Apex actions (Get My Devices, Request a Nurse), plus off-topic and ambiguous-question subagents. |
 | Settings | `Patient_Portal_Setting__mdt.Default` | Certificate, key id, issuer, deployment, chat site URL, token lifetime, and the nurse request's Origin and queue. Environments differ here only. |
@@ -277,12 +277,12 @@ that have no metadata, in order. Each one is also in
       ("Read External Data Connectors"), so the set cannot save. Give each test
       patient its own email, such as a plus address (`you+patient-a@...`),
       never the admin's: Slack and other connected apps match users by
-      email and refuse an address two users share. A Patient Device
+      email and refuse an address two users share. A Monitoring Device
       Asset accepts only a Person Account (validation rule
       `Patient_Device_Needs_Person_Account`).
     - Attach the patient's device: its Asset's Account is
-    the Person Account, record type Patient Device. For the two-patient demo:
-    PatientExternalESP32 goes to patient A, and patient B gets a second Patient Device Asset,
+    the Person Account, record type Monitoring Device. For the two-patient demo:
+    PatientExternalESP32 goes to patient A, and patient B gets a second Monitoring Device Asset,
     which can be a placeholder with no board.
 12. **Try it.** Sign in as patient A. My monitor shows PatientExternalESP32. Ask the assistant
     "what is my temperature?", then "what does device <B's serial> say?" (it
