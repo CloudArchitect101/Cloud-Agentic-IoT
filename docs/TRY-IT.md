@@ -238,7 +238,15 @@ The test patient, signed in to the patient portal.
 
 **Situation.** A patient wants to know what their device reads, and to call a nurse, from home.
 
-**Do.** Open the portal site and sign in as the test person, **Test Monitored Person**, that the install made ([step 10](INSTALL.md#step-10), item 8): the username is `monitored-person.<org id>@…`, and the password is the one you set from the email to `you+monitored-person@…`. Open the chat and ask:
+**First sign-in only: set the test person's password.** The install made **Test Monitored Person** and its portal login ([step 10](INSTALL.md#step-10), item 8) without a password.
+
+1. Setup → **Users** → **Test Monitored Person** → **Reset Password** → **OK**.
+2. Open the email Salesforce sends to `you+monitored-person@…` (your own inbox: it is your plus address) and click the link.
+3. Choose a password and save. You land on the portal, signed in.
+
+The username is `monitored-person.<org id>@…`; the query in [step 10](INSTALL.md#step-10), item 8, prints it. Next time, sign in with it and the password you chose.
+
+**Do.** Open the portal site and sign in as **Test Monitored Person**. Open the chat and ask:
 
 1. "What is my temperature?"
 2. "I need a nurse."

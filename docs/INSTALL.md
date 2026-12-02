@@ -396,7 +396,7 @@ aws iam create-access-key --user-name "$CALLER"
 
 6. **CORS.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Publish the Embedded Service deployment again.
 7. **Guest user.** Step 6 already did it. Setup → **Users** → **patientPortal Site Guest User** → **Permission Set Assignments** lists `Patient_Portal_Guest_Api`.
-8. **The test person.** Step 6 already made it: your user has the role **Care Team Administrator**, and the Person Account **Test Monitored Person** (email `you+monitored-person@…`, your own plus address) has a Customer Community login holding `Patient_Portal_User` and `AWS_IoT_Relay_Callers`. Salesforce emailed that plus address a link: open it and set the login's password.
+8. **The test person.** Step 6 already made it: your user has the role **Care Team Administrator**, and the Person Account **Test Monitored Person** (email `you+monitored-person@…`, your own plus address) has a Customer Community login holding `Patient_Portal_User` and `AWS_IoT_Relay_Callers`. It has no password yet: you set one in [use case scenario 7](TRY-IT.md#scenario-7), the first time it signs in.
 
    **Paste into your terminal.** It lists the login (run `scripts/setup-sample-person.sh "$NAME"` first if step 6 named something to turn on).
 
@@ -406,7 +406,7 @@ aws iam create-access-key --user-name "$CALLER"
    ```
 
 > [!TIP]
-> **Check before you go on.** The query lists one user with profile Customer Community User, and you set its password from the email. Signing in and chatting as the test person is [use case scenario 7](TRY-IT.md#scenario-7).
+> **Check before you go on.** The query lists one user with profile Customer Community User. Setting its password, signing in and chatting as the test person is [use case scenario 7](TRY-IT.md#scenario-7).
 
 [← 9. Data Cloud](#step-9) · [Step map](#step-map) · [11. MCP servers →](#step-11) · [Why: Detailed guide, step 10](INSTALL-GUIDE.md#step-10)
 
