@@ -120,6 +120,7 @@
     const m = p && p.innerHTML.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/);
     if (!m) continue;
     p.innerHTML = p.innerHTML.slice(m[0].length);
+    if (!p.textContent.trim()) p.remove(); // the marker stood alone, e.g. above a heading
     const kind = m[1].toLowerCase();
     q.classList.add("callout", kind === "warning" || kind === "caution" ? "warning" : "note");
     q.insertAdjacentHTML("afterbegin", `<div class="callout-title">${m[1][0] + m[1].slice(1).toLowerCase()}</div>`);
