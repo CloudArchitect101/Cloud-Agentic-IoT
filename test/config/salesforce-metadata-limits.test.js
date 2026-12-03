@@ -50,6 +50,32 @@ test('every Lightning page description fits in 255 characters', () => {
   }
 });
 
+// Dec 3: a fresh deploy failed on 1 of 446 components, "Validation rule
+// description cannot be longer than 255 characters long", on
+// Asset.Serial_Number_Required (PR #120). Validation rules and record types
+// cap their description at 255, and a validation rule's error message too.
+test('every validation rule and record type description, and every error message, fits in 255 characters', () => {
+  const objects = path.join(root, 'force-app/main/default/objects');
+  let checked = 0;
+  for (const object of fs.readdirSync(objects)) {
+    for (const [folder, tags] of [['validationRules', ['description', 'errorMessage']], ['recordTypes', ['description']]]) {
+      const dir = path.join(objects, object, folder);
+      if (!fs.existsSync(dir)) continue;
+      for (const name of fs.readdirSync(dir)) {
+        const text = fs.readFileSync(path.join(dir, name), 'utf8');
+        for (const tag of tags) {
+          const match = text.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+          if (!match) continue;
+          const length = unescapeXml(match[1]).length;
+          assert.ok(length <= 255, `${object}/${folder}/${name}: ${tag} is ${length} characters, the maximum is 255`);
+          checked++;
+        }
+      }
+    }
+  }
+  assert.ok(checked > 0, 'found validation rules or record types to check');
+});
+
 test('every Trusted URL description fits in 255 characters', () => {
   const files = filesUnder(path.join(metadata, 'cspTrustedSites'), '.cspTrustedSite-meta.xml');
   assert.ok(files.length > 0, 'no Trusted URLs found');
