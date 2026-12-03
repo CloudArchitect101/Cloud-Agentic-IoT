@@ -2,7 +2,7 @@
 
 `scripts/deploy-integration-app.sh` deploys these files once per org (Quick Install Guide, step 5c, and again from `scripts/install.sh`):
 
-- `externalClientApps/`: the app, `Cloud Agentic IoT Integration`.
+- `externalClientApps/`: the app, `Cloud Agentic IoT Integration`. Salesforce requires a contact email on it; the script adds the email of the user the CLI deploys as, so the template holds none.
 - `extlClntAppOauthSettings/`: OAuth on, scopes `api` and `refresh_token, offline_access`.
 - `extlClntAppOauthPolicies/`: only holders of `Device_Integration` may sign in (Admin approved users are pre-authorized). Deployed once that permission set exists, after the first Salesforce deploy.
 
