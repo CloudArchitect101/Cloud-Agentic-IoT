@@ -380,25 +380,40 @@ public with sharing class DeviceHistoryAgentAction {
             parts.add(res.daysWithAlerts == 0
                 ? period + ': no reading at or above its alert temperature.'
                 : period + ': at or above its alert temperature on ' + res.daysWithAlerts
-                    + (res.daysWithAlerts == 1 ? ' day' : ' days') + ', about ' + round(res.minutesAtOrAbove) + ' minutes in all'
+                    + (res.daysWithAlerts == 1 ? ' day' : ' days') + daysNamed(res.dailyLines) + ', about ' + round(res.minutesAtOrAbove) + ' minutes in all'
                     + (res.highestTemperature == null ? '' : ', the highest of those at-or-above readings '
-                        + celsius(res.highestTemperature) + ' (not the highest reading of the period)') + '.'
-                    + (res.last24hHighest != null && res.highestTemperature != null && res.last24hHighest > res.highestTemperature
-                        ? ' These daily totals refresh about every 6 hours, so the newest hours are not in them yet.' : ''));
+                        + celsius(res.highestTemperature) + ' (not the highest reading of the period)') + '.');
         }
         if (!failed.contains('last 24 hours')) {
             parts.add(res.last24hReadings == null || res.last24hReadings == 0
                 ? 'No readings in the last 24 hours.'
-                : 'Last 24 hours: ' + res.last24hReadings + ' readings, about ' + round(res.last24hMinutesAtOrAbove)
+                : 'Last 24 hours (a rolling window since ' + current().addHours(-24).formatGmt('yyyy-MM-dd HH:mm')
+                    + ' UTC, not only today): ' + res.last24hReadings + ' readings, about ' + round(res.last24hMinutesAtOrAbove)
                     + ' minutes at or above ' + (levelBefore == null ? threshold
                         : 'the alert temperature each reading had (' + levelBefore + ' or ' + levelNow + ')')
-                    + (res.last24hHighest == null ? '' : ', highest reading ' + celsius(res.last24hHighest)) + '.');
+                    + (res.last24hHighest == null ? '' : ', highest reading of any kind ' + celsius(res.last24hHighest)
+                        + ' (a reading below the alert temperature it had then is not an alert)') + '.');
         }
         parts.add(res.lastReadingAt == null
             ? 'Data Cloud holds no reading for this device.'
             : 'Newest reading in Data Cloud: ' + res.lastReadingAt.formatGmt('yyyy-MM-dd HH:mm') + ' UTC ('
                 + ago(res.lastReadingAgeMinutes) + ').');
         return String.join(parts, ' ');
+    }
+
+    /** The dates of the days at or above, from the daily lines: " (2026-12-02, 2026-11-30)". */
+    @TestVisible
+    private static String daysNamed(String dailyLines) {
+        if (String.isBlank(dailyLines)) {
+            return '';
+        }
+        List<String> dates = new List<String>();
+        for (String line : dailyLines.split('\n')) {
+            if (line.length() >= 10) {
+                dates.add(line.left(10));
+            }
+        }
+        return dates.isEmpty() ? '' : ' (' + String.join(dates, ', ') + ')';
     }
 
     private static String celsius(Decimal value) {
