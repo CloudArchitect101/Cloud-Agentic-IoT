@@ -393,7 +393,7 @@ aws iam create-access-key --user-name "$CALLER"
    scripts/set-portal-chat-url.sh "$NAME" "$CHAT_SITE_URL"
    ```
 
-4. **CORS.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Publish the Embedded Service deployment again.
+4. **CORS and framing.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Then Setup → **Sites** → the deployment's `ESW_…` site (its **Site Endpoint**) → **Trusted Domains for Inline Frames** → **Add Domain**: `<your My Domain>.my.site.com` (no `https://`), so the chat window may open inside the portal. Then **All Sites** → that site → **Builder** → **Publish**, and publish the Embedded Service deployment again.
 5. **Check it.** Read-only: it names anything still missing and the command or Setup page that fixes it.
 
    **Paste into your terminal.**

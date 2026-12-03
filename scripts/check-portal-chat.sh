@@ -125,6 +125,29 @@ if [ -n "$site_url" ]; then
   fi
 fi
 
+# 1d. The chat site lets the portal frame it. Enhanced Chat draws its window
+#     in a frame of the ESW site, and that site sends a frame-ancestors list
+#     built from its own "Trusted Domains for Inline Frames". A new ESW site
+#     lists only Salesforce's own domains, so the portal's frame is refused and
+#     no button shows (docs/TROUBLESHOOTING.md, Dec 2).
+if [ -n "$site_url" ] && [ -n "$origin" ]; then
+  frame_headers=$(mktemp)
+  fcode=$(curl -sS -o /dev/null -D "$frame_headers" -w '%{http_code}' "$site_url/" 2>/dev/null || echo 000)
+  ancestors=$(tr -d '\r' < "$frame_headers" | awk -F': ' 'tolower($1) == "content-security-policy" {print $2}' \
+              | tr ';' '\n' | sed -E 's/^ +//' | awk '$1 == "frame-ancestors"' | tail -1)
+  rm -f "$frame_headers"
+  host="${origin#https://}"
+  if [ "$fcode" = 000 ] || [ "${fcode:0:1}" != 2 ]; then
+    unknown "who may frame the chat site ($site_url/ answered HTTP $fcode)"
+  elif [ -z "$ancestors" ]; then
+    ok "the chat site can be framed by the portal"
+  elif [[ " $ancestors " == *" $host "* || " $ancestors " == *" $origin "* || " $ancestors " == *" * "* || " $ancestors " == *" $origin/ "* ]]; then
+    ok "the chat site can be framed by the portal ($host)"
+  else
+    miss "the portal's domain in the chat site's frame list: it allows only '${ancestors#frame-ancestors }'. Setup -> Sites -> the deployment's ESW site -> Trusted Domains for Inline Frames -> Add Domain -> $host, then Builder -> Publish (step 10.4)"
+  fi
+fi
+
 # 2. The certificate the portal signs the patient's token with (step 10.2).
 certs=$(query "SELECT DeveloperName FROM Certificate WHERE DeveloperName = '$CERT'" --use-tooling-api)
 if [ "$certs" = error ]; then unknown "certificate $CERT"

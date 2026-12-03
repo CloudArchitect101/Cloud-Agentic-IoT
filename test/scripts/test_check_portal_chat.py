@@ -60,6 +60,13 @@ FAKE_CURL = textwrap.dedent(r'''
         # The chat script itself: "<status> <content type>".
         sys.stdout.write(state['script']); sys.exit(0)
     headers = args[args.index('-D') + 1]
+    if not any(a.startswith('Origin:') for a in args):
+        # The chat site's own page: who may frame it.
+        with open(headers, 'w') as f:
+            f.write('HTTP/1.1 200\r\n')
+            if state.get('frame_ancestors'):
+                f.write("Content-Security-Policy: default-src 'self'; frame-ancestors %s; base-uri 'self'\r\n" % state['frame_ancestors'])
+        sys.stdout.write('200'); sys.exit(0)
     with open(headers, 'w') as f:
         f.write('HTTP/1.1 %s\r\n' % state['config_status'])
         if state.get('allow_origin'):
@@ -85,6 +92,7 @@ def healthy():
         'script': '200 application/javascript',
         'config_status': 200,
         'allow_origin': HOST,
+        'frame_ancestors': 'acme-dev-ed.develop.my.salesforce.com acme-dev-ed.develop.my.site.com',
     }
 
 
@@ -165,6 +173,23 @@ class CheckPortalChatTest(unittest.TestCase):
         script_call = [c for c in self.calls() if c.startswith('curl ') and '-D' not in c][0]
         self.assertIn(f'{HOST}/{OWN}/assets/js/bootstrap.min.js', script_call)
 
+    def test_a_chat_site_that_refuses_the_portal_frame_is_caught_with_the_fix(self):
+        # Dec 2: the right site, published, but its Trusted Domains for Inline
+        # Frames held only Salesforce's own domains, so the chat frame was refused.
+        self.state['frame_ancestors'] = ('acme-dev-ed.develop.my.salesforce.com *.acme-dev-ed.develop.my.salesforce.com '
+                                         'acme-dev-ed--c.develop.vf.force.com')
+        result = self.run_check('my-org')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Trusted Domains for Inline Frames -> Add Domain -> acme-dev-ed.develop.my.site.com', result.stdout)
+        frame_call = [c for c in self.calls() if c.startswith('curl ') and '-D' in c and 'Origin:' not in c][0]
+        self.assertIn(f'{HOST}/{OWN}/', frame_call)
+
+    def test_a_chat_site_without_a_frame_list_is_fine(self):
+        self.state['frame_ancestors'] = None
+        result = self.run_check('my-org')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('can be framed by the portal', result.stdout)
+
     def test_blank_chat_url_names_the_script(self):
         self.state['answers']['SELECT Chat_Site_Url__c'][0]['Chat_Site_Url__c'] = None
         result = self.run_check('my-org')
@@ -191,7 +216,7 @@ class CheckPortalChatTest(unittest.TestCase):
 
     def test_config_asked_from_the_portal_origin_with_the_15_character_org_id(self):
         self.run_check('my-org')
-        curl = [c for c in self.calls() if c.startswith('curl ') and '-D' in c][0]
+        curl = [c for c in self.calls() if c.startswith('curl ') and 'Origin:' in c][0]
         self.assertIn(f'Origin: {HOST}', curl)
         self.assertIn('orgId=00Dg7000001AbCd&', curl)
         self.assertIn('https://acme-dev-ed.develop.my.salesforce-scrt.com/embeddedservice/v1/embedded-service-config', curl)
