@@ -136,14 +136,14 @@ if [ -z "${SF_INTEGRATION_JWT_KEY_FILE:-}" ] && [ -z "${SF_INTEGRATION_JWT_KEY:-
   fi
 fi
 
-# The Integration External Client App (docs/INSTALL.md, step 6): the app and
-# its OAuth settings now; its policy after the Salesforce deploy, below.
+# The Integration External Client App (docs/INSTALL.md, step 6): the app now,
+# its OAuth in Setup (the note below); its policy after the Salesforce deploy.
 "$scripts/deploy-integration-app.sh" "$org" \
   || warn "The Integration External Client App did not deploy: see above, then run scripts/deploy-integration-app.sh $org"
 if [ -z "${SF_INTEGRATION_CONSUMER_KEY:-}" ]; then
   have_key=$(aws ssm get-parameter --name "/$PROJECT/salesforce/consumer-key" --query Parameter.Value --output text 2>/dev/null || true)
   if [ -z "$have_key" ] || [ "$have_key" = placeholder ]; then
-    note "Before the consumer key question below: Setup > External Client App Manager > Cloud Agentic IoT Integration > Settings > OAuth Settings > Edit: Callback URL http://localhost:1717/OauthRedirect, tick Enable JWT Bearer Flow, upload scripts/server-integration.crt, Save. Then Consumer Key and Secret: copy the Consumer Key and paste it below."
+    note "Before the consumer key question below: Setup > External Client App Manager > Cloud Agentic IoT Integration > Settings > OAuth Settings > Edit: tick Enable OAuth, Callback URL http://localhost:1717/OauthRedirect, scopes Manage user data via APIs (api) and Perform requests at any time (refresh_token, offline_access), tick Enable JWT Bearer Flow, upload scripts/server-integration.crt, Save. Then Consumer Key and Secret: copy the Consumer Key and paste it below."
   fi
 fi
 

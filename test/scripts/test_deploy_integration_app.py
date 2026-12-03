@@ -82,11 +82,13 @@ class DeployIntegrationAppTest(unittest.TestCase):
     def test_a_new_org_gets_the_app_and_oauth_and_the_policy_waits(self):
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.deployed(), ['externalClientApps/%s.eca' % APP,
-                                           'extlClntAppOauthSettings/%s_oauth.ecaOauth' % APP, 'package.xml'])
+        # Only the app: a new org refuses OAuth settings without the global
+        # OAuth settings file ("Enter an OAuth link ..."), so OAuth is set in Setup.
+        self.assertEqual(self.deployed(), ['externalClientApps/%s.eca' % APP, 'package.xml'])
         package = open(os.path.join(self.state_dir, 'deployed', 'package.xml')).read()
         self.assertIn('<members>%s</members><name>ExternalClientApplication</name>' % APP, package)
         self.assertNotIn('Policies', package)
+        self.assertNotIn('ExtlClntAppOauthSettings', package)
         self.assertIn('waits for Device_Integration', result.stdout)
 
     def test_the_app_gets_the_deploying_users_email_as_its_contact(self):
@@ -134,7 +136,7 @@ class DeployIntegrationAppTest(unittest.TestCase):
     def test_a_new_org_with_the_set_gets_everything_at_once(self):
         self.state['has_set'] = True
         self.run_script()
-        self.assertEqual(len(self.deployed()), 4)
+        self.assertEqual(len(self.deployed()), 3)
 
     def test_dry_run_and_an_org_that_does_not_answer(self):
         self.run_script('--dry-run')
@@ -168,9 +170,17 @@ class TemplatesTest(unittest.TestCase):
         self.assertIn('<commaSeparatedPermissionSet>Device_Integration</commaSeparatedPermissionSet>', policy)
         self.assertTrue(os.path.exists(os.path.join(REPO, 'force-app/main/default/permissionsets/Device_Integration.permissionset-meta.xml')))
 
-    def test_scopes_are_api_and_refresh_token_only(self):
-        oauth = self.read('extlClntAppOauthSettings/%s_oauth.ecaOauth' % APP)
-        self.assertIn('<commaSeparatedOauthScopes>Api, RefreshToken</commaSeparatedOauthScopes>', oauth)
+    def test_no_oauth_settings_file_to_deploy(self):
+        self.assertFalse(os.path.exists(os.path.join(SRC, 'extlClntAppOauthSettings')))
+
+    def test_the_setup_step_turns_oauth_on_with_api_and_refresh_token_scopes(self):
+        for path in ('scripts/install.sh', 'docs/INSTALL.md'):
+            with open(os.path.join(REPO, path)) as f:
+                text = f.read()
+            for words in ('Enable OAuth', 'Manage user data via APIs (api)',
+                          'Perform requests at any time (refresh_token, offline_access)',
+                          'Enable JWT Bearer Flow', 'http://localhost:1717/OauthRedirect'):
+                self.assertIn(words, text, path)
 
 
 if __name__ == '__main__':

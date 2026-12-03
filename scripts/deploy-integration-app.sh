@@ -6,8 +6,10 @@
 #
 #   scripts/deploy-integration-app.sh <org alias> [--dry-run]
 #
-# 1. The app and its OAuth settings (scopes api, refresh_token), when the org
-#    has no app named Cloud_Agentic_IoT_Integration. An app that exists, made
+# 1. The app, when the org has no app named Cloud_Agentic_IoT_Integration.
+#    Its OAuth (scopes, callback URL, JWT certificate) is turned on in Setup:
+#    a new org refuses OAuth settings deployed without the global OAuth
+#    settings file, and that file needs consumer-secret access by Metadata API. An app that exists, made
 #    here or in Setup, is never redeployed, so the JWT certificate added to it
 #    by hand stays.
 # 2. Its policy (only holders of Device_Integration, pre-authorized), once the
@@ -49,7 +51,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 members=""
 if [ "$has_app" = false ]; then
-  mkdir -p "$work/externalClientApps" "$work/extlClntAppOauthSettings"
+  mkdir -p "$work/externalClientApps"
   # The email comes from the org's User record: `sf org display user` leaves it
   # out on some CLI versions, so it isn't used.
   me=$(sf org display --target-org "$ORG" --json 2>/dev/null | jq -r '.result.username // empty' 2>/dev/null || true)
@@ -64,9 +66,7 @@ if [ "$has_app" = false ]; then
   eca=$(<"$SRC/externalClientApps/$APP.eca")
   printf '%s\n' "${eca/<description>/<contactEmail>$email</contactEmail>
     <description>}" > "$work/externalClientApps/$APP.eca"
-  cp "$SRC/extlClntAppOauthSettings/${APP}_oauth.ecaOauth" "$work/extlClntAppOauthSettings/"
   members+="    <types><members>$APP</members><name>ExternalClientApplication</name></types>
-    <types><members>${APP}_oauth</members><name>ExtlClntAppOauthSettings</name></types>
 "
 fi
 if [ "$sets" != "0" ]; then

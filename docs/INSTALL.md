@@ -230,7 +230,7 @@ Then the app: at [api.slack.com/apps](https://api.slack.com/apps) → **Create N
 SF_TARGET_ORG="$NAME" DATA_CLOUD_READER_USER=cloud-agentic-iot-data-cloud-reader scripts/install.sh Dev
 ```
 
-When it asks for the **consumer key**: Setup → **External Client App Manager** → **Cloud Agentic IoT Integration** → **Settings** → **OAuth Settings** → **Edit**: Callback URL `http://localhost:1717/OauthRedirect`, tick **Enable JWT Bearer Flow**, upload `scripts/server-integration.crt` → **Save**. Then **Consumer Key and Secret**: copy the **Consumer Key** and paste it. When it asks for the **Slack signing secret**, paste the one from step 5.
+When it asks for the **consumer key**: Setup → **External Client App Manager** → **Cloud Agentic IoT Integration** → **Settings** → **OAuth Settings** → **Edit**: tick **Enable OAuth**, Callback URL `http://localhost:1717/OauthRedirect`, scopes **Manage user data via APIs (api)** and **Perform requests at any time (refresh_token, offline_access)**, tick **Enable JWT Bearer Flow**, upload `scripts/server-integration.crt` → **Save**. Then **Consumer Key and Secret**: copy the **Consumer Key** and paste it. When it asks for the **Slack signing secret**, paste the one from step 5.
 
 Then:
 
