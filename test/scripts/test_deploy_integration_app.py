@@ -30,6 +30,8 @@ FAKE_SF = textwrap.dedent(r'''
         apps = [{'fullName': a} for a in state['apps']]
         # The CLI answers one object, not a list, when there is only one.
         print(json.dumps({'result': apps[0] if len(apps) == 1 else apps})); sys.exit(0)
+    if args[:3] == ['org', 'display', 'user']:
+        print(json.dumps({'result': {'username': 'admin@example.com', 'email': state.get('email')}})); sys.exit(0)
     if args[:2] == ['data', 'query']:
         print(json.dumps({'result': {'totalSize': 1 if state['has_set'] else 0}})); sys.exit(0)
     if args[:3] == ['project', 'deploy', 'start']:
@@ -51,7 +53,7 @@ class DeployIntegrationAppTest(unittest.TestCase):
         with open(sf, 'w') as f:
             f.write(FAKE_SF)
         os.chmod(sf, 0o755)
-        self.state = {'apps': [], 'has_set': False}
+        self.state = {'apps': [], 'has_set': False, 'email': 'admin@example.com'}
 
     def run_script(self, *extra):
         with open(os.path.join(self.state_dir, 'state.json'), 'w') as f:
@@ -78,6 +80,35 @@ class DeployIntegrationAppTest(unittest.TestCase):
         self.assertIn('<members>%s</members><name>ExternalClientApplication</name>' % APP, package)
         self.assertNotIn('Policies', package)
         self.assertIn('waits for Device_Integration', result.stdout)
+
+    def test_the_app_gets_the_deploying_users_email_as_its_contact(self):
+        # A new org refuses the app without one: "Enter a valid contact email address."
+        self.state['email'] = 'owner.name+iot@example.co.uk'
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        eca = open(os.path.join(self.state_dir, 'deployed', 'externalClientApps', '%s.eca' % APP)).read()
+        self.assertIn('<contactEmail>owner.name+iot@example.co.uk</contactEmail>', eca)
+        self.assertLess(eca.index('<contactEmail>'), eca.index('<description>'))
+        self.assertEqual(eca.count('<description>'), 1)
+        self.assertNotIn('<contactEmail>', self.read_template())
+
+    def test_no_usable_email_stops_before_anything_deploys(self):
+        for bad in (None, '', 'not-an-email', 'a@b', 'x<y>@example.com'):
+            self.state['email'] = bad
+            result = self.run_script()
+            self.assertNotEqual(result.returncode, 0, bad)
+            self.assertIn('contact email', result.stderr + result.stdout, bad)
+            self.assertIsNone(self.deployed(), bad)
+
+    def test_an_existing_app_needs_no_email(self):
+        self.state.update(apps=[APP], has_set=True, email=None)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse([c for c in self.calls() if c.startswith('org display user')])
+
+    def read_template(self):
+        with open(os.path.join(SRC, 'externalClientApps', '%s.eca' % APP)) as f:
+            return f.read()
 
     def test_after_the_deploy_the_policy_goes_in_and_the_existing_app_is_left_alone(self):
         self.state.update(apps=[APP], has_set=True)

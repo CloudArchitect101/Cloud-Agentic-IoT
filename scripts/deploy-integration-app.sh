@@ -14,6 +14,9 @@
 #    org has that permission set: on a new org that is after the first
 #    Salesforce deploy, so scripts/install.sh runs this again.
 #
+# The app's contact email (Salesforce refuses the app without one) is the
+# email of the user the CLI deploys as, read from the org, so nobody types it.
+#
 # The JWT certificate, callback URL and consumer key are left to Setup: see
 # salesforce-templates/integration-app/README.md for why.
 
@@ -47,7 +50,12 @@ trap 'rm -rf "$work"' EXIT
 members=""
 if [ "$has_app" = false ]; then
   mkdir -p "$work/externalClientApps" "$work/extlClntAppOauthSettings"
-  cp "$SRC/externalClientApps/$APP.eca" "$work/externalClientApps/"
+  email=$(sf org display user --target-org "$ORG" --json 2>/dev/null | jq -r '.result.email // empty' 2>/dev/null || true)
+  [[ "$email" =~ ^[^@[:space:]\<\>\&\|]+@[^@[:space:]\<\>\&\|]+\.[^@[:space:]\<\>\&\|]+$ ]] \
+    || die "Could not read a valid email for the user $ORG deploys as (sf org display user --target-org $ORG), and Salesforce needs one as the app's contact email. Set an email on that user in Setup, then run this again."
+  eca=$(<"$SRC/externalClientApps/$APP.eca")
+  printf '%s\n' "${eca/<description>/<contactEmail>$email</contactEmail>
+    <description>}" > "$work/externalClientApps/$APP.eca"
   cp "$SRC/extlClntAppOauthSettings/${APP}_oauth.ecaOauth" "$work/extlClntAppOauthSettings/"
   members+="    <types><members>$APP</members><name>ExternalClientApplication</name></types>
     <types><members>${APP}_oauth</members><name>ExtlClntAppOauthSettings</name></types>
@@ -72,7 +80,7 @@ $members    <version>67.0</version>
 XML
 
 step "The Integration External Client App in $ORG${DRY:+ (dry run)}"
-if [ "$has_app" = true ]; then echo "  the app exists: only its policy"; fi
+if [ "$has_app" = true ]; then echo "  the app exists: only its policy"; else echo "  contact email: $email (the user the CLI deploys as)"; fi
 # shellcheck disable=SC2086  # DRY is empty or one flag
 sf project deploy start --metadata-dir "$work" --target-org "$ORG" --test-level NoTestRun --wait 10 $DRY
 if [ "$sets" = "0" ]; then
