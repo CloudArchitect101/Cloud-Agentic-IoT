@@ -381,7 +381,7 @@ aws iam create-access-key --user-name "$CALLER"
    ```
 
    Then Setup → **Enhanced Chat User Verification** → **JSON Web Keys** → **New Key**: upload `~/Downloads/patient-portal-chat-key.json`. Then **JSON Web Keysets** → **New Keyset**: name `Patient_Portal_Keyset`, issuer `cloud-agentic-iot-patient-portal`, add the key. In **Messaging Settings**, open the channel: tick **Add User Verification**, save, then **User Verification Configuration** → **New** → `Patient_Portal_Keyset`.
-3. **The site's chat link.** From the deployment's code snippet, copy the site URL (it holds `ESW`).
+3. **The site's chat link.** Open the deployment `Patient_Portal_Chat` → **Install Code Snippet**, and copy the site URL (it holds `ESW` and matches the deployment's **Site Endpoint**). Copy it from this snippet only: a failed Save in item 1 can leave other `ESW…` sites, and those don't show the chat.
 
    **Fill in first:**
    - `CHAT_SITE_URL='<the site URL>'`: the URL you just copied. Example: `CHAT_SITE_URL='https://yourdomain.my.site.com/ESWPatientPortalChat1700000000000'`.
@@ -393,10 +393,17 @@ aws iam create-access-key --user-name "$CALLER"
    scripts/set-portal-chat-url.sh "$NAME" "$CHAT_SITE_URL"
    ```
 
-4. **CORS.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Publish the Embedded Service deployment again.
+4. **CORS and framing.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Then Setup → **Sites** → the deployment's `ESW_…` site (its **Site Endpoint**) → **Trusted Domains for Inline Frames** → **Add Domain**: `<your My Domain>.my.site.com` (no `https://`), so the chat window may open inside the portal. Then **All Sites** → that site → **Builder** → **Publish**, and publish the Embedded Service deployment again.
+5. **Check it.** Read-only: it names anything still missing and the command or Setup page that fixes it.
+
+   **Paste into your terminal.**
+
+   ```bash
+   scripts/check-portal-chat.sh "$NAME"
+   ```
 
 > [!TIP]
-> **Check before you go on.** The deployment is published, its channel routes with `Route_Patient_Portal_Chat`, and the portal site's CORS entry is saved. Signing in and chatting as the test person is [use case scenario 7](TRY-IT.md#scenario-7).
+> **Check before you go on.** `check-portal-chat.sh` printed no MISSING line, and the channel routes with `Route_Patient_Portal_Chat`. Signing in and chatting as the test person is [use case scenario 7](TRY-IT.md#scenario-7).
 
 [← 9. Data Cloud](#step-9) · [Step map](#step-map) · [11. MCP servers →](#step-11) · [Why: Detailed guide, step 10](INSTALL-GUIDE.md#step-10)
 
