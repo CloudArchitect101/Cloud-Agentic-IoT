@@ -50,9 +50,17 @@ trap 'rm -rf "$work"' EXIT
 members=""
 if [ "$has_app" = false ]; then
   mkdir -p "$work/externalClientApps" "$work/extlClntAppOauthSettings"
-  email=$(sf org display user --target-org "$ORG" --json 2>/dev/null | jq -r '.result.email // empty' 2>/dev/null || true)
+  # The email comes from the org's User record: `sf org display user` leaves it
+  # out on some CLI versions, so it isn't used.
+  me=$(sf org display --target-org "$ORG" --json 2>/dev/null | jq -r '.result.username // empty' 2>/dev/null || true)
+  email=""
+  if [ -n "$me" ]; then
+    email=$(sf data query --target-org "$ORG" --json \
+      --query "SELECT Email FROM User WHERE Username = '${me//\'/}'" 2>/dev/null \
+      | jq -r '.result.records[0].Email // empty' 2>/dev/null || true)
+  fi
   [[ "$email" =~ ^[^@[:space:]\<\>\&\|]+@[^@[:space:]\<\>\&\|]+\.[^@[:space:]\<\>\&\|]+$ ]] \
-    || die "Could not read a valid email for the user $ORG deploys as (sf org display user --target-org $ORG), and Salesforce needs one as the app's contact email. Set an email on that user in Setup, then run this again."
+    || die "Could not read a valid email for ${me:-the user $ORG deploys as} (its User record in $ORG), and Salesforce needs one as the app's contact email. Set an email on that user in Setup, then run this again."
   eca=$(<"$SRC/externalClientApps/$APP.eca")
   printf '%s\n' "${eca/<description>/<contactEmail>$email</contactEmail>
     <description>}" > "$work/externalClientApps/$APP.eca"

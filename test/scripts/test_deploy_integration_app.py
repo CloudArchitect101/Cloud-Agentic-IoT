@@ -31,7 +31,15 @@ FAKE_SF = textwrap.dedent(r'''
         # The CLI answers one object, not a list, when there is only one.
         print(json.dumps({'result': apps[0] if len(apps) == 1 else apps})); sys.exit(0)
     if args[:3] == ['org', 'display', 'user']:
-        print(json.dumps({'result': {'username': 'admin@example.com', 'email': state.get('email')}})); sys.exit(0)
+        # Some CLI versions (2.145.6 on Dec 3) leave the email out, so it must not be relied on.
+        print(json.dumps({'result': {'username': 'admin@example.com'}})); sys.exit(0)
+    if args[:2] == ['org', 'display']:
+        print(json.dumps({'result': {'username': 'admin@example.com', 'id': '00D000000000001'}})); sys.exit(0)
+    if args[:2] == ['data', 'query'] and 'FROM User' in opt('--query'):
+        assert "Username = 'admin@example.com'" in opt('--query'), opt('--query')
+        email = state.get('email')
+        records = [{'Email': email}] if email is not None else []
+        print(json.dumps({'result': {'totalSize': len(records), 'records': records}})); sys.exit(0)
     if args[:2] == ['data', 'query']:
         print(json.dumps({'result': {'totalSize': 1 if state['has_set'] else 0}})); sys.exit(0)
     if args[:3] == ['project', 'deploy', 'start']:
@@ -104,7 +112,7 @@ class DeployIntegrationAppTest(unittest.TestCase):
         self.state.update(apps=[APP], has_set=True, email=None)
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse([c for c in self.calls() if c.startswith('org display user')])
+        self.assertFalse([c for c in self.calls() if 'FROM User' in c])
 
     def read_template(self):
         with open(os.path.join(SRC, 'externalClientApps', '%s.eca' % APP)) as f:
