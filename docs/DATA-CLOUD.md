@@ -267,8 +267,13 @@ reads the two insights and the raw readings, so a nurse can ask:
 | --- | --- | --- |
 | "Has PatientExternalESP32 been running hot this week, or is today a one-off?" | Escalate now, or recheck the device first | SOP-WARD-001 |
 | "How long was PatientExternalESP32 at or above its alert temperature yesterday?" | What goes into the shift handover | SOP-WARD-006 |
-| "When did CompanyInternalESP32 last send anything?" | Treat it as a device fault, not a quiet patient | SOP-WARD-003 |
 | "Create a Case for PatientExternalESP32" | The Case reason carries the history's summary line | SOP-WARD-001 |
+
+"When did CompanyInternalESP32 last send anything?" is not a history question:
+the agent answers it from **Get Latest Device Readings**' Contact Summary,
+which reads the connection AWS IoT reports for every board. The ticket gauge
+is an Internal Device with no sensor, so Data Cloud never holds a reading of
+it; Get Device History says so for an Internal Device and sends no query.
 
 For one device it sends three Data Cloud ANSI SQL queries
 (`ConnectApi.CdpQuery`, through the same `Querier` the Home page's value card
