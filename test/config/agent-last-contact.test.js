@@ -78,3 +78,20 @@ test('Online and Offline come from the connection AWS IoT reports', () => {
   assert.match(readingsApex, /DeviceConnectionService\.OFFLINE/);
   assert.match(readingsApex, /about 45 seconds/);
 });
+
+// Dec 3, after #126: "Has PatientExternalESP32 been running hot this week,
+// or is today a one-off?" got "only today ... highest 32.3 C". The minutes
+// at or above were all on Dec 2 (the Home card agreed), and 32.3 C was a
+// reading below the 40 C level it had then. The Summary now names the days
+// and the 24-hour window, and the agent may not turn either into "today".
+test('history days are named by date, the 24 hours are not "today", and the highest reading is not an alert', () => {
+  const topic = monitoringInstructions();
+  assert.match(topic, /never say today unless one of those dates is today/);
+  assert.match(topic, /the last 24 hours is a rolling window/);
+  assert.match(topic, /call a reading elevated only through the minutes at or above, never from the highest reading/);
+  const history = fs.readFileSync(path.join(metadata, 'classes/DeviceHistoryAgentAction.cls'), 'utf8');
+  assert.match(history, /daysNamed\(res\.dailyLines\)/);
+  assert.match(history, /a rolling window since/);
+  assert.match(history, /highest reading of any kind/);
+  assert.doesNotMatch(history, /newest hours are not in them yet/, 'that note blamed a lag for a reading below its level');
+});

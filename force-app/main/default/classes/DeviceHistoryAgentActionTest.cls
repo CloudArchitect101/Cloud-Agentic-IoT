@@ -127,8 +127,9 @@ private class DeviceHistoryAgentActionTest {
         Assert.areEqual('2026-11-27: about 10 minutes at or above its alert temperature (20 readings), highest of them 31.2 C\n'
             + '2026-11-25: about 35 minutes at or above its alert temperature (70 readings), highest of them 33.0 C', res.dailyLines);
         Assert.areEqual('PatientExternalESP32 alert temperature: 30.0 C. '
-            + 'Last 7 days: at or above its alert temperature on 2 days, about 45 minutes in all, the highest of those at-or-above readings 33.0 C (not the highest reading of the period). '
-            + 'Last 24 hours: 2880 readings, about 10 minutes at or above 30.0 C, highest reading 31.2 C. '
+            + 'Last 7 days: at or above its alert temperature on 2 days (2026-11-27, 2026-11-25), about 45 minutes in all, the highest of those at-or-above readings 33.0 C (not the highest reading of the period). '
+            + 'Last 24 hours (a rolling window since 2026-11-26 18:00 UTC, not only today): 2880 readings, about 10 minutes at or above 30.0 C, '
+            + 'highest reading of any kind 31.2 C (a reading below the alert temperature it had then is not an alert). '
             + 'Newest reading in Data Cloud: 2026-11-27 17:30 UTC (30 minutes ago).', res.summary);
         Assert.areEqual(DeviceHistoryAgentAction.NOTICE, res.notice);
     }
@@ -206,9 +207,9 @@ private class DeviceHistoryAgentActionTest {
         Assert.areEqual(22.0, res.thresholdCelsius, 'the level now, not the day\'s highest');
         Assert.areEqual('PatientExternalESP32 alert temperature: 22.0 C now; it was 40.0 C earlier in the last 24 hours. '
             + 'Each reading is counted against the level it had when it was taken. '
-            + 'Last 7 days: at or above its alert temperature on 1 day, about 4 minutes in all, the highest of those at-or-above readings 23.1 C (not the highest reading of the period). '
-            + 'These daily totals refresh about every 6 hours, so the newest hours are not in them yet. '
-            + 'Last 24 hours: 118 readings, about 14 minutes at or above the alert temperature each reading had (40.0 C or 22.0 C), highest reading 32.3 C. '
+            + 'Last 7 days: at or above its alert temperature on 1 day (2026-11-27), about 4 minutes in all, the highest of those at-or-above readings 23.1 C (not the highest reading of the period). '
+            + 'Last 24 hours (a rolling window since 2026-11-26 18:00 UTC, not only today): 118 readings, about 14 minutes at or above the alert temperature each reading had (40.0 C or 22.0 C), '
+            + 'highest reading of any kind 32.3 C (a reading below the alert temperature it had then is not an alert). '
             + 'Newest reading in Data Cloud: 2026-11-27 17:30 UTC (30 minutes ago).', res.summary);
     }
 
