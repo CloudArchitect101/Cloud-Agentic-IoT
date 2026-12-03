@@ -176,6 +176,46 @@
       "lightning:isPII": false,
       "copilotAction:isDisplayable": false,
       "copilotAction:isUsedByPlanner": true
+    },
+    "deviceRole": {
+      "title": "Device Role",
+      "description": "Internal Device (a ward board such as the ticket gauge: no sensor, it never sends readings) or Monitoring Device (has a temperature sensor).",
+      "lightning:type": "lightning__textType",
+      "lightning:isPII": false,
+      "copilotAction:isDisplayable": false,
+      "copilotAction:isUsedByPlanner": true
+    },
+    "sendsReadings": {
+      "title": "Sends Readings",
+      "description": "False for an Internal Device, which has no sensor and never sends readings.",
+      "lightning:type": "lightning__booleanType",
+      "lightning:isPII": false,
+      "copilotAction:isDisplayable": false,
+      "copilotAction:isUsedByPlanner": true
+    },
+    "lastContactAt": {
+      "title": "Last Contact At",
+      "description": "When AWS IoT last heard from the board: now while it is Online, the disconnect time while Offline. Empty when Salesforce has no connection record for it.",
+      "lightning:type": "lightning__dateTimeStringType",
+      "lightning:isPII": false,
+      "copilotAction:isDisplayable": false,
+      "copilotAction:isUsedByPlanner": true
+    },
+    "lastContactAgeMinutes": {
+      "title": "Last Contact Age Minutes",
+      "description": "How many minutes ago AWS IoT last heard from the board. 0 while it is Online.",
+      "lightning:type": "lightning__integerType",
+      "lightning:isPII": false,
+      "copilotAction:isDisplayable": false,
+      "copilotAction:isUsedByPlanner": true
+    },
+    "contactSummary": {
+      "title": "Contact Summary",
+      "description": "One or two sentences, as written for the user: whether the device is online, when it last made contact, and for an Internal Device that it sends no readings. Use it for when a device last sent anything or was last seen.",
+      "lightning:type": "lightning__textType",
+      "lightning:isPII": false,
+      "copilotAction:isDisplayable": false,
+      "copilotAction:isUsedByPlanner": true
     }
   },
   "lightning:type": "lightning__objectType"

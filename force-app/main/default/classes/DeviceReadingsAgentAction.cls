@@ -28,6 +28,16 @@
  * saved part; liveMessage then says why. Both carry their age in minutes,
  * so the agent never has to work out from timestamps how old a reading is.
  *
+ * Last contact (Dec 3): "When did CompanyInternalESP32 last send anything?"
+ * was answered from Data Cloud's temperature history, which an Internal
+ * Device (the corp ticket gauge, no sensor) never has, so the agent said "no
+ * readings for 7 days" about a board that was online. Contact Summary now
+ * answers it for any device from what AWS IoT last saw: Online means AWS IoT
+ * heard from the board within about 45 s (it closes a silent connection
+ * after 1.5 times the keep-alive); Offline gives the disconnect time and
+ * reason. An Internal Device is said plainly to send no readings, and gets
+ * no readings query and no /device-live callout, since it has none.
+ *
  * Its own class because Apex allows one @InvocableMethod per class.
  */
 public with sharing class DeviceReadingsAgentAction {
@@ -89,6 +99,21 @@ public with sharing class DeviceReadingsAgentAction {
         @InvocableVariable(label='Live Message'
             description='About the newest reading stored in AWS: what it is, or why there is none.')
         public String liveMessage;
+        @InvocableVariable(label='Device Role'
+            description='Internal Device (a ward board such as the ticket gauge: no sensor, it never sends readings) or Monitoring Device (has a temperature sensor).')
+        public String deviceRole;
+        @InvocableVariable(label='Sends Readings'
+            description='False for an Internal Device, which has no sensor and never sends readings.')
+        public Boolean sendsReadings;
+        @InvocableVariable(label='Last Contact At'
+            description='When AWS IoT last heard from the board: now while it is Online, the disconnect time while Offline. Empty when Salesforce has no connection record for it.')
+        public Datetime lastContactAt;
+        @InvocableVariable(label='Last Contact Age Minutes'
+            description='How many minutes ago AWS IoT last heard from the board. 0 while it is Online.')
+        public Integer lastContactAgeMinutes;
+        @InvocableVariable(label='Contact Summary'
+            description='One or two sentences, as written for the user: whether the device is online, when it last made contact, and for an Internal Device that it sends no readings. Use it for when a device last sent anything or was last seen.')
+        public String contactSummary;
     }
 
     @InvocableMethod(
@@ -150,6 +175,19 @@ public with sharing class DeviceReadingsAgentAction {
             res.connectionSince = device.Connection_Since__c;
             res.lastDisconnectReason = PiiMaskingService.mask(device.Last_Disconnect_Reason__c).maskedText;
             res.lastTelemetryAt = device.Last_Telemetry_At__c;
+            res.sendsReadings = device.RecordType?.DeveloperName != DeviceRoles.INTERNAL_DEVICE;
+            res.deviceRole = res.sendsReadings ? MONITORING_ROLE : INTERNAL_ROLE;
+
+            if (!res.sendsReadings) {
+                // No sensor: no readings to query, nothing stored in AWS to call for.
+                res.success = true;
+                res.readingsReturned = 0;
+                res.readings = '';
+                res.liveMessage = 'Internal device: it has no sensor, so AWS stores no readings for it.';
+                describeContact(res);
+                res.message = res.contactSummary;
+                continue;
+            }
 
             List<Patient_Vitals__c> latest;
             try {
@@ -163,8 +201,89 @@ public with sharing class DeviceReadingsAgentAction {
                 live = new DeviceApiClient();
             }
             describeLive(res, live);
+            describeContact(res);
         }
         return results;
+    }
+
+    @TestVisible
+    private static final String INTERNAL_ROLE = 'Internal Device';
+    @TestVisible
+    private static final String MONITORING_ROLE = 'Monitoring Device';
+
+    /** Fixed in tests, so ages are known. */
+    @TestVisible
+    private static Datetime now = null;
+
+    private static Datetime current() {
+        return now == null ? Datetime.now() : now;
+    }
+
+    /**
+     * When AWS IoT last heard from the board, and one sentence the agent
+     * quotes. The connection fields come from AWS IoT's own connect and
+     * disconnect events (DeviceConnectionService), so they hold for every
+     * board, with or without a sensor.
+     */
+    @TestVisible
+    private static void describeContact(ReadingsResult res) {
+        Datetime at = current();
+        List<String> parts = new List<String>();
+        if (res.sendsReadings == false) {
+            parts.add(res.deviceId + ' is an internal device with no sensor, so it never sends temperature readings; '
+                + 'its last contact is its connection to AWS IoT.');
+        }
+        if (res.connectionStatus == DeviceConnectionService.ONLINE) {
+            res.lastContactAt = at;
+            res.lastContactAgeMinutes = 0;
+            parts.add(res.deviceId + ' is Online now: connected to AWS IoT'
+                + (res.connectionSince == null ? '' : ' since ' + stamp(res.connectionSince) + ' (' + ago(minutesBetween(res.connectionSince, at)) + ')')
+                + ', and AWS IoT drops a board it has not heard from within about 45 seconds, so it is in contact now.');
+        } else if (res.connectionStatus == DeviceConnectionService.OFFLINE) {
+            res.lastContactAt = res.connectionSince;
+            if (res.lastTelemetryAt != null && (res.lastContactAt == null || res.lastTelemetryAt > res.lastContactAt)) {
+                res.lastContactAt = res.lastTelemetryAt;
+            }
+            res.lastContactAgeMinutes = minutesBetween(res.lastContactAt, at);
+            parts.add(res.deviceId + ' is Offline'
+                + (res.lastContactAt == null ? ', and Salesforce does not know when it was last in contact.'
+                    : ': AWS IoT last heard from it at ' + stamp(res.lastContactAt) + ' (' + ago(res.lastContactAgeMinutes) + ')'
+                        + (String.isBlank(res.lastDisconnectReason) ? '.' : ', disconnect reason ' + res.lastDisconnectReason + '.')));
+        } else {
+            res.lastContactAt = res.sendsReadings == false ? null : res.lastTelemetryAt;
+            res.lastContactAgeMinutes = minutesBetween(res.lastContactAt, at);
+            parts.add('Salesforce has no connection record for ' + res.deviceId
+                + ' yet: it has not connected to AWS IoT since it was set up, or its connect events are not reaching Salesforce'
+                + (res.lastContactAt == null ? '.' : '. Its newest reading was at ' + stamp(res.lastContactAt) + ' (' + ago(res.lastContactAgeMinutes) + ').'));
+        }
+        // Connected but quiet: a monitoring board whose newest reading is old.
+        Integer readingAge = res.liveReadingAgeMinutes != null ? res.liveReadingAgeMinutes : res.latestReadingAgeMinutes;
+        if (res.sendsReadings == true && res.connectionStatus == DeviceConnectionService.ONLINE
+                && readingAge != null && readingAge > 60) {
+            parts.add('Its newest reading, though, is from ' + ago(readingAge) + '.');
+        }
+        res.contactSummary = String.join(parts, ' ');
+    }
+
+    private static String stamp(Datetime at) {
+        return at.formatGmt('yyyy-MM-dd HH:mm') + ' UTC';
+    }
+
+    private static Integer minutesBetween(Datetime earlier, Datetime later) {
+        return earlier == null ? null : Math.max(0L, (later.getTime() - earlier.getTime()) / 60000L).intValue();
+    }
+
+    /** An age people read at a glance, as DeviceHistoryAgentAction.ago says it. */
+    @TestVisible
+    private static String ago(Integer minutes) {
+        if (minutes == null || minutes < 90) {
+            Integer m = minutes == null ? 0 : minutes;
+            return m == 1 ? '1 minute ago' : m + ' minutes ago';
+        }
+        if (minutes < 48 * 60) {
+            return 'about ' + Decimal.valueOf(minutes).divide(60, 0, System.RoundingMode.HALF_UP) + ' hours ago';
+        }
+        return 'about ' + Decimal.valueOf(minutes).divide(24 * 60, 0, System.RoundingMode.HALF_UP) + ' days ago';
     }
 
     /**
@@ -209,7 +328,7 @@ public with sharing class DeviceReadingsAgentAction {
     }
 
     private static Integer ageMinutes(Datetime at) {
-        return at == null ? null : Math.max(0L, (Datetime.now().getTime() - at.getTime()) / 60000L).intValue();
+        return minutesBetween(at, current());
     }
 
     private static Decimal decimalOrNull(Object raw) {
@@ -222,7 +341,7 @@ public with sharing class DeviceReadingsAgentAction {
         Map<String, List<Asset>> bySerial = new Map<String, List<Asset>>();
         for (Asset device : [
             SELECT Id, Name, SerialNumber, Connection_Status__c, Connection_Since__c,
-                   Last_Disconnect_Reason__c, Last_Telemetry_At__c
+                   Last_Disconnect_Reason__c, Last_Telemetry_At__c, RecordType.DeveloperName
             FROM Asset
             WHERE SerialNumber IN :serials
             WITH USER_MODE

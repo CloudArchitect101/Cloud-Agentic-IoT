@@ -5,7 +5,11 @@
  * device's temperature has run over the last days, from Data Cloud. It
  * answers the questions the latest reading cannot: "has PatientExternalESP32 been running
  * hot this week, or is today a one-off?", "how long was it at or above
- * its alert temperature yesterday?", "when did CompanyInternalESP32 last send anything?".
+ * its alert temperature yesterday?". When a device last sent anything is
+ * Get Latest Device Readings' Contact Summary (Dec 3): an Internal Device
+ * (the ticket gauge) has no sensor, so Data Cloud never holds a reading of
+ * it, and asking here said "no readings for 7 days" about an online board.
+ * An Internal Device now gets that said plainly, with no Data Cloud query.
  *
  * Three Data Cloud ANSI SQL queries per device, all read-only, through the
  * same Querier the Home page's Data Cloud value card uses:
@@ -171,8 +175,9 @@ public with sharing class DeviceHistoryAgentAction {
         }
 
         Map<String, Integer> found;
+        Set<String> internal = new Set<String>();
         try {
-            found = assetsBySerial(wanted);
+            found = assetsBySerial(wanted, internal);
         } catch (QueryException e) {
             for (HistoryResult res : results) {
                 if (res.deviceId != null) {
@@ -196,9 +201,31 @@ public with sharing class DeviceHistoryAgentAction {
                     + '; the history cannot be tied to one of them. Ask an admin to fix the duplicate.';
                 continue;
             }
+            if (internal.contains(res.deviceId)) {
+                describeInternal(res);
+                continue;
+            }
             describe(res);
         }
         return results;
+    }
+
+    /** No sensor, so no history: said plainly, and no Data Cloud credits spent. */
+    @TestVisible
+    private static final String INTERNAL_NOTICE = 'An internal device has no sensor and never sends readings, so '
+        + 'Data Cloud holds no history for it. For when it was last in contact and whether it is online, use '
+        + 'Get Latest Device Readings (Contact Summary).';
+
+    private static void describeInternal(HistoryResult res) {
+        res.success = true;
+        res.daysWithAlerts = 0;
+        res.minutesAtOrAbove = 0;
+        res.last24hReadings = 0;
+        res.dailyLines = '';
+        res.summary = res.deviceId + ' is an internal device with no sensor: it never sends temperature readings, '
+            + 'so it has no reading history. That is expected, not a fault.';
+        res.notice = INTERNAL_NOTICE;
+        res.message = res.summary;
     }
 
     private static void describe(HistoryResult res) {
@@ -354,13 +381,17 @@ public with sharing class DeviceHistoryAgentAction {
                 ? period + ': no reading at or above its alert temperature.'
                 : period + ': at or above its alert temperature on ' + res.daysWithAlerts
                     + (res.daysWithAlerts == 1 ? ' day' : ' days') + ', about ' + round(res.minutesAtOrAbove) + ' minutes in all'
-                    + (res.highestTemperature == null ? '' : ', the highest of those readings ' + celsius(res.highestTemperature)) + '.');
+                    + (res.highestTemperature == null ? '' : ', the highest of those at-or-above readings '
+                        + celsius(res.highestTemperature) + ' (not the highest reading of the period)') + '.'
+                    + (res.last24hHighest != null && res.highestTemperature != null && res.last24hHighest > res.highestTemperature
+                        ? ' These daily totals refresh about every 6 hours, so the newest hours are not in them yet.' : ''));
         }
         if (!failed.contains('last 24 hours')) {
             parts.add(res.last24hReadings == null || res.last24hReadings == 0
                 ? 'No readings in the last 24 hours.'
                 : 'Last 24 hours: ' + res.last24hReadings + ' readings, about ' + round(res.last24hMinutesAtOrAbove)
-                    + ' minutes at or above ' + threshold
+                    + ' minutes at or above ' + (levelBefore == null ? threshold
+                        : 'the alert temperature each reading had (' + levelBefore + ' or ' + levelNow + ')')
                     + (res.last24hHighest == null ? '' : ', highest reading ' + celsius(res.last24hHighest)) + '.');
         }
         parts.add(res.lastReadingAt == null
@@ -385,13 +416,16 @@ public with sharing class DeviceHistoryAgentAction {
     }
 
     /** Matched case-sensitively, as DeviceReadingsAgentAction matches a device. */
-    private static Map<String, Integer> assetsBySerial(Set<String> serials) {
+    private static Map<String, Integer> assetsBySerial(Set<String> serials, Set<String> internal) {
         Map<String, Integer> counts = new Map<String, Integer>();
         for (Asset device : [
-            SELECT Id, SerialNumber FROM Asset WHERE SerialNumber IN :serials WITH USER_MODE
+            SELECT Id, SerialNumber, RecordType.DeveloperName FROM Asset WHERE SerialNumber IN :serials WITH USER_MODE
         ]) {
             if (!serials.contains(device.SerialNumber)) {
                 continue;   // the same serial number in another case
+            }
+            if (device.RecordType?.DeveloperName == DeviceRoles.INTERNAL_DEVICE) {
+                internal.add(device.SerialNumber);
             }
             counts.put(device.SerialNumber, (counts.containsKey(device.SerialNumber) ? counts.get(device.SerialNumber) : 0) + 1);
         }

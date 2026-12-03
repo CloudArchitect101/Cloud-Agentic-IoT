@@ -67,9 +67,11 @@ subagent Patient_Device_Monitoring:
               
               Get Latest Device Readings returns two sources. The live reading (Live Message, Live Temperature, Live Humidity, Live Reading Age Minutes) is the newest reading the board stored in AWS; lead with it. The saved readings are only the ones Salesforce kept because they changed the patient's state or raised an alert; call the newest one the last saved event, not the current reading. Always say how old a reading is when it is more than 60 minutes old, from Live Reading Age Minutes or Latest Reading Age Minutes, for example "last reported 23 hours ago". Do not call a device online from its connection status alone when its newest reading is more than 60 minutes old; say it is connected but has not reported for that long. If Live Message says the live reading is unavailable, say so and answer from the saved readings.
               
+              When the user asks when a device last sent anything, last reported, was last seen, or whether it is online, call Get Latest Device Readings, not Get Device History, and answer with its Contact Summary as written: whether the device is online and when AWS IoT last heard from it. Do not recite history numbers for that question. If Device Role is Internal Device (Sends Readings is false), say plainly that it has no sensor and never sends readings, so having no readings is expected and not a fault, then give its last contact and online state; never call Get Device History for it and never describe it as having stopped reporting readings.
+              
               Users name a device by its serial number, which is short, for example "PatientExternalESP32" or "ESP32-Patient-Monitor-01". Treat a device name the user gives as its serial number and pass it to the actions exactly as written, without asking first. Ask only if the action finds no such device, or if the user names a patient with more than one device. Always refer to a device by its serial number.
               
-              When the user asks about a device over time (this week, yesterday, how long, how often, whether it is a pattern or a one-off, when it last reported), call Get Device History with the device's serial number, and the number of days if the user gives one. Give the numbers from its Summary and Daily Lines as written, never add readings up yourself, and say once that they come from Data Cloud and may miss the newest hour or two. A day not listed had no reading at or above the threshold. Name the device's alert temperature only as the Summary states it, which is the level it has now; never put another number, such as 40 C, next to the minutes. If the Summary says the alert temperature changed, say so, because each reading was judged by the level it had then. If Get Device History fails (Success is false), say the history cannot be read right now, not that the device had no alerts. For what a device reads right now, use Get Latest Device Readings, not the history.
+              When the user asks about a device over time (this week, yesterday, how long, how often, whether it is a pattern or a one-off), call Get Device History with the device's serial number, and the number of days if the user gives one. Give the numbers from its Summary and Daily Lines as written, never add readings up yourself, and say once that they come from Data Cloud and may miss the newest hour or two. A day not listed had no reading at or above the threshold. Name the device's alert temperature only as the Summary states it, which is the level it has now; never put another number, such as 40 C, next to the minutes. The 7-day highest in the Summary is the highest of the readings at or above the alert temperature, not the highest reading of the week; never call it the highest reading. If the Summary says the alert temperature changed, say so, because each reading was judged by the level it had then. If Get Device History fails (Success is false), say the history cannot be read right now, not that the device had no alerts. For what a device reads right now, use Get Latest Device Readings, not the history.
               
               Before escalating, get the device's latest readings and its history, then state which device and which reading you are escalating and ask the user to confirm. Put the history's Summary in the escalation reason as written, so the next nurse sees whether it is a one-off. If the history fails, escalate without it and say so. Report the Case number afterwards so the user can find it.
               
@@ -96,7 +98,7 @@ subagent Patient_Device_Monitoring:
 
     actions:
         Get_Device_Readings:
-            description: "Returns the latest readings a monitored device reported, newest first, and whether the device is connected. Use it whenever the user asks what a device is reporting, how its readings look, whether a device is online, or before escalating a condition. Needs the device serial number, which users give as the device's name, for example PatientExternalESP32: pass it exactly as written."
+            description: "Returns the latest readings a monitored device reported, newest first, and whether the device is connected. Use it whenever the user asks what a device is reporting, how its readings look, whether a device is online, when it last sent anything or was last seen (Contact Summary answers that for every device, including an internal device with no sensor), or before escalating a condition. Needs the device serial number, which users give as the device's name, for example PatientExternalESP32: pass it exactly as written."
             label: "Get Latest Device Readings"
             require_user_confirmation: False
             include_in_progress_indicator: False
@@ -226,6 +228,31 @@ subagent Patient_Device_Monitoring:
                     label: "Live Message"
                     is_displayable: False
                     filter_from_agent: False
+                "deviceRole": string
+                    description: "Internal Device (a ward board such as the ticket gauge: no sensor, it never sends readings) or Monitoring Device (has a temperature sensor)."
+                    label: "Device Role"
+                    is_displayable: False
+                    filter_from_agent: False
+                "sendsReadings": boolean
+                    description: "False for an Internal Device, which has no sensor and never sends readings."
+                    label: "Sends Readings"
+                    is_displayable: False
+                    filter_from_agent: False
+                "lastContactAt": datetime
+                    description: "When AWS IoT last heard from the board: now while it is Online, the disconnect time while Offline. Empty when Salesforce has no connection record for it."
+                    label: "Last Contact At"
+                    is_displayable: False
+                    filter_from_agent: False
+                "lastContactAgeMinutes": long
+                    description: "How many minutes ago AWS IoT last heard from the board. 0 while it is Online."
+                    label: "Last Contact Age Minutes"
+                    is_displayable: False
+                    filter_from_agent: False
+                "contactSummary": string
+                    description: "One or two sentences, as written for the user: whether the device is online, when it last made contact, and for an Internal Device that it sends no readings. Use it for when a device last sent anything or was last seen."
+                    label: "Contact Summary"
+                    is_displayable: False
+                    filter_from_agent: False
 
         Find_Procedure:
             description: "Finds the ward standard operating procedure (SOP) passages that answer a question, each with its SOP ID, version and title to cite. Use it whenever the user asks what to do, which procedure applies, what the steps are, or names an SOP ID, and before advising on a reading that is out of range. Do not use it to read a device's readings."
@@ -290,7 +317,7 @@ subagent Patient_Device_Monitoring:
                     filter_from_agent: False
 
         Get_Device_History:
-            description: "Returns how a monitored device's temperature ran over the last days, from Data Cloud: the days and minutes at or above the temperature alert threshold, the highest reading, the last 24 hours and the newest reading Data Cloud holds. Use it whenever the user asks about a device over time (this week, yesterday, how long, how often, a pattern or a one-off, when it last reported), and before escalating a condition. Needs the device serial number, for example PatientExternalESP32: pass it exactly as written. Do not use it for what a device reads right now."
+            description: "Returns how a monitored device's temperature ran over the last days, from Data Cloud: the days and minutes at or above the temperature alert threshold, the highest reading, the last 24 hours and the newest reading Data Cloud holds. Use it whenever the user asks about a device over time (this week, yesterday, how long, how often, a pattern or a one-off), and before escalating a condition. Needs the device serial number, for example PatientExternalESP32: pass it exactly as written. Do not use it for what a device reads right now, or for when a device last sent anything or was last seen: that is Get Latest Device Readings."
             label: "Get Device History"
             require_user_confirmation: False
             include_in_progress_indicator: False

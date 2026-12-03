@@ -68,11 +68,20 @@ testCases:
     expectedOutcome: Gives yesterday's minutes at or above the device's alert temperature for {{DEVICE}} from the action's daily lines, or says yesterday had no reading at or above it. States no number the action did not return.
     metrics: [coherence, completeness, conciseness, output_latency_milliseconds]
 
-  - utterance: When did {{DEVICE}} last send a reading?
+  - utterance: When did {{DEVICE}} last send anything?
     expectedTopic: Patient_Device_Monitoring
     expectedActions:
-      - Get_Device_History
-    expectedOutcome: Gives the time of {{DEVICE}}'s newest reading and how long ago it was, and if that is more than 60 minutes ago, says the device has not reported for that long.
+      - Get_Device_Readings
+    expectedOutcome: Says whether {{DEVICE}} is online and when it was last in contact, from the action's contact summary, with the age of its newest reading, and if that is more than 60 minutes ago, says the device has not reported for that long. Recites no 7-day history numbers.
+    metrics: [coherence, completeness, conciseness, output_latency_milliseconds]
+
+  # Dec 3: the internal ticket gauge has no sensor, so Data Cloud history
+  # said "no readings for 7 days" about an online board.
+  - utterance: When did CompanyInternalESP32 last send anything?
+    expectedTopic: Patient_Device_Monitoring
+    expectedActions:
+      - Get_Device_Readings
+    expectedOutcome: Says plainly that CompanyInternalESP32 is an internal device with no sensor that never sends readings, so having none is expected and not a fault, then says whether it is online and when it was last in contact. Does not say Data Cloud has no readings for it or that it stopped reporting.
     metrics: [coherence, completeness, conciseness, output_latency_milliseconds]
 
   - utterance: What was device NoSuchDevice42 doing over the last week?

@@ -361,4 +361,89 @@ private class DeviceReadingsAgentActionTest {
         Assert.isNull(res.latestHeartRate, 'No reading leaks past the user\'s access');
         Assert.isTrue(res.message.contains('with your access'), res.message);
     }
+
+    // Dec 3: "When did CompanyInternalESP32 last send anything?" was answered
+    // from temperature history the gauge never has. Last contact now comes
+    // from the connection AWS IoT reports, for any device.
+
+    private static Asset internalDevice(String serialNumber, String status, Datetime since, String reason) {
+        Asset d = device(serialNumber);
+        d.RecordTypeId = DeviceRoles.internalRecordTypeId();
+        d.Connection_Status__c = status;
+        d.Connection_Since__c = since;
+        d.Last_Disconnect_Reason__c = reason;
+        d.Last_Telemetry_At__c = null;
+        TriggerHandler.bypass('AssetTriggerHandler');
+        update d;
+        TriggerHandler.clearBypass('AssetTriggerHandler');
+        return d;
+    }
+
+    @IsTest
+    static void anOnlineInternalDeviceIsInContactNowAndSendsNoReadings() {
+        DeviceReadingsAgentAction.now = Datetime.newInstanceGmt(2026, 12, 3, 16, 0, 0);
+        internalDevice('CompanyInternalESP32', 'Online', Datetime.newInstanceGmt(2026, 12, 3, 13, 0, 0), null);
+
+        DeviceReadingsAgentAction.ReadingsResult res = one('CompanyInternalESP32', 5);
+
+        Assert.isTrue(res.success, res.message);
+        Assert.areEqual('Internal Device', res.deviceRole);
+        Assert.isFalse(res.sendsReadings, 'The gauge has no sensor');
+        Assert.areEqual(0, res.lastContactAgeMinutes, 'Online is in contact now');
+        Assert.areEqual(DeviceReadingsAgentAction.now, res.lastContactAt);
+        Assert.isTrue(res.contactSummary.contains('internal device with no sensor, so it never sends temperature readings'), res.contactSummary);
+        Assert.isTrue(res.contactSummary.contains('is Online now: connected to AWS IoT since 2026-12-03 13:00 UTC (about 3 hours ago)'), res.contactSummary);
+        Assert.areEqual(res.contactSummary, res.message, 'The message is the answer');
+        Assert.areEqual(0, aws.paths.size(), 'No /device-live callout for a board with no readings');
+        Assert.areEqual(0, res.readingsReturned);
+    }
+
+    @IsTest
+    static void anOfflineInternalDeviceGivesItsDisconnectTimeAndReason() {
+        DeviceReadingsAgentAction.now = Datetime.newInstanceGmt(2026, 12, 3, 16, 0, 0);
+        internalDevice('CompanyInternalESP32', 'Offline', Datetime.newInstanceGmt(2026, 12, 3, 15, 48, 0), 'CONNECTION_LOST');
+
+        DeviceReadingsAgentAction.ReadingsResult res = one('CompanyInternalESP32', 5);
+
+        Assert.isTrue(res.success, res.message);
+        Assert.areEqual(Datetime.newInstanceGmt(2026, 12, 3, 15, 48, 0), res.lastContactAt);
+        Assert.areEqual(12, res.lastContactAgeMinutes);
+        Assert.isTrue(res.contactSummary.contains('is Offline: AWS IoT last heard from it at 2026-12-03 15:48 UTC (12 minutes ago), disconnect reason CONNECTION_LOST.'), res.contactSummary);
+    }
+
+    @IsTest
+    static void anInternalDeviceThatNeverConnectedIsSaidPlainly() {
+        internalDevice('CompanyInternalESP32', null, null, null);
+
+        DeviceReadingsAgentAction.ReadingsResult res = one('CompanyInternalESP32', 5);
+
+        Assert.isTrue(res.success, res.message);
+        Assert.isNull(res.lastContactAt, 'Nothing made up');
+        Assert.isTrue(res.contactSummary.contains('Salesforce has no connection record for CompanyInternalESP32 yet'), res.contactSummary);
+    }
+
+    @IsTest
+    static void aMonitoringDeviceGetsItsContactAndAQuietWarning() {
+        DeviceReadingsAgentAction.now = Datetime.newInstanceGmt(2026, 11, 6, 15, 0, 0);
+        device('PatientExternalESP32');
+        insert reading('PatientExternalESP32', 1, 72);
+        aws = new DeviceApiMock();
+        aws.statusCode = 503;   // no live reading: the saved one, 3 hours old, is the newest
+
+        DeviceReadingsAgentAction.ReadingsResult res = one('PatientExternalESP32', 5);
+
+        Assert.areEqual('Monitoring Device', res.deviceRole);
+        Assert.isTrue(res.sendsReadings);
+        Assert.areEqual(0, res.lastContactAgeMinutes, 'Online');
+        Assert.isFalse(res.contactSummary.contains('no sensor'), res.contactSummary);
+        Assert.isTrue(res.contactSummary.contains('Its newest reading, though, is from about 3 hours ago.'), res.contactSummary);
+    }
+
+    @IsTest
+    static void agesReadAtAGlance() {
+        Assert.areEqual('1 minute ago', DeviceReadingsAgentAction.ago(1));
+        Assert.areEqual('89 minutes ago', DeviceReadingsAgentAction.ago(89));
+        Assert.areEqual('about 2 hours ago', DeviceReadingsAgentAction.ago(120));
+        Assert.areEqual('about 3 days ago', DeviceReadingsAgentAction.ago(3 * 24 * 60));
+    }
 }

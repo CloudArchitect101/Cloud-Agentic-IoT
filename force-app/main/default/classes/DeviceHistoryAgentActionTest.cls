@@ -127,7 +127,7 @@ private class DeviceHistoryAgentActionTest {
         Assert.areEqual('2026-11-27: about 10 minutes at or above its alert temperature (20 readings), highest of them 31.2 C\n'
             + '2026-11-25: about 35 minutes at or above its alert temperature (70 readings), highest of them 33.0 C', res.dailyLines);
         Assert.areEqual('PatientExternalESP32 alert temperature: 30.0 C. '
-            + 'Last 7 days: at or above its alert temperature on 2 days, about 45 minutes in all, the highest of those readings 33.0 C. '
+            + 'Last 7 days: at or above its alert temperature on 2 days, about 45 minutes in all, the highest of those at-or-above readings 33.0 C (not the highest reading of the period). '
             + 'Last 24 hours: 2880 readings, about 10 minutes at or above 30.0 C, highest reading 31.2 C. '
             + 'Newest reading in Data Cloud: 2026-11-27 17:30 UTC (30 minutes ago).', res.summary);
         Assert.areEqual(DeviceHistoryAgentAction.NOTICE, res.notice);
@@ -206,8 +206,9 @@ private class DeviceHistoryAgentActionTest {
         Assert.areEqual(22.0, res.thresholdCelsius, 'the level now, not the day\'s highest');
         Assert.areEqual('PatientExternalESP32 alert temperature: 22.0 C now; it was 40.0 C earlier in the last 24 hours. '
             + 'Each reading is counted against the level it had when it was taken. '
-            + 'Last 7 days: at or above its alert temperature on 1 day, about 4 minutes in all, the highest of those readings 23.1 C. '
-            + 'Last 24 hours: 118 readings, about 14 minutes at or above its alert temperature, highest reading 32.3 C. '
+            + 'Last 7 days: at or above its alert temperature on 1 day, about 4 minutes in all, the highest of those at-or-above readings 23.1 C (not the highest reading of the period). '
+            + 'These daily totals refresh about every 6 hours, so the newest hours are not in them yet. '
+            + 'Last 24 hours: 118 readings, about 14 minutes at or above the alert temperature each reading had (40.0 C or 22.0 C), highest reading 32.3 C. '
             + 'Newest reading in Data Cloud: 2026-11-27 17:30 UTC (30 minutes ago).', res.summary);
     }
 
@@ -327,5 +328,29 @@ private class DeviceHistoryAgentActionTest {
         Assert.isFalse(results[0].success);
         Assert.areEqual('A device ID (the device serial number) is required.', results[0].message);
         Assert.areEqual(0, DeviceHistoryAgentAction.getHistory(null).size());
+    }
+
+    // Dec 3: asked when CompanyInternalESP32 last sent anything, the agent
+    // read this action and said "no readings for 7 days" about an online
+    // gauge. An internal device has no sensor: that is said plainly, and
+    // Data Cloud is not asked.
+    @IsTest
+    static void anInternalDeviceHasNoHistoryAndCostsNoQuery() {
+        Account ward = TestAccounts.patient('Ward');
+        insert ward;
+        TriggerHandler.bypass('AssetTriggerHandler');
+        insert new Asset(Name = 'Ticket gauge', SerialNumber = 'CompanyInternalESP32', AccountId = ward.Id, Status = 'Installed',
+            RecordTypeId = DeviceRoles.internalRecordTypeId());
+        TriggerHandler.clearBypass('AssetTriggerHandler');
+        FakeQuerier fake = weekOfHistory();
+
+        DeviceHistoryAgentAction.HistoryResult res = one('CompanyInternalESP32', 7, fake);
+
+        Assert.isTrue(res.success, 'Not a failure: ' + res.message);
+        Assert.areEqual(0, fake.asked.size(), 'No Data Cloud credits spent on a board with no sensor');
+        Assert.isTrue(res.summary.contains('internal device with no sensor: it never sends temperature readings'), res.summary);
+        Assert.isTrue(res.summary.contains('expected, not a fault'), res.summary);
+        Assert.areEqual(DeviceHistoryAgentAction.INTERNAL_NOTICE, res.notice);
+        Assert.isTrue(res.notice.contains('Get Latest Device Readings (Contact Summary)'), res.notice);
     }
 }

@@ -149,12 +149,12 @@ Close that Case afterwards, so the gauge stops.
 
 1. Days and minutes at or above the device's alert temperature (30.0 C after the demo setting) this week, and the highest reading, with a note that the numbers come from Data Cloud.
 2. Yesterday's minutes at or above it, with a note that the newest hour or two may be missing (Data Cloud takes in the archive in batches).
-3. When the corp ticket gauge last reported, so a silent device reads as a device fault, not a quiet patient.
+3. That `CompanyInternalESP32` is an internal device with no sensor, so it never sends readings and that is expected, then whether it is Online and when AWS IoT last heard from it (now while Online, the disconnect time and reason while Offline). A device that has gone silent reads as a device fault, not a quiet patient.
 
-The agent quotes the numbers the **Get Device History** action returns; it never adds readings up itself. You need the standard **Data Cloud User** permission set (`scripts/assign-data-cloud-user.sh`, step 9.6 of the Quick Install Guide), because the action queries Data Cloud as you ([DATA-CLOUD.md](DATA-CLOUD.md#how-the-agent-reads-it)). How the readings get there: [SETUP.md §7](SETUP.md#7-data-cloud-room-readings-for-the-ward).
+For 1 and 2 the agent quotes the numbers the **Get Device History** action returns; it never adds readings up itself. For 3 it quotes the **Contact Summary** of **Get Latest Device Readings**, which comes from AWS IoT's connect and disconnect events, so it works for every device, with or without a sensor. You need the standard **Data Cloud User** permission set (`scripts/assign-data-cloud-user.sh`, step 9.6 of the Quick Install Guide), because the action queries Data Cloud as you ([DATA-CLOUD.md](DATA-CLOUD.md#how-the-agent-reads-it)). How the readings get there: [SETUP.md §7](SETUP.md#7-data-cloud-room-readings-for-the-ward).
 
 > [!TIP]
-> **Check before you go on.** The agent gave this week's and yesterday's minutes at or above the alert temperature, and when the corp ticket gauge last reported, from Data Cloud.
+> **Check before you go on.** The agent gave this week's and yesterday's minutes at or above the alert temperature from Data Cloud, and said the corp ticket gauge has no sensor and when it was last in contact.
 
 **Value and cost.** It turns a week of readings (2,880 a device a day) into the one line that goes into a shift handover. The cost follows questions, not devices: one agent action, about $0.10, plus Data Cloud query credits. Two nurses asking 5 a day is about $22 a month ([COST-MODEL.md §9](COST-MODEL.md#9-device-history-for-the-staff-agent-get-device-history)).
 
@@ -395,7 +395,7 @@ aws ssm get-parameters --names /cloud-agentic-iot/deployed-commit/aws /cloud-age
 **See.**
 
 1. The Asset's Connection turns `Offline` within about 30 to 45 s of losing power (AWS IoT closes a silent connection after 1.5 times its keep-alive), and the Live Status card says it waits for the board ([LIVE-STATUS.md](LIVE-STATUS.md)).
-2. The agent gives the time of the last reading from Data Cloud's silence insight, which updates hourly: a device that is silent for longer reads as a device fault, not a quiet patient.
+2. The agent says the gauge is an internal device with no sensor (it never sends readings), that it is Offline, and the time and reason AWS IoT last heard from it (for example `CONNECTION_LOST`, a few minutes ago). It reads the Asset's connection, so it is right within seconds; a device that stays silent reads as a device fault, not a quiet patient.
 3. Every alarm `OK` (a dead-letter queue that is filling, or `telemetry-falling-behind`, points at the hop that fails); the presence log shows the disconnect for `CompanyInternalESP32`; `ota.sh status` lists each board's firmware and any job still waiting; the last lines name the commits AWS and Salesforce run.
 4. Connection `Online` again within a few seconds, and readings on the card.
 
