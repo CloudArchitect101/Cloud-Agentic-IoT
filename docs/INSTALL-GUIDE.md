@@ -958,6 +958,25 @@ scripts/uninstall.sh Dev
 - Only names that begin with `cloud-agentic-iot`, in the profile's Region, in an account labelled `Dev` or not labelled at all. An account labelled anything else stops it.
 - Safe to run again after a partial install or a partial uninstall: each step looks for what is still there.
 
+<a id="uninstall-by-hand"></a>
+
+**What to undo by hand.** The install's own clicks (steps 3, 5 and 7 to 11) are not metadata the script can delete. In this order, each only if you want it gone:
+
+| Step | What | Where |
+|---|---|---|
+| 8 | The agent in Slack, and the org connection | Slack **Admin** → **Manage Agentforce** → remove the agent. **Tools & settings** → **Manage Salesforce Organizations** → disconnect the org |
+| 10 | The portal chat | Setup → **Embedded Service Deployments** → `Patient_Portal_Chat`: deactivate, delete. **Messaging Settings** → channel `Patient_Portal_Chat`: deactivate, delete. **Certificate and Key Management** → `Patient_Portal_Chat`: delete. **CORS** → the `my.site.com` entry: delete. **Sites** → each `ESW_…` site: deactivate |
+| 10 | The portal permission set | Workspaces → **Administration** → **Members**: take **Patient Portal User** out of the selected permission sets, Save. Then Setup → **Permission Sets** → **Patient Portal User** → Delete, and run the uninstall again |
+| 10 | The chat routing | Setup → **Flows** → `Route_Patient_Portal_Chat` → Delete; **Routing Configurations** → `Care_Team_Chat` → Delete. Salesforce may refuse while the offline site holds them: then leave them |
+| 11 | The MCP servers | Setup → **Agentforce Registry** → both entries → Delete |
+| 9 | Data Cloud's readings | Data Cloud → **Data Streams** → the Room Readings stream → Delete (with its data object), then **Data Model** → `Room_Readings`, then **Other Connectors** → `Room Readings S3` |
+| 5 | The Slack app and workspace | [api.slack.com/apps](https://api.slack.com/apps) → **Cloud Agentic IoT APP** → **Delete App**, or delete the whole workspace |
+| | Optional tidy-up | Object Manager → Asset → **Record Types** (already inactive) → Delete; Asset → **Account** field → clear the lookup filter; Case → **Case Origin** → the four project values; **Deleted Objects** and Asset's **Deleted Fields** → Erase (they count against limits for 15 days) |
+| 4 | Your sign-ins | `sf org logout --target-org test-cloud-agentic-iot`. Keep `scripts/server-integration.key` and `.crt`: the next install reuses them |
+| 2 | The AWS project | Empty after the uninstall. Close it in AWS Settings when you are done with it |
+
+**What can't be undone, and stays.** The patient portal site (offline: Salesforce has no Delete for an Experience Cloud site, in Setup or any API) and the parts it holds, Person Accounts, Digital Experiences, the Einstein and Agentforce switches, Data Cloud itself, and deactivated users. They cost nothing; a reinstall into the same org deploys over the site, and a new org has none of them. The boards keep their old certificates until step 12 provisions them again.
+
 **Measured.** It prints how many of each kind it found and removed, and how long it took. The logs of both sides stay in a temporary folder it names at the end.
 
 **Cost.** Nothing to run. Afterwards the account costs nothing for the project, apart from the bootstrap stack's budget (free) if you made one.

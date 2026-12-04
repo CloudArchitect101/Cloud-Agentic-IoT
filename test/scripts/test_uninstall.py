@@ -147,6 +147,9 @@ FAKE_SF = textwrap.dedent(r'''
     open(os.path.join(d, 'calls.log'), 'a').write('sf ' + ' '.join(a) + '\n' + (code + '\n' if a[:2] == ['apex', 'run'] else ''))
     def save(): json.dump(s, open(path, 'w'))
     def out(x): print(json.dumps(x)); sys.exit(0)
+    if a[:3] == ['org', 'list', 'metadata']:
+        names = s.get('listed', {}).get(opt('--metadata-type'), [])
+        out({'status': 0, 'result': [{'fullName': n} for n in names]})
     if a[:2] == ['org', 'display']:
         out({'result': {'id': s['org_id'], 'username': 'me@example.com'}})
     if a[:2] == ['data', 'query']:
@@ -492,6 +495,15 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertIn('kept with the offline patient portal site: 3 component(s)', out)
         self.assertIn('Network patientPortal', out)
         self.assertNotIn('partly uninstalled', out)
+
+    def test_a_delete_reported_done_that_did_not_happen_is_named(self):
+        # The deploy called the Integration app deleted, and it stayed (Dec 3).
+        state = sf_state()
+        state['listed'] = {'ExternalClientApplication': ['Cloud_Agentic_IoT_Integration']}
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertNotEqual(code, 0)
+        self.assertIn('ExternalClientApplication Cloud_Agentic_IoT_Integration: reported deleted, but still in the org', out)
 
     def test_names_anything_else_salesforce_keeps_and_fails(self):
         state = sf_state()

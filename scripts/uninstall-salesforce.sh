@@ -337,6 +337,16 @@ while :; do
   left=$now
   pass=$((pass + 1))
 done
+# A delete deploy can report a component deleted that stays (the Integration
+# External Client App, first real run, Dec 3), so what the install made
+# outside force-app is looked up again.
+node scripts/lib/uninstall-manifest.js --extra | while IFS=$'\t' read -r type member; do
+  grep -q "^$type	$member	" "$remaining" && continue
+  if sf org list metadata --metadata-type "$type" --target-org "$ORG" --json 2>/dev/null < /dev/null \
+       | sed -n '/^{/,$p' | jq -e --arg m "$member" '[.result // [] | if type == "object" then [.] else . end | .[] | .fullName] | index($m)' > /dev/null 2>&1; then
+    printf '%s\t%s\t%s\n' "$type" "$member" "reported deleted, but still in the org" >> "$remaining"
+  fi
+done
 node scripts/lib/uninstall-manifest.js --site-held "$remaining" "$work/site-held.tsv" "$work/left.tsv"
 site_held=$(grep -c . "$work/site-held.tsv" || true)
 metadata_left=$(grep -c . "$work/left.tsv" || true)

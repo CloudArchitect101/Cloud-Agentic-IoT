@@ -54,6 +54,11 @@ const EXTRA = [
   ['Bot', 'Patient_Portal_Agent'],
   ['ExternalClientApplication', 'Cloud_Agentic_IoT_Integration'],
   ['ExtlClntAppOauthConfigurablePolicies', 'Cloud_Agentic_IoT_Integration_oauthPlcy'],
+  // Salesforce makes these three with the app. Left out, the delete deploy
+  // reported the app deleted while it stayed (first real run, Dec 3).
+  ['ExtlClntAppOauthSettings', 'Cloud_Agentic_IoT_Integration_oauth'],
+  ['ExtlClntAppGlobalOauthSettings', 'Cloud_Agentic_IoT_Integration_glbloauth'],
+  ['ExtlClntAppConfigurablePolicies', 'Cloud_Agentic_IoT_Integration_defaultPolicy'],
   ['Flow', 'Route_Patient_Portal_Chat'],
 ];
 
@@ -197,6 +202,11 @@ function writeReset(sourceDir, outDir) {
 
 if (require.main === module) {
   const args = process.argv.slice(2);
+  if (args[0] === '--extra') {
+    // The members made outside force-app, one "Type<TAB>member" per line.
+    for (const [t, m] of EXTRA) console.log(`${t}\t${m}`);
+    process.exit(0);
+  }
   if (args[0] === '--site-held') {
     // --site-held <remaining.tsv> <kept.tsv> <left.tsv>: split the components
     // the passes could not delete into the site's (kept) and the rest (left).
