@@ -389,7 +389,7 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
    ```
 
 > [!TIP]
-> **Check before you go on.** `check-portal-chat.sh` printed no MISSING line, and the channel routes with `Route_Patient_Portal_Chat`. Signing in and chatting as the test person is [use case scenario 7](TRY-IT.md#scenario-7).
+> **Check before you go on.** `check-portal-chat.sh` printed no MISSING line.
 
 [← 9. Data Cloud](#step-9) · [Step map](#step-map) · [11. MCP servers →](#step-11) · [Why: Detailed guide, step 10](INSTALL-GUIDE.md#step-10)
 
