@@ -178,6 +178,12 @@ FAKE_SF = textwrap.dedent(r'''
         if '--manifest' in args:
             with open(args[args.index('--manifest') + 1]) as f, open(os.path.join(state_dir, 'deployed.xml'), 'w') as out:
                 out.write(f.read())
+        if '--metadata-dir' in args:
+            d = args[args.index('--metadata-dir') + 1]
+            with open(os.path.join(d, 'settings', 'Deployment.settings')) as f, open(os.path.join(state_dir, 'settings.xml'), 'w') as out:
+                out.write(f.read())
+            if os.path.exists(os.path.join(state_dir, 'settings-refused')):
+                sys.exit(1)
         print('Deployed.')
     elif args[:3] == ['project', 'deploy', 'validate']:
         print(json.dumps({'status': 0, 'result': {'id': '0AfVALIDATION'}}))
@@ -400,7 +406,34 @@ class DeploySalesforceGuards(SetupFixture):
         self.param(LABEL, 'Dev')
 
     def deploys(self):
-        return [args for args in self.lines('sf.jsonl') if args[:2] == ['project', 'deploy']]
+        # force-app's deploys; the Deployment setting goes on its own, before them.
+        return [args for args in self.lines('sf.jsonl') if args[:2] == ['project', 'deploy'] and '--metadata-dir' not in args]
+
+    def settings_deploys(self):
+        return [args for args in self.lines('sf.jsonl') if args[:3] == ['project', 'deploy', 'start'] and '--metadata-dir' in args]
+
+    # Dec 4: a second install failed: "This schedulable class has jobs pending
+    # or in progress" for every class the nightly Business Value snapshot uses.
+    def test_every_deploy_first_allows_deploys_while_apex_jobs_are_scheduled(self):
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        sf = [a for a in self.lines('sf.jsonl') if a[:2] == ['project', 'deploy']]
+        self.assertIn('--metadata-dir', sf[0], 'the setting goes first, on its own')
+        self.assertEqual(len(self.settings_deploys()), 1)
+        with open(os.path.join(self.state_dir, 'settings.xml')) as f:
+            self.assertIn('<doesSkipAsyncApexValidation>true</doesSkipAsyncApexValidation>', f.read())
+
+    def test_a_refused_setting_names_the_setup_switch_and_the_deploy_goes_on(self):
+        open(os.path.join(self.state_dir, 'settings-refused'), 'w').close()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Deployment Settings', out)
+        self.assertEqual(len(self.deploys()), 1)
+
+    def test_a_dry_run_leaves_the_setting_alone(self):
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', '--dry-run', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.settings_deploys(), [])
 
     def test_the_first_deploy_pairs_the_org_with_the_account_and_records_the_commit(self):
         code, out = self.run_script('deploy-salesforce.sh', 'Dev', '--with-tests', SF_TARGET_ORG='test-org')
