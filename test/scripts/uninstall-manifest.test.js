@@ -103,3 +103,16 @@ test('the reset takes each Experience Cloud site offline, and changes nothing el
   assert.match(after, /<status>DownForMaintenance<\/status>/);
   assert.strictEqual(after.replace('DownForMaintenance', 'Live'), before);
 });
+
+test('only the portal site and what it uses count as kept with the site', () => {
+  const { siteHeld } = require('../../scripts/lib/uninstall-manifest');
+  for (const [t, m] of [['Network', 'patientPortal'], ['CustomSite', 'patientPortal'], ['UIBundle', 'patientPortal'],
+    ['DigitalExperience', 'site/patientPortal1.sfdc_cms__site/patientPortal1'], ['DigitalExperienceBundle', 'site/patientPortal1'],
+    ['DigitalExperienceConfig', 'patientPortal1'], ['PermissionSet', 'Patient_Portal_User'], ['Flow', 'Route_Patient_Portal_Chat'],
+    ['QueueRoutingConfig', 'Care_Team_Chat'], ['Bot', 'Patient_Care_Agent'], ['Bot', 'Patient_Portal_Agent']]) {
+    assert.ok(siteHeld(t, m), `${t} ${m} is kept with the site`);
+  }
+  for (const [t, m] of [['ApexClass', 'DeviceApi'], ['PermissionSet', 'Care_Team'], ['Flow', 'Other_Flow'], ['Network', 'otherSite']]) {
+    assert.ok(!siteHeld(t, m), `${t} ${m} left over is a failure`);
+  }
+});

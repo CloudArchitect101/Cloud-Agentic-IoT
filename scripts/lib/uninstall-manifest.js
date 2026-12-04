@@ -54,6 +54,24 @@ const EXTRA = [
   ['Flow', 'Route_Patient_Portal_Chat'],
 ];
 
+// What the patient portal site keeps in the org: no API or Setup page
+// deletes an Experience Cloud site, and Salesforce refuses to delete what a
+// site still uses. The uninstall takes the site offline, lists these as kept
+// and still finishes cleanly (Vitaly, Dec 3). Anything else left is a failure.
+const SITE_HELD = [
+  ['Network', /^patientPortal$/],
+  ['CustomSite', /^patientPortal$/],
+  ['UIBundle', /^patientPortal$/],
+  ['DigitalExperience', /^site\/patientPortal1(\.|$)/],
+  ['DigitalExperienceBundle', /^site\/patientPortal1$/],
+  ['DigitalExperienceConfig', /^patientPortal1$/],
+  ['PermissionSet', /^Patient_Portal_User$/],
+  ['Flow', /^Route_Patient_Portal_Chat$/],
+  ['QueueRoutingConfig', /^Care_Team_Chat$/],
+  ['Bot', /^(Patient_Care_Agent|Patient_Portal_Agent)$/],
+];
+const siteHeld = (type, member) => SITE_HELD.some(([t, re]) => t === type && re.test(member));
+
 const NEVER_DELETED_TYPES = new Set(['StandardValueSet']);
 
 /** A custom object's API name ends in __c, __mdt, __e, __b, __x or __kav. */
@@ -176,6 +194,17 @@ function writeReset(sourceDir, outDir) {
 
 if (require.main === module) {
   const args = process.argv.slice(2);
+  if (args[0] === '--site-held') {
+    // --site-held <remaining.tsv> <kept.tsv> <left.tsv>: split the components
+    // the passes could not delete into the site's (kept) and the rest (left).
+    const [file, keptFile, leftFile] = args.slice(1);
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
+    const kept = lines.filter((l) => { const [t, m] = l.split('\t'); return siteHeld(t, m); });
+    const left = lines.filter((l) => !kept.includes(l));
+    fs.writeFileSync(keptFile, kept.map((l) => `${l}\n`).join(''));
+    fs.writeFileSync(leftFile, left.map((l) => `${l}\n`).join(''));
+    process.exit(0);
+  }
   if (args[0] === '--reset') {
     if (!args[1] || !args[2]) {
       console.error('usage: uninstall-manifest.js --reset <source dir> <out dir>');
@@ -199,4 +228,4 @@ if (require.main === module) {
   console.log(members.length);
 }
 
-module.exports = { parse, build, render, resetLayout, writeReset, EXTRA };
+module.exports = { parse, build, render, resetLayout, writeReset, siteHeld, EXTRA };

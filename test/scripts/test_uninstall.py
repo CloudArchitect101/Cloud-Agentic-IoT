@@ -473,15 +473,32 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertIn('<members>patientPortal</members>', reset, 'the site is taken offline before the delete')
         self.assertNotIn('RecordType', first)
 
-    def test_names_what_salesforce_keeps_and_fails(self):
+    def test_the_portal_sites_leftovers_are_kept_and_the_run_finishes(self):
+        # No API or Setup page deletes an Experience Cloud site (Dec 3), so what
+        # it holds is listed as kept, and the run still succeeds (Vitaly's call).
         state = sf_state()
-        stuck = [{'componentType': 'Network', 'fullName': 'patientPortal', 'problem': 'Cannot delete a site'}]
+        stuck = [{'componentType': 'Network', 'fullName': 'patientPortal', 'problem': 'invalid parameter value'},
+                 {'componentType': 'Bot', 'fullName': 'Patient_Portal_Agent', 'problem': 'setup object in use'},
+                 {'componentType': 'DigitalExperience', 'fullName': 'site/patientPortal1.sfdc_cms__site/patientPortal1',
+                  'problem': 'Cannot delete content of type sfdc_cms__site.'}]
+        state['deploy_failures'] = [stuck, stuck]
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertEqual(code, 0, out)
+        self.assertIn('kept with the offline patient portal site: 3 component(s)', out)
+        self.assertIn('Network patientPortal', out)
+        self.assertNotIn('partly uninstalled', out)
+
+    def test_names_anything_else_salesforce_keeps_and_fails(self):
+        state = sf_state()
+        stuck = [{'componentType': 'Network', 'fullName': 'patientPortal', 'problem': 'invalid parameter value'},
+                 {'componentType': 'ApexClass', 'fullName': 'DeviceApi', 'problem': 'This class is referenced elsewhere'}]
         state['deploy_failures'] = [stuck, stuck]
         self.write('sf.json', state)
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
         self.assertNotEqual(code, 0)
-        self.assertIn('Network patientPortal: Cannot delete a site', out)
-        self.assertIn('nor Setup deletes an Experience Cloud site', out)
+        self.assertIn('ApexClass DeviceApi: This class is referenced elsewhere', out)
+        self.assertIn('partly uninstalled: the 1 component(s)', out)
 
     def test_a_deploy_refused_whole_is_not_taken_for_done(self):
         state = sf_state()

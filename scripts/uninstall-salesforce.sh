@@ -333,11 +333,17 @@ while :; do
   left=$now
   pass=$((pass + 1))
 done
-metadata_left=$(grep -c . "$remaining" || true)
+node scripts/lib/uninstall-manifest.js --site-held "$remaining" "$work/site-held.tsv" "$work/left.tsv"
+site_held=$(grep -c . "$work/site-held.tsv" || true)
+metadata_left=$(grep -c . "$work/left.tsv" || true)
+if [ "$site_held" -gt 0 ]; then
+  echo "  kept with the offline patient portal site: $site_held component(s)"
+  awk -F'\t' '{ printf "    %s %s\n", $1, $2 }' "$work/site-held.tsv"
+  echo "  No API or Setup page deletes an Experience Cloud site, and Salesforce keeps what a site uses. The uninstall took the site offline; a reinstall into this org deploys over these, and a new org has none (docs/TROUBLESHOOTING.md, Uninstall)."
+fi
 if [ "$metadata_left" -gt 0 ]; then
   warn "$metadata_left component(s) are still in $ORG; each with Salesforce's reason:"
-  awk -F'\t' '{ printf "    %s %s: %s\n", $1, $2, $3 }' "$remaining" >&2
-  note "The usual ones belong to the patient portal site. The uninstall has taken it offline, but neither an API nor Setup deletes an Experience Cloud site (Setup only deactivates, then archives), so the components it uses stay in the org. A reinstall into the same org deploys over them (docs/TROUBLESHOOTING.md, Uninstall)."
+  awk -F'\t' '{ printf "    %s %s: %s\n", $1, $2, $3 }' "$work/left.tsv" >&2
 fi
 endstep
 
@@ -355,5 +361,9 @@ endstep
 
 if [ "$metadata_left" -gt 0 ]; then
   die "Salesforce $ENV is partly uninstalled: the $metadata_left component(s) above are left. Fix what they name and run this again."
+fi
+if [ "$site_held" -gt 0 ]; then
+  note "Salesforce $ENV is uninstalled from $ORG, except the $site_held offline portal site component(s) above, which Salesforce keeps."
+  exit 0
 fi
 note "Salesforce $ENV is uninstalled from $ORG."
