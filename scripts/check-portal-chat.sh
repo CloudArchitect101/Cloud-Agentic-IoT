@@ -147,7 +147,7 @@ if [ -n "$site_url" ] && [ -n "$origin" ]; then
   elif [[ " $ancestors " == *" $host "* || " $ancestors " == *" $origin "* || " $ancestors " == *" * "* || " $ancestors " == *" $origin/ "* ]]; then
     ok "the chat site can be framed by the portal ($host)"
   else
-    miss "the portal's domain in the chat site's frame list: it allows only '${ancestors#frame-ancestors }'. Setup -> Sites -> the deployment's ESW site -> Trusted Domains for Inline Frames -> Add Domain -> $host, then Builder -> Publish (step 10.4)"
+    miss "the portal's domain in the chat site's frame list: it allows only '${ancestors#frame-ancestors }'. Setup -> Sites -> the deployment's ESW site -> Trusted Domains for Inline Frames -> Add Domain -> $host, then Builder -> Publish"
   fi
 fi
 
@@ -173,7 +173,7 @@ elif [ "$(jq length <<< "$versions")" != 0 ]; then miss "an active version of $A
 else miss "agent $AGENT: run scripts/setup-portal-agent.sh $ORG"
 fi
 
-# 5. The portal's origin on the CORS list (step 10.4).
+# 5. The portal's origin on the CORS list (Salesforce adds it; Detailed guide, step 10).
 if [ -n "$origin" ]; then
   cors=$(query "SELECT UrlPattern FROM CorsWhitelistEntry")
   if [ "$cors" = error ]; then
@@ -181,7 +181,7 @@ if [ -n "$origin" ]; then
   elif jq -e --arg o "$origin" 'any(.[]; (.UrlPattern | rtrimstr("/")) == $o)' > /dev/null <<< "$cors"; then
     ok "CORS entry $origin"
   else
-    miss "CORS entry $origin: Setup -> CORS -> New -> $origin, then publish the deployment again (step 10.4)"
+    miss "CORS entry $origin: Setup -> CORS -> New -> $origin, then publish the deployment again"
   fi
 fi
 
@@ -200,7 +200,7 @@ if [ -n "$org_id" ] && [ -n "$origin" ]; then
   elif [ "$allowed" = "$origin" ] || [ "$allowed" = "*" ]; then
     ok "the deployment is published and answers the portal's origin"
   else
-    miss "the messaging server answers, but not to $origin (CORS). Add it in Setup -> CORS, then publish the deployment again (step 10.4)"
+    miss "the messaging server answers, but not to $origin (CORS). Add it in Setup -> CORS, then publish the deployment again"
   fi
 fi
 endstep
