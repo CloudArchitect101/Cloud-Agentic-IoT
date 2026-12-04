@@ -177,7 +177,7 @@ that have no metadata, in order. Each one is also in
    then takes no chats, so leave voice off there. The channel's routing to the
    agent comes in step 7.
 6. **User verification.** Setup > **Enhanced Chat User Verification** > JSON
-   Web Keys > New Key: upload the `.json` file from step 3. Then JSON Web
+   Web Keys > New Key: name `Patient_Portal_Key`, upload the `.json` file from step 3. Then JSON Web
    Keysets > **New Keyset** (a separate record: the channel lists keysets,
    not keys): name `Patient_Portal_Keyset`, issuer
    `cloud-agentic-iot-patient-portal` (the setting's `Issuer__c`), add the
