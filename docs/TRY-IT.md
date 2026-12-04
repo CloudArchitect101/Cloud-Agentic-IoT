@@ -33,7 +33,7 @@ The monitored device's sensor reads the temperature of whatever it sits on: the 
 
 ```bash
 NAME='test-cloud-agentic-iot'
-cd ~/Cloud-Agentic-IoT        # or wherever you cloned it
+cd ~/Cloud-Agentic-IoT
 export AWS_PROFILE="$NAME" SF_TARGET_ORG="$NAME"
 ```
 
