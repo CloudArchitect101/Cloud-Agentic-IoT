@@ -71,7 +71,7 @@ function block(entries, at, where) {
     // The item's first line, read as though it began two columns in, where the rest of the item is.
     const item = [{ depth: depth + 2, text: entries[at].text.slice(2) }];
     for (at += 1; at < entries.length && entries[at].depth > depth; at += 1) item.push(entries[at]);
-    if (item.length === 1 && !KEY.test(item[0].text)) {
+    if (item.length === 1 && !KEY.test(item[0].text) && !item[0].text.startsWith('- ')) {
       items.push(scalar(item[0].text, where));
     } else {
       const [value, next] = block(item, 0, where);
@@ -93,6 +93,11 @@ function mapping(entries, at, depth, where) {
     if (value === undefined) {
       assert.ok(at < entries.length && entries[at].depth > depth, `${where}: ${key} has no value`);
       [map[key], at] = block(entries, at, where);
+    } else if (/^![A-Za-z]+$/.test(value) && at < entries.length && entries[at].depth > depth) {
+      // A tag over a block ("Roles: !If" then its list), read as { '!If': [...] }.
+      let inner;
+      [inner, at] = block(entries, at, where);
+      map[key] = { [value]: inner };
     } else if (/^[>|]-?$/.test(value)) {
       const text = [];
       for (; at < entries.length && entries[at].depth > depth; at += 1) text.push(entries[at].text);

@@ -42,9 +42,19 @@ function templates() {
   return found;
 }
 
-test('no template creates an IAM user or an access key', () => {
+// One exception: the bootstrap's github-actions-install-test user, made only
+// for the install test in an AWS project (no OIDC there). It has no key from
+// the template: scripts/setup-github-secrets.sh makes it straight into GitHub.
+test('no template creates an IAM user or an access key, except the install test\'s user in an AWS project', () => {
   for (const file of templates()) {
-    assert.doesNotMatch(source(file), /Type: AWS::IAM::(User|AccessKey)\b/, file);
+    assert.doesNotMatch(source(file), /Type: AWS::IAM::AccessKey\b/, file);
+    const users = source(file).match(/Type: AWS::IAM::User\b/g) || [];
+    if (file.endsWith('infra/bootstrap/github-deploy.yaml')) {
+      assert.equal(users.length, 1, file);
+      assert.match(source(file), /InstallTestUser:\n\s+Type: AWS::IAM::User\n\s+Condition: CreateInstallTestUser\n/);
+    } else {
+      assert.equal(users.length, 0, file);
+    }
   }
 });
 

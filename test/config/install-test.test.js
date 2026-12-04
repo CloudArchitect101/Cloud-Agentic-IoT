@@ -33,13 +33,33 @@ test('it runs only by hand or on the weekly schedule, from Dev, never on a push 
   assert.match(workflow, /concurrency:\n {2}group: install-test\n {2}cancel-in-progress: false/);
 });
 
-test('it works in the Test environment only, signs in to AWS through OIDC, and stores no AWS key', () => {
+test('it works in the Test environment only, and signs in to AWS through OIDC, or with a key only when no role is set', () => {
   assert.match(workflow, /environment: Test\n/);
   assert.match(workflow, /ENVIRONMENT: Test\n/);
   assert.doesNotMatch(workflow, /environment: (Dev|Prod)\b/);
-  assert.match(workflow, /aws-actions\/configure-aws-credentials@v4\n\s+with:\n\s+role-to-assume: \$\{\{ secrets\.AWS_ROLE_ARN \}\}/);
-  assert.doesNotMatch(workflow, /AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|sfdx-url|SFDX_AUTH_URL/);
+  assert.match(workflow, /AWS_SIGN_IN: \$\{\{ secrets\.AWS_ROLE_ARN != '' && 'oidc' \|\| 'key' \}\}/);
+  assert.match(workflow, /if: env\.AWS_SIGN_IN == 'oidc'\n\s+uses: aws-actions\/configure-aws-credentials@v4\n\s+with:\n\s+role-to-assume: \$\{\{ secrets\.AWS_ROLE_ARN \}\}/);
+  // The key appears once each, as a secret, in the step that runs only without a role.
+  const keyStep = workflow.slice(workflow.indexOf("if: env.AWS_SIGN_IN == 'key'"));
+  assert.match(keyStep, /^if: env\.AWS_SIGN_IN == 'key'\n\s+uses: aws-actions\/configure-aws-credentials@v4\n\s+with:\n\s+aws-access-key-id: \$\{\{ secrets\.AWS_ACCESS_KEY_ID \}\}\n\s+aws-secret-access-key: \$\{\{ secrets\.AWS_SECRET_ACCESS_KEY \}\}/);
+  assert.equal(runBlocks().match(/AWS_ACCESS_KEY_ID/g).length, 1);
+  assert.equal(runBlocks().match(/AWS_SECRET_ACCESS_KEY/g).length, 1);
+  assert.doesNotMatch(workflow, /sfdx-url|SFDX_AUTH_URL/);
   assert.match(workflow, /id-token: write/);
+});
+
+test('the AWS project key is made by a person, goes straight into GitHub and is never shown', () => {
+  const script = source('scripts/setup-github-secrets.sh');
+  const fn = script.slice(script.indexOf('function set_install_test_key()'), script.indexOf('\n}\n', script.indexOf('function set_install_test_key()')));
+  assert.match(fn, /key=\$\(aws iam create-access-key --user-name "\$INSTALL_TEST_USER" --output json\)/);
+  assert.match(fn, /jq -r '\.AccessKey\.SecretAccessKey' <<< "\$key" \| tr -d '\\n' \| gh secret set AWS_SECRET_ACCESS_KEY --env "\$ENV"/);
+  // Nothing echoes the key or writes it to a file.
+  for (const line of fn.split('\n').filter((l) => /\$key|SecretAccessKey/.test(l))) {
+    assert.doesNotMatch(line, /echo|printf|>\s*[^&]|tee/, line.trim());
+  }
+  assert.match(fn, /unset key/);
+  // The template never makes a key, so none can surface in a stack output.
+  assert.doesNotMatch(source(BOOTSTRAP), /AWS::IAM::AccessKey/);
 });
 
 test('it installs and uninstalls the Test environment, and always cleans up', () => {
@@ -143,7 +163,7 @@ test('create-salesforce-caller.sh stops in CI before any AWS call, so no access 
   assert.ok(stop > 0 && stop < firstCall);
 });
 
-test('only the Test role is tagged to lift NoUsers, and the extra policy exists only in a Test account', () => {
+test('only the Test role or the Test user is tagged to lift NoUsers, and the extra policy exists only in a Test account', () => {
   const text = source(BOOTSTRAP);
   assert.match(text, /IsInstallTest: !Equals \[!Ref Environment, Test\]/);
   assert.match(text, /Key: cloud-agentic-iot-install-test\n\s+Value: !If \[IsInstallTest, 'true', 'false'\]/);
@@ -151,7 +171,20 @@ test('only the Test role is tagged to lift NoUsers, and the extra policy exists 
   assert.equal(noUsers.Effect, 'Deny');
   assert.deepEqual(noUsers.Condition, { StringNotEquals: { 'aws:PrincipalTag/cloud-agentic-iot-install-test': 'true' } });
   const extra = resource(BOOTSTRAP, 'InstallTestPolicy');
-  assert.equal(extra.Condition, 'CreateInstallTest');
+  assert.equal(extra.Condition, 'IsInstallTest');
+  // In an AWS project the same two policies go to the user instead of the role.
+  const user = resource(BOOTSTRAP, 'InstallTestUser');
+  assert.equal(user.Condition, 'CreateInstallTestUser');
+  assert.match(text, /CreateInstallTestUser: !And\n\s+- !Condition IsInstallTest\n\s+- !Not \[!Condition CreateGitHub\]/);
+  // Not cloud-agentic-iot-*: InstallUsers must not reach it.
+  assert.equal(user.Properties.UserName, 'github-actions-install-test');
+  assert.deepEqual(user.Properties.Tags, [{ Key: 'cloud-agentic-iot-install-test', Value: 'true' }]);
+  assert.ok(!('LoginProfile' in user.Properties), 'no console password');
+  for (const name of ['DeployPolicy', 'InstallTestPolicy']) {
+    const props = resource(BOOTSTRAP, name).Properties;
+    assert.deepEqual(props.Users, { '!If': ['CreateInstallTestUser', ['!Ref InstallTestUser'], '!Ref AWS::NoValue'] }, name);
+    assert.deepEqual(props.Roles, { '!If': ['CreateGitHub', ['!Ref DeployRole'], '!Ref AWS::NoValue'] }, name);
+  }
   for (const statement of extra.Properties.PolicyDocument.Statement) {
     for (const on of [].concat(statement.Resource)) {
       assert.match(on, /:(user|budget|parameter)\/cloud-agentic-iot(\/\*|-\*)?'?$/, `${statement.Sid}: ${on}`);

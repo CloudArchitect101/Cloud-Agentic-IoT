@@ -154,6 +154,42 @@ function read_role_arn() {
     printf '%s' "$arn"
 }
 
+# set_install_test_key: in an AWS project (no OIDC), the access key of the
+# user github-actions-install-test that scripts/bootstrap-aws.sh Test made
+# with GITHUB_OIDC=no. The key goes from AWS straight into the Test
+# environment's secrets: it is never printed, written to a file or typed. An
+# older key is deleted once the new one is stored, so the user has one key,
+# and running this again is how you rotate it.
+INSTALL_TEST_USER=github-actions-install-test
+function set_install_test_key() {
+    local old key
+    check_dep aws
+    check_dep jq
+    if ! old=$(aws iam list-access-keys --user-name "$INSTALL_TEST_USER" --query 'AccessKeyMetadata[].AccessKeyId' --output text 2> /dev/null); then
+        echo "Warning: no OIDC role and no user $INSTALL_TEST_USER in this account (AWS_PROFILE='${AWS_PROFILE:-}')."
+        echo "  Run scripts/bootstrap-aws.sh Test first: with GITHUB_OIDC=no in an AWS project. Skipped the AWS sign-in."
+        return 0
+    fi
+    old=$(tr '\t' '\n' <<< "$old" | sed '/^None$/d;/^$/d')
+    echo "The Test account is an AWS project (no OIDC), so the install test signs in as $INSTALL_TEST_USER with an access key."
+    if [[ $(grep -c . <<< "$old" || true) -ge 2 ]]; then
+        echo "Warning: $INSTALL_TEST_USER already has two keys, the most AWS allows. Delete one in IAM -> Users -> $INSTALL_TEST_USER -> Security credentials, then run this again."
+        return 0
+    fi
+    read -rp "  Make a new access key for $INSTALL_TEST_USER and store it in GitHub (an older key is then deleted)? [y/N] " answer
+    [[ "$answer" == "y" || "$answer" == "Y" ]] || { echo "Skipped the AWS sign-in."; return 0; }
+    key=$(aws iam create-access-key --user-name "$INSTALL_TEST_USER" --output json) || { echo "Warning: could not make the key. Skipped."; return 0; }
+    jq -r '.AccessKey.AccessKeyId' <<< "$key" | tr -d '\n' | gh secret set AWS_ACCESS_KEY_ID --env "$ENV"
+    jq -r '.AccessKey.SecretAccessKey' <<< "$key" | tr -d '\n' | gh secret set AWS_SECRET_ACCESS_KEY --env "$ENV"
+    unset key
+    echo "✓ Secrets 'AWS_ACCESS_KEY_ID' and 'AWS_SECRET_ACCESS_KEY' set (the secret was never shown)."
+    for k in $old; do
+        aws iam delete-access-key --user-name "$INSTALL_TEST_USER" --access-key-id "$k" && echo "✓ Deleted the older key $k."
+    done
+    # A role ARN left from an earlier setup would win over the key.
+    gh secret delete AWS_ROLE_ARN --env "$ENV" 2> /dev/null && echo "✓ Removed the old AWS_ROLE_ARN secret." || true
+}
+
 if [[ "$ENV" == "Test" ]]; then
     echo "The Dev Hub: the org the install test creates each run's scratch org from."
     echo "  Its sign-in is a JWT, like the deploy user's: a user of the Dev Hub org,"
@@ -164,8 +200,14 @@ if [[ "$ENV" == "Test" ]]; then
     ask "Enter DEVHUB_USERNAME (the Dev Hub user, e.g., deploy@iot-dev.example.com)" ""
     set_secret DEVHUB_USERNAME "$REPLY"
     set_key_secret DEVHUB_JWT_KEY "Enter path to that user's JWT private key file" "scripts/server-deploy.key"
-    ask "Enter AWS_ROLE_ARN (the Test account's bootstrap stack DeployRoleArn)" "$(read_role_arn)"
-    set_secret AWS_ROLE_ARN "$REPLY"
+    role_arn=$(read_role_arn)
+    if [[ -n "$role_arn" ]]; then
+        # A regular account: GitHub signs in through OIDC, no key exists.
+        ask "Enter AWS_ROLE_ARN (the Test account's bootstrap stack DeployRoleArn)" "$role_arn"
+        set_secret AWS_ROLE_ARN "$REPLY"
+    else
+        set_install_test_key
+    fi
     echo "---"
     ask "Enter AWS_REGION (the Test account's Region):" "ca-central-1"
     if [[ -n "$REPLY" ]]; then
