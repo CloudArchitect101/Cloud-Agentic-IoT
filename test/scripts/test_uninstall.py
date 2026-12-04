@@ -237,6 +237,7 @@ def sf_state(org_id='00D000000000001AAA'):
             "Id IN (SELECT AccountId FROM Asset": [{'Id': '001000000000002AAA', 'Name': 'Test Monitored Person'},
                                                     {'Id': '001000000000003AAA', 'Name': 'A Patient'}],
             "FROM User WHERE IsActive = true AND (Username LIKE 'monitored-person.": [{'Username': 'monitored-person.x@example.com'}],
+            "FROM GenAiPlannerDefinition": [{'DeveloperName': 'Patient_Care_Agent_v1'}],
         },
         'deploy_failures': [
             [{'componentType': 'ApexClass', 'fullName': 'DeviceApi', 'problem': 'This class is referenced by a page'},
@@ -448,6 +449,9 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertNotIn('<members>Asset</members>', first, 'a standard object is never deleted')
         self.assertNotIn('CaseOrigin', first)
         self.assertIn('<members>Patient_Care_Agent</members>', first)
+        # The planner a published version leaves holds the Bot (Dec 3).
+        self.assertIn('<members>Patient_Care_Agent_v1</members>', first)
+        self.assertIn('<name>GenAiPlannerBundle</name>', first)
         self.assertIn('<members>DeviceApi</members>', second)
         self.assertNotIn('Patient_Portal_Agent', second, 'not found counts as gone')
         calls = self.calls()

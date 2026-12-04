@@ -166,7 +166,11 @@ fi
 sf project generate manifest --source-dir force-app --source-dir bootstrap/salesforce \
   --output-dir "$work" --name source > /dev/null \
   || die "Could not read the repo's Salesforce source (sf project generate manifest)."
-components=$(node scripts/lib/uninstall-manifest.js "$work/source.xml" "$work")
+# Each published agent version leaves a planner in the org that holds its Bot
+# ("setup object in use", first real run, Dec 3): they go on the list too.
+records_if_on "SELECT DeveloperName FROM GenAiPlannerDefinition WHERE DeveloperName LIKE 'Patient_Care_Agent%' OR DeveloperName LIKE 'Patient_Portal_Agent%'" \
+  | jq -r '.[].DeveloperName | "GenAiPlannerBundle\t\(.)"' > "$work/planners.tsv" 2>/dev/null || : > "$work/planners.tsv"
+components=$(node scripts/lib/uninstall-manifest.js "$work/source.xml" "$work" "$work/planners.tsv")
 # What Salesforce never lets the API delete (a standard object's only layout,
 # record types) is reset instead: the layout loses the project's fields and
 # actions, the record types are deactivated.

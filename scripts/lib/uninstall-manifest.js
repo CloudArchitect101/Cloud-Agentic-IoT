@@ -26,6 +26,9 @@
  * (salesforce-templates/integration-app) and the portal's routing flow
  * (salesforce-templates/portal-routing).
  *
+ * An optional third argument names a file of more "Type<TAB>member" lines
+ * found in the org, such as the agents' planners (one per published version).
+ *
  * uninstall-manifest.js --list <file> <out dir>
  *
  * The same two files for a later pass: <file> holds one "Type<TAB>member"
@@ -214,7 +217,7 @@ if (require.main === module) {
     process.exit(0);
   }
   const fromList = args[0] === '--list';
-  const [source, outDir] = fromList ? args.slice(1) : args;
+  const [source, outDir, extraFile] = fromList ? args.slice(1) : args;
   if (!source || !outDir) {
     console.error('usage: uninstall-manifest.js <package.xml> <out dir> | --list <file> <out dir>');
     process.exit(2);
@@ -222,7 +225,9 @@ if (require.main === module) {
   const text = fs.readFileSync(source, 'utf8');
   const members = fromList
     ? text.split(/\r?\n/).filter(Boolean).map((line) => line.split('\t'))
-    : build(parse(text));
+    : build(parse(text).concat(extraFile && fs.existsSync(extraFile)
+      ? fs.readFileSync(extraFile, 'utf8').split(/\r?\n/).filter(Boolean).map((line) => line.split('\t'))
+      : []));
   fs.writeFileSync(path.join(outDir, 'destructiveChanges.xml'), render(members));
   fs.writeFileSync(path.join(outDir, 'package.xml'), render([]));
   console.log(members.length);
