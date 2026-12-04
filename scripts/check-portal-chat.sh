@@ -116,7 +116,8 @@ fi
 #     published answers 404 (or a login page) instead (docs/TROUBLESHOOTING.md, Dec 2).
 if [ -n "$site_url" ]; then
   script_url="$site_url/assets/js/bootstrap.min.js"
-  got=$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' "$script_url" 2>/dev/null || echo "000 ")
+  # -L: a new org's site answers 307 first (Dec 4); judge the final answer.
+  got=$(curl -sSL -o /dev/null -w '%{http_code} %{content_type}' "$script_url" 2>/dev/null || echo "000 ")
   code="${got%% *}"
   kind="${got#* }"
   if [ "$code" = 000 ]; then

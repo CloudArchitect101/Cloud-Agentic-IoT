@@ -57,7 +57,10 @@ FAKE_CURL = textwrap.dedent(r'''
     args = sys.argv[1:]
     open(os.path.join(d, 'calls.log'), 'a').write('curl ' + ' '.join(args) + '\n')
     if '-D' not in args:
-        # The chat script itself: "<status> <content type>".
+        # The chat script itself: "<status> <content type>". With -L a
+        # redirect is followed to the final answer.
+        if '-sSL' in args and state.get('script_after_redirect'):
+            sys.stdout.write(state['script_after_redirect']); sys.exit(0)
         sys.stdout.write(state['script']); sys.exit(0)
     headers = args[args.index('-D') + 1]
     if not any(a.startswith('Origin:') for a in args):
@@ -184,6 +187,14 @@ class CheckPortalChatTest(unittest.TestCase):
         self.assertIn('Builder -> Publish', result.stdout)
         script_call = [c for c in self.calls() if c.startswith('curl ') and '-D' not in c][0]
         self.assertIn(f'{HOST}/{OWN}/assets/js/bootstrap.min.js', script_call)
+
+    def test_a_redirect_to_the_chat_script_is_followed(self):
+        # Dec 4: a new org's ESW site answered 307 first; the chat loaded fine.
+        self.state['script'] = '307 '
+        self.state['script_after_redirect'] = '200 application/javascript'
+        result = self.run_check('my-org')
+        self.assertIn('the chat site serves the chat script', result.stdout)
+        self.assertNotIn('MISSING  the chat script', result.stdout)
 
     def test_a_chat_site_that_refuses_the_portal_frame_is_caught_with_the_fix(self):
         # Dec 2: the right site, published, but its Trusted Domains for Inline
