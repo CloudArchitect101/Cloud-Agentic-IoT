@@ -243,6 +243,25 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 > [!TIP]
 > **Check before you go on.** `scripts/install.sh` ends by showing the Salesforce caller's key for step 7 (once) and printing the values for the next steps. The App Launcher shows **Cloud Agentic IoT**, and the last command prints the integration username `scripts/install.sh` printed.
 
+<a id="lost-setup-values"></a>
+
+> [!NOTE]
+> **Optional: only if you lost the values.** Saved the key, the secret and the values `scripts/install.sh` printed at the end? Go on to step 7 and don't run this. Lost them, or closed the terminal? Don't run the install again.
+>
+> **Paste into your terminal.** It prints the same values again in a few seconds and changes nothing.
+>
+> ```bash
+> scripts/show-setup-values.sh Dev
+> ```
+>
+> It can't print the **STS Access Secret**: AWS shows it only once. Lost the secret too? This deletes the old key and shows a new key and secret once. Have step 7 open, because Salesforce can't call AWS until you type them there.
+>
+> **Paste into your terminal.**
+>
+> ```bash
+> NEW_KEY=yes scripts/create-salesforce-caller.sh Dev
+> ```
+
 [← 5. Make the Slack app](#step-5) · [Step map](#step-map) · [7. Let Salesforce call AWS →](#step-7) · [Why: Detailed guide, step 6](INSTALL-GUIDE.md#step-6)
 
 <a id="step-7"></a>
