@@ -27,9 +27,10 @@
 #                             Created when missing, then named to the AWS deploy.
 #   SKIP_CHECK=yes            skip scripts/check.sh (the local tests)
 #   SKIP_SOP_INDEX=yes        passed on to deploy-aws.sh: skip the Bedrock SOP index. Not
-#                             needed for a new account AWS has not enabled Bedrock for:
-#                             the deploy sees that hold, skips the index and goes on, and
-#                             this script names it again at the end (docs/TROUBLESHOOTING.md)
+#                             needed for a new account that can't use Bedrock yet (a hold,
+#                             or a zero quota that throttles): the deploy sees the refusal,
+#                             skips the index and goes on, and this script names it again
+#                             at the end (docs/INSTALL-GUIDE.md#without-bedrock)
 #   SKIP_BOOTSTRAP=yes        do not create the AWS_IoT_Relay credential pieces; make
 #                             them in Setup instead (docs/TROUBLESHOOTING.md, "If a Quick install step goes differently")
 #   SKIP_AGENT=yes            never publish Patient_Care_Agent, nor set up the portal
@@ -158,6 +159,11 @@ endstep
 if [ "${SKIP_CHECK:-}" != "yes" ]; then
   "$scripts/check.sh"
 fi
+# deploy-aws.sh writes here why it skipped the SOP index, if it did (an
+# account that can't use Bedrock yet), and the end of this script repeats it.
+SOP_INDEX_SKIPPED_FILE=$(mktemp)
+export SOP_INDEX_SKIPPED_FILE
+trap 'rm -f "$SOP_INDEX_SKIPPED_FILE"' EXIT
 "$scripts/deploy-aws.sh" "$ENV"
 "$scripts/deploy-salesforce.sh" "$ENV"
 
@@ -336,7 +342,7 @@ out "Step 9, Data Cloud folder"        patient-vitals     DataCloudFolder
 out "Step 11, MCP endpoint"            mcp-server         McpServerEndpoint
 out "Step 11, MCP client role"         mcp-server         McpClientRoleArn
 endstep
-if [ "${SKIP_SOP_INDEX:-}" != "yes" ] && [ "$(bedrock_authorization)" = "NOT_AUTHORIZED" ]; then
-  warn "Bedrock is not enabled for this AWS account yet, so the agent's SOP answers wait for it; everything else is installed. Once AWS enables it, run: scripts/index-sops.sh $ENV --force"
+if [ -s "$SOP_INDEX_SKIPPED_FILE" ]; then
+  warn "$(cat "$SOP_INDEX_SKIPPED_FILE") Bedrock is not enabled for this AWS account yet, so the agent's SOP answers wait for it; everything else is installed. Once AWS enables it, run: scripts/index-sops.sh $ENV --force"
 fi
 note "$ENV is installed. Carry on with docs/INSTALL.md, step 7."

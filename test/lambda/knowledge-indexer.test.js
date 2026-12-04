@@ -194,11 +194,50 @@ test('an index in S3 that cannot be read is rebuilt; any other S3 failure fails 
   await assert.rejects(denied.handler({ documents: [sop('SOP-WARD-001')] }), /Access Denied/);
 });
 
-test('a Bedrock failure fails the run and writes no index', async (t) => {
+test('an account Bedrock refuses gets an answer that says so, and no index is written', async (t) => {
   setup(t);
-  const { handler, s3 } = load({ bedrockFail: () => { throw awsError('AccessDeniedException', 'no access to the model'); } });
-  await assert.rejects(handler({ documents: [sop('SOP-WARD-001')] }), /no access to the model/);
+  // What a brand new AWS account answers: a zero quota throttles, a hold says
+  // "Operation not allowed", a Region without the model denies access.
+  const refusals = [
+    ['ThrottlingException', 'Too many requests, please wait before trying again.'],
+    ['ValidationException', 'Operation not allowed'],
+    ['AccessDeniedException', 'You don\'t have access to the model with the specified model ID.'],
+    ['ServiceQuotaExceededException', 'quota exceeded'],
+    ['ResourceNotFoundException', 'Model not found'],
+  ];
+  for (const [name, message] of refusals) {
+    const { handler, s3 } = load({ bedrockFail: () => { throw awsError(name, message); } });
+    const res = await handler({ documents: [sop('SOP-WARD-001')] });
+    assert.equal(res.ok, false, name);
+    assert.equal(res.bedrockUnavailable, true, name);
+    assert.equal(res.error, name);
+    assert.equal(res.message, message);
+    assert.equal(res.model, 'amazon.titan-embed-text-v2:0');
+    assert.equal(res.embedded, 0);
+    assert.ok(!s3.calls.some((c) => c.command === 'PutObjectCommand'), name);
+  }
+});
+
+test('a refusal part way through keeps the index there is and counts what was embedded', async (t) => {
+  setup(t);
+  let n = 0;
+  const { handler, s3 } = load({
+    bedrockFail: () => { if (++n > 1) throw awsError('ThrottlingException', 'Too many requests'); },
+  });
+  const res = await handler({ documents: [sop('SOP-WARD-001'), sop('SOP-WARD-002')] });
+  assert.equal(res.bedrockUnavailable, true);
+  assert.equal(res.embedded, 1);
+  assert.ok(res.chunks >= 2);
   assert.ok(!s3.calls.some((c) => c.command === 'PutObjectCommand'));
+});
+
+test('any other Bedrock failure still fails the run and writes no index', async (t) => {
+  setup(t);
+  for (const err of [awsError('ValidationException', 'Malformed input request'), awsError('InternalServerException', 'boom'), new TypeError('bad body')]) {
+    const { handler, s3 } = load({ bedrockFail: () => { throw err; } });
+    await assert.rejects(handler({ documents: [sop('SOP-WARD-001')] }), (e) => e === err);
+    assert.ok(!s3.calls.some((c) => c.command === 'PutObjectCommand'));
+  }
 });
 
 test('bad SOPs are refused together, by file, before anything is embedded', async (t) => {

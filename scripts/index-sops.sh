@@ -13,6 +13,9 @@
 # index whole. When the files are what the index was built from, nothing is
 # embedded and nothing is written, so a deploy that changed no SOP costs one
 # S3 read. docs/SOP-GROUNDING.md explains the design.
+#
+# Exit codes: 0 indexed (or unchanged), 3 Bedrock refused the embedding model
+# (the account can't use Bedrock yet; nothing was written), 1 anything else.
 
 set -euo pipefail
 # shellcheck source=lib/common.sh
@@ -52,14 +55,19 @@ aws lambda invoke --function-name "$fn" --cli-binary-format raw-in-base64-out \
   || die "Could not invoke $fn. Run scripts/deploy-aws.sh $ENV first: it creates the function."
 if grep -q '"FunctionError"' "$work/status.json"; then
   cat "$work/answer.json" >&2; echo >&2
-  # "Operation not allowed" with every IAM right in place is an account-level
-  # hold: AWS has not yet authorized the account for Bedrock. Say so plainly.
-  if [ "$(bedrock_authorization)" = "NOT_AUTHORIZED" ]; then
-    die "$fn failed: AWS has not authorized this account for Amazon Bedrock in $AWS_REGION (authorizationStatus NOT_AUTHORIZED). IAM can't fix this. Open a free Support case under Account and billing, Account, asking to enable Bedrock for Titan Text Embeddings V2, then run scripts/index-sops.sh $ENV again (docs/SOP-GROUNDING.md, If a step fails)."
-  fi
-  die "$fn failed (above). If it names Bedrock, check that Titan Text Embeddings V2 is available to this account in $AWS_REGION."
+  die "$fn failed (above). Its log is in CloudWatch, group /aws/lambda/$fn."
 fi
 answer=$(cat "$work/answer.json")
+# Bedrock refused the embedding model: the account can't use it yet. The
+# function says so in its answer (lambda/knowledge-indexer, bedrockRefusal),
+# the index already there is left as it is, and deploy-aws.sh carries on.
+if [ "$(node -p "JSON.parse(process.argv[1]).bedrockUnavailable === true" "$answer")" = "true" ]; then
+  refusal=$(node -p "const a = JSON.parse(process.argv[1]); a.error + ': ' + a.message" "$answer")
+  auth=$(bedrock_authorization)
+  warn "Amazon Bedrock refused $SOP_EMBEDDING_MODEL in $AWS_REGION ($refusal${auth:+; authorizationStatus $auth}). This account can't use Bedrock yet: new accounts often start with no Bedrock quota or a hold, and no IAM change lifts either. Ask AWS in a free Support case under Account and billing, Account to enable Bedrock for Titan Text Embeddings V2 in $AWS_REGION, then run scripts/index-sops.sh $ENV --force (docs/INSTALL-GUIDE.md#without-bedrock)."
+  endstep
+  exit "$BEDROCK_UNAVAILABLE_EXIT"
+fi
 if [ "$(node -p "JSON.parse(process.argv[1]).ok === true" "$answer")" != "true" ]; then
   echo "$answer" >&2
   die "$fn did not index the procedures (above)."

@@ -149,6 +149,26 @@ async function embed(text) {
   return sops.embeddingFrom(res.body, sops.DIMENSIONS);
 }
 
+/**
+ * Errors that mean this AWS account can't use Bedrock's embedding model at
+ * all yet, rather than a fault in the SOPs or in this code. New accounts hit
+ * them on the first call: a zero on-demand quota answers ThrottlingException
+ * (after the SDK's own retries), an account-level hold answers
+ * ValidationException "Operation not allowed", and a Region or account
+ * without the model answers AccessDenied, ResourceNotFound or a quota error.
+ * The run then says so in its answer instead of crashing, so a deploy can
+ * skip the index and finish (scripts/index-sops.sh, docs/SOP-GROUNDING.md).
+ */
+const BEDROCK_REFUSALS = new Set([
+  'ThrottlingException', 'ServiceQuotaExceededException', 'AccessDeniedException',
+  'ResourceNotFoundException', 'ModelNotReadyException', 'ServiceUnavailableException',
+]);
+function bedrockRefusal(err) {
+  if (!err || typeof err.name !== 'string') return false;
+  if (BEDROCK_REFUSALS.has(err.name)) return true;
+  return err.name === 'ValidationException' && /operation not allowed|access to the model/i.test(err.message || '');
+}
+
 /** The index in S3 now, or null when there is none (or it cannot be read as one). */
 async function currentIndex() {
   try {
@@ -216,9 +236,20 @@ exports.handler = async (event = {}) => {
 
   // One at a time: a few dozen calls, and Bedrock's on-demand quota for a
   // new account can be low, so a burst would only be throttled.
+  // The current index, if any, is left as it is when Bedrock refuses.
   const chunks = [];
   for (const { sop, piece, i } of pending) {
-    const embedding = await embed(sops.embeddingText(sop, piece.heading, piece.text));
+    let embedding;
+    try {
+      embedding = await embed(sops.embeddingText(sop, piece.heading, piece.text));
+    } catch (err) {
+      if (!bedrockRefusal(err)) throw err;
+      console.warn(`Bedrock refused ${sops.EMBED_MODEL} after ${chunks.length} of ${pending.length} passage(s): ${err.name}: ${err.message}`);
+      return {
+        ok: false, bedrockUnavailable: true, model: sops.EMBED_MODEL, error: err.name, message: err.message,
+        embedded: chunks.length, chunks: pending.length,
+      };
+    }
     chunks.push({
       sopId: sop.id, title: sop.title, version: sop.version, owner: sop.owner, reviewed: sop.reviewed,
       section: piece.heading, chunkIndex: i, text: piece.text, embedding: embedding.map(round),
@@ -246,3 +277,4 @@ exports.handler = async (event = {}) => {
 };
 
 exports.chunk = chunk;
+exports.bedrockRefusal = bedrockRefusal;
