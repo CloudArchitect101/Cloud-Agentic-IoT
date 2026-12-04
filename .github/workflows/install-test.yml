@@ -7,7 +7,11 @@ name: Install test
 #   Salesforce  a new scratch org from the Dev Hub, every run, made from
 #               config/project-scratch-def.json (the step 3 switches as
 #               settings). Deleted at the end; it expires after a day anyway.
-#   AWS         the Test environment's own AWS account, kept only for this.
+#   AWS         the Test environment's own AWS account, kept only for this
+#               (a regular account, signed in to through OIDC, or an AWS
+#               project with a spend limit, signed in to with the access key
+#               of github-actions-install-test, since a project can't hold
+#               GitHub's OIDC provider).
 #               An AWS account has no scratch copy, and the install's names are
 #               fixed (stacks, the budget, the IAM users), so a run in Dev's
 #               account would update Dev's stacks in place and the uninstall
@@ -19,7 +23,8 @@ name: Install test
 #   3. Install    scripts/install.sh Test into a fresh scratch org, with every
 #                 local Apex test (CI always runs them)
 #   4. Uninstall  scripts/uninstall.sh Test, both sides, which tests it too
-#   5. Verify     no stack, bucket, parameter or IAM user of the project is left
+#   5. Verify     nothing of the project is left: stacks, buckets, parameters,
+#                 IAM users, log groups, functions, tables, queues, IoT records
 #   6. Report     minutes per phase and the Dev Hub's scratch org allowance
 #
 # Only the scripted install is tested. The steps a person does in Setup or a
@@ -42,7 +47,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  id-token: write   # OIDC: short-lived AWS credentials; no keys are stored
+  id-token: write   # OIDC: short-lived AWS credentials, in a regular account
   contents: read
 
 jobs:
@@ -58,6 +63,9 @@ jobs:
     env:
       ENVIRONMENT: Test
       SF_TARGET_ORG: install-test
+      # How this run signs in to AWS: oidc when the Test environment has
+      # AWS_ROLE_ARN (a regular account), else key (an AWS project).
+      AWS_SIGN_IN: ${{ secrets.AWS_ROLE_ARN != '' && 'oidc' || 'key' }}
       SCRATCH_DEF: config/project-scratch-def.json
       # Scratch orgs sign in through test.salesforce.com, like sandboxes.
       SF_LOGIN_URL: https://test.salesforce.com
@@ -74,9 +82,22 @@ jobs:
         run: npm install --global @salesforce/cli
 
       - name: AWS credentials for the Test account (OIDC, no stored keys)
+        if: env.AWS_SIGN_IN == 'oidc'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # An AWS project's install test user: only the install test's own
+      # rights (infra/bootstrap/github-deploy.yaml, InstallTestUser), in an
+      # account with a spend limit. scripts/setup-github-secrets.sh makes and
+      # rotates the key; it is never shown.
+      - name: AWS credentials for the Test project (github-actions-install-test's key)
+        if: env.AWS_SIGN_IN == 'key'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ vars.AWS_REGION }}
 
       # Secrets go through env, not ${{ }} in the script, so a quote in a value
@@ -159,6 +180,17 @@ jobs:
             --query "StackSummaries[?StackStatus!='DELETE_COMPLETE' && starts_with(StackName, 'cloud-agentic-iot-') && !starts_with(StackName, 'cloud-agentic-iot-bootstrap-')].StackName")"
           add buckets "$(aws s3api list-buckets --output text --query "Buckets[?starts_with(Name, 'cloud-agentic-iot-')].Name")"
           add parameters "$(aws ssm get-parameters-by-path --path /cloud-agentic-iot --recursive --output text --query 'Parameters[].Name')"
+          add "log groups" "$(for p in /aws/lambda/cloud-agentic-iot- /cloud-agentic-iot/; do
+            aws logs describe-log-groups --log-group-name-prefix "$p" --output text --query 'logGroups[].logGroupName'; done | xargs)"
+          # The account holds nothing else, so any function, table, queue or
+          # IoT record at all is one the uninstall missed.
+          add functions "$(aws lambda list-functions --output text --query 'Functions[].FunctionName')"
+          add tables "$(aws dynamodb list-tables --output text --query 'TableNames')"
+          add queues "$(aws sqs list-queues --output text --query 'QueueUrls')"
+          add "IoT policies" "$(aws iot list-policies --output text --query "policies[?starts_with(policyName, 'cloud-agentic-iot')].policyName")"
+          add "IoT things" "$(aws iot list-things --output text --query 'things[].thingName')"
+          add "IoT certificates" "$(aws iot list-certificates --output text --query 'certificates[].certificateId')"
+          add "IoT thing groups" "$(aws iot list-thing-groups --output text --query 'thingGroups[].groupName')"
           for user in cloud-agentic-iot-data-cloud-reader cloud-agentic-iot-salesforce-caller; do
             if aws iam get-user --user-name "$user" > /dev/null 2>&1; then add "IAM user" "$user"; fi
           done
@@ -166,7 +198,7 @@ jobs:
             printf '::error::The Test account is not empty after the uninstall:%b\n' "$left"
             exit 1
           fi
-          echo "The Test account holds nothing of the project but its bootstrap stack."
+          echo "The Test account holds nothing of the project but its bootstrap stack and its budget."
 
       - name: Delete the scratch org
         if: always() && env.SCRATCH_ORG_CREATED == 'yes'

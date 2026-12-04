@@ -37,7 +37,9 @@ Parameters:
     AllowedValues: ['true', 'false']
     Description: >-
       false in an AWS project with a spend limit, which cannot hold an OIDC
-      provider: the stack then holds only the budget.
+      provider: the stack then holds only the budget, and for Test also the
+      github-actions-install-test user the install test signs in as with an
+      access key.
   GitHubOwner:
     Type: String
     Default: ''
@@ -84,9 +86,13 @@ Parameters:
 Conditions:
   CreateGitHub: !Equals [!Ref CreateGitHubDeploy, 'true']
   IsInstallTest: !Equals [!Ref Environment, Test]
-  CreateInstallTest: !And
-    - !Condition CreateGitHub
+  # The install test in an AWS project: no OIDC, so an IAM user with a key.
+  CreateInstallTestUser: !And
     - !Condition IsInstallTest
+    - !Not [!Condition CreateGitHub]
+  CreateDeployPolicy: !Or
+    - !Condition CreateGitHub
+    - !Condition CreateInstallTestUser
   UseExistingProvider: !Not [!Equals [!Ref ExistingProviderArn, '']]
   CreateProvider: !And
     - !Condition CreateGitHub
@@ -152,14 +158,36 @@ Resources:
                     - !Sub 'repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepoName}@${GitHubRepoId}:environment:${Environment}'
                   - - !Sub 'repo:${GitHubOwner}/${GitHubRepoName}:environment:${Environment}'
 
+  # The install test's identity in an AWS project, which cannot hold GitHub's
+  # OIDC provider: a user with no password and no key from this stack. Its one
+  # access key is made by scripts/setup-github-secrets.sh and goes straight
+  # into the Test GitHub Environment, never to a screen, file or output. It
+  # holds the same two policies as the Test role, so the same rights. Its name
+  # does not start cloud-agentic-iot, so InstallUsers cannot touch it, and it
+  # cannot make keys (NoBillingNoUsers) or retag itself.
+  InstallTestUser:
+    Type: AWS::IAM::User
+    Condition: CreateInstallTestUser
+    Properties:
+      UserName: github-actions-install-test
+      Tags:
+        - Key: cloud-agentic-iot-install-test
+          Value: 'true'
+
   DeployPolicy:
     Type: AWS::IAM::ManagedPolicy
-    Condition: CreateGitHub
+    Condition: CreateDeployPolicy
     Properties:
       ManagedPolicyName: cloud-agentic-iot-deploy
       Description: What the deploy scripts and the stacks they deploy need. Nothing about users, billing or this stack.
-      Roles:
-        - !Ref DeployRole
+      Roles: !If
+        - CreateGitHub
+        - - !Ref DeployRole
+        - !Ref AWS::NoValue
+      Users: !If
+        - CreateInstallTestUser
+        - - !Ref InstallTestUser
+        - !Ref AWS::NoValue
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -316,7 +344,8 @@ Resources:
                 aws:PrincipalTag/cloud-agentic-iot-install-test: 'true'
 
   # The install test (environment Test) runs scripts/install.sh and
-  # scripts/uninstall.sh, not only the deploy, so its role also handles the
+  # scripts/uninstall.sh, not only the deploy, so its role (or its user, in
+  # an AWS project) also handles the
   # two IAM users the install makes (the Data Cloud reader, the Salesforce
   # caller), reads the budget, and reads and deletes every parameter under
   # /cloud-agentic-iot. Only names that start cloud-agentic-iot. Only in a
@@ -324,12 +353,18 @@ Resources:
   # call those scripts make.
   InstallTestPolicy:
     Type: AWS::IAM::ManagedPolicy
-    Condition: CreateInstallTest
+    Condition: IsInstallTest
     Properties:
       ManagedPolicyName: cloud-agentic-iot-install-test
       Description: The install test's extra rights in its own account. Users and the budget of this project only.
-      Roles:
-        - !Ref DeployRole
+      Roles: !If
+        - CreateGitHub
+        - - !Ref DeployRole
+        - !Ref AWS::NoValue
+      Users: !If
+        - CreateInstallTestUser
+        - - !Ref InstallTestUser
+        - !Ref AWS::NoValue
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -411,8 +446,12 @@ Outputs:
     Description: The AWS_ROLE_ARN secret of this GitHub Environment.
     Value: !GetAtt DeployRole.Arn
   DeployPolicyArn:
-    Condition: CreateGitHub
+    Condition: CreateDeployPolicy
     Value: !Ref DeployPolicy
+  InstallTestUserName:
+    Condition: CreateInstallTestUser
+    Description: The user the install test signs in as in an AWS project. scripts/setup-github-secrets.sh makes its key.
+    Value: !Ref InstallTestUser
   OidcProviderArn:
     Condition: CreateGitHub
     Value: !If [UseExistingProvider, !Ref ExistingProviderArn, !Ref GitHubOidcProvider]

@@ -17,7 +17,10 @@
 #   BUDGET_EMAIL    who the budget emails at 80% actual and 100% forecast
 #   GITHUB_REPO     owner/name; read from `gh` when unset
 #   GITHUB_OIDC=no  an AWS project with a spend limit, which cannot hold an
-#                   OIDC provider: only the budget is created (docs/INSTALL-GUIDE.md)
+#                   OIDC provider: only the budget is created (docs/INSTALL-GUIDE.md),
+#                   and for Test also the github-actions-install-test user the
+#                   install test signs in as with an access key, which
+#                   scripts/setup-github-secrets.sh makes (docs/INSTALL-GUIDE.md#install-test)
 #   EXISTING_OIDC_PROVIDER_ARN  an account's GitHub provider that this stack
 #                   did not create, to use instead of creating one
 #
@@ -49,7 +52,11 @@ overrides=("Environment=$ENV")
 
 if [ "${GITHUB_OIDC:-yes}" = "no" ]; then
   overrides+=("CreateGitHubDeploy=false")
-  note "GITHUB_OIDC=no: no OIDC provider and no deploy role, only the budget."
+  if [ "$ENV" = Test ]; then
+    note "GITHUB_OIDC=no: no OIDC provider and no deploy role; the budget and the install test's user github-actions-install-test."
+  else
+    note "GITHUB_OIDC=no: no OIDC provider and no deploy role, only the budget."
+  fi
 else
   overrides+=("CreateGitHubDeploy=true")
   repo="${GITHUB_REPO:-}"
@@ -100,7 +107,14 @@ aws cloudformation deploy \
   --parameter-overrides "${overrides[@]}"
 endstep
 
-[ "${GITHUB_OIDC:-yes}" = "no" ] && { note "AWS $ENV is bootstrapped (budget only)."; exit 0; }
+if [ "${GITHUB_OIDC:-yes}" = "no" ]; then
+  if [ "$ENV" = Test ]; then
+    note "AWS Test is bootstrapped: the budget and the user github-actions-install-test, with no key yet. Next: scripts/setup-github-secrets.sh, pick Test: it makes the user's key and stores it in GitHub without showing it."
+  else
+    note "AWS $ENV is bootstrapped (budget only)."
+  fi
+  exit 0
+fi
 
 role=$(stack_output "$STACK" DeployRoleArn)
 [ -n "$role" ] && [ "$role" != "None" ] || die "$STACK has no DeployRoleArn output."
