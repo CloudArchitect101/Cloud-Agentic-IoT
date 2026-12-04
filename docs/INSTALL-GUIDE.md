@@ -943,7 +943,7 @@ scripts/uninstall.sh Dev
 2. Both agents are deactivated: an active agent can't be deleted.
 3. The project's Cases (its Case origins, its devices, the Care Team queue).
 4. The portal logins of the sample and patient Person Accounts are disabled, every assignment of the project's permission sets is removed, and the role Care Team Administrator is taken off you when the install gave it.
-5. The accounts (`Cloud Architect 101`, the sample person, every Person Account that owns a Patient Device), then the device Assets, all emptied from the Recycle Bin.
+5. The accounts (`Cloud Architect 101`, the sample person, every Person Account that owns a Monitoring Device), then the device Assets, all emptied from the Recycle Bin.
 6. The metadata: everything in `force-app/` and `bootstrap/salesforce/`, both agents, the Integration External Client App and the portal's routing flow, in passes. A destructive deploy normally fails whole when one component is still used by another. Here each pass deletes what it can (`--ignore-errors`, allowed outside production orgs), and the next pass tries the rest again once what used it is gone. It stops when a pass deletes nothing more, and names each component left with Salesforce's reason. The records of the project's own objects go with their objects.
 7. The integration user and the portal agent's user are deactivated.
 
