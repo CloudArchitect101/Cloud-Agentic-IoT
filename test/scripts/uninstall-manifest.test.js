@@ -88,3 +88,18 @@ test('the reset layout loses the project fields, quick actions and related lists
   const orders = [...out.match(/<platformActionList>[\s\S]*<\/platformActionList>/)[0].matchAll(/<sortOrder>(\d+)</g)].map((m) => Number(m[1]));
   assert.deepStrictEqual(orders, orders.map((_, i) => i), 'the actions left are numbered from 0 without gaps');
 });
+
+test('the reset takes each Experience Cloud site offline, and changes nothing else in it', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { writeReset } = require('../../scripts/lib/uninstall-manifest');
+  const src = path.join(__dirname, '../../force-app/main/default');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'reset-'));
+  const members = writeReset(src, out).map(([t, m]) => `${t}:${m}`);
+  assert.ok(members.includes('Network:patientPortal'));
+  const before = fs.readFileSync(path.join(src, 'networks/patientPortal.network-meta.xml'), 'utf8');
+  const after = fs.readFileSync(path.join(out, 'reset/networks/patientPortal.network'), 'utf8');
+  assert.match(after, /<status>DownForMaintenance<\/status>/);
+  assert.strictEqual(after.replace('DownForMaintenance', 'Live'), before);
+});

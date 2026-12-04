@@ -34,7 +34,7 @@
  * uninstall-manifest.js --reset <source dir> <out dir>
  *
  * Writes <out dir>/reset/, a metadata-API folder to deploy before the delete:
- * each standard object's page layout without the project's fields, quick
+ * each Experience Cloud site taken offline, each standard object's page layout without the project's fields, quick
  * actions and related lists, and each record type deactivated. Prints how
  * many components it holds.
  *
@@ -133,6 +133,18 @@ function writeReset(sourceDir, outDir) {
   fs.mkdirSync(path.join(dir, 'layouts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'objects'), { recursive: true });
   const members = [];
+  // Each Experience Cloud site taken offline (DownForMaintenance): the
+  // Metadata API can take a site offline but never delete it, and Setup's
+  // Delete button needs it offline first.
+  const networks = path.join(sourceDir, 'networks');
+  for (const f of fs.existsSync(networks) ? fs.readdirSync(networks) : []) {
+    const name = f.replace(/\.network-meta\.xml$/, '');
+    if (name === f) continue;
+    fs.mkdirSync(path.join(dir, 'networks'), { recursive: true });
+    const xml = fs.readFileSync(path.join(networks, f), 'utf8').replace(/<status>[^<]*<\/status>/, '<status>DownForMaintenance</status>');
+    fs.writeFileSync(path.join(dir, 'networks', `${name}.network`), xml);
+    members.push(['Network', name]);
+  }
   const layouts = path.join(sourceDir, 'layouts');
   for (const f of fs.existsSync(layouts) ? fs.readdirSync(layouts) : []) {
     const name = f.replace(/\.layout-meta\.xml$/, '');

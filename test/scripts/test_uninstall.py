@@ -470,6 +470,7 @@ class UninstallSalesforceTest(UninstallBase):
             reset = f.read()
         self.assertIn('<members>Asset-Asset Layout</members>', reset)
         self.assertIn('<members>Asset.Patient_Device</members>', reset)
+        self.assertIn('<members>patientPortal</members>', reset, 'the site is taken offline before the delete')
         self.assertNotIn('RecordType', first)
 
     def test_names_what_salesforce_keeps_and_fails(self):
@@ -480,7 +481,7 @@ class UninstallSalesforceTest(UninstallBase):
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
         self.assertNotEqual(code, 0)
         self.assertIn('Network patientPortal: Cannot delete a site', out)
-        self.assertIn('Digital Experiences > All Sites', out)
+        self.assertIn('nor Setup deletes an Experience Cloud site', out)
 
     def test_a_deploy_refused_whole_is_not_taken_for_done(self):
         state = sf_state()
