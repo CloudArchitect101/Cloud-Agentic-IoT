@@ -187,7 +187,7 @@ printf '  %-38s %s\n' "Portal logins to disable" "$(grep -c . <<< "$portal_users
 sed 's/^/      /' <<< "$portal_users" | sed '/^ *$/d'
 printf '  %-38s %s\n' "Permission set assignments" "$(count "SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name IN ($set_list)")"
 printf '  %-38s %s\n' "Metadata components (repo + extras)" "$components"
-printf '  %-38s %s\n' "Reset, not deleted (layout, record types)" "$resets"
+printf '  %-38s %s\n' "Reset, not deleted (site, layout, types)" "$resets"
 printf '  %-38s %s\n' "Users to deactivate" "$(grep -c . <<< "$service_users" || true)"
 sed 's/^/      /' <<< "$service_users" | sed '/^ *$/d'
 echo "  Kept: your own user, Salesforce's own permission sets, Data Cloud setup, the CaseOrigin values, Asset's Account field filter."
@@ -300,7 +300,7 @@ elif [ -n "$reset_failed" ]; then
   warn "Some of the Asset layout and record types were not reset (they stay; nothing else depends on it):"
   echo "$reset_failed" >&2
 else
-  echo "  reset $resets component(s): the project's fields and actions off the Asset page layout, its record types deactivated"
+  echo "  reset $resets component(s): the portal site taken offline, the project's fields and actions off the Asset page layout, its record types deactivated"
 fi
 left=$components
 pass=1
@@ -337,7 +337,7 @@ metadata_left=$(grep -c . "$remaining" || true)
 if [ "$metadata_left" -gt 0 ]; then
   warn "$metadata_left component(s) are still in $ORG; each with Salesforce's reason:"
   awk -F'\t' '{ printf "    %s %s: %s\n", $1, $2, $3 }' "$remaining" >&2
-  note "The usual one is the patient portal site: Setup > Digital Experiences > All Sites > patientPortal > Workspaces > Administration: Deactivate, then Delete. Then run this again (docs/TROUBLESHOOTING.md, Uninstall)."
+  note "The usual one is the patient portal site. The uninstall has taken it offline, but no Salesforce API deletes a site: Setup > Digital Experiences > All Sites > patientPortal > Workspaces > Administration: Delete (Deactivate first if it still shows Active). Then run this again (docs/TROUBLESHOOTING.md, Uninstall)."
 fi
 endstep
 

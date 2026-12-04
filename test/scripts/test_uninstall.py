@@ -470,6 +470,7 @@ class UninstallSalesforceTest(UninstallBase):
             reset = f.read()
         self.assertIn('<members>Asset-Asset Layout</members>', reset)
         self.assertIn('<members>Asset.Patient_Device</members>', reset)
+        self.assertIn('<members>patientPortal</members>', reset, 'the site is taken offline before the delete')
         self.assertNotIn('RecordType', first)
 
     def test_names_what_salesforce_keeps_and_fails(self):
