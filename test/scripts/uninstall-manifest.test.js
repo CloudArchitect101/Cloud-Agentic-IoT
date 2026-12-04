@@ -57,3 +57,62 @@ test('renders a package the next pass can read back', () => {
   assert.deepStrictEqual(build(parse(render(members))), members);
   assert.match(render([]), /<Package[^>]*>\n {4}<version>67\.0<\/version>\n<\/Package>/);
 });
+
+test('leaves to the reset what Salesforce refuses to delete through the API', () => {
+  const members = [
+    ['CustomField', 'Asset.AccountId'], ['CustomField', 'Asset.Thing_ARN__c'],
+    ['Layout', 'Asset-Asset Layout'], ['Layout', 'Device_Command__c-Device Command Layout'],
+    ['RecordType', 'Asset.Patient_Device'],
+  ];
+  const keys = build(members).map(([t, m]) => `${t}:${m}`);
+  assert.ok(keys.includes('CustomField:Asset.Thing_ARN__c'));
+  assert.ok(keys.includes('Layout:Device_Command__c-Device Command Layout'));
+  for (const kept of ['CustomField:Asset.AccountId', 'Layout:Asset-Asset Layout', 'RecordType:Asset.Patient_Device']) {
+    assert.ok(!keys.includes(kept), `${kept} is never deleted (Salesforce refuses), it is reset`);
+  }
+});
+
+test('the reset layout loses the project fields, quick actions and related lists, and keeps the rest', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { resetLayout } = require('../../scripts/lib/uninstall-manifest');
+  const repo = fs.readFileSync(path.join(__dirname, '../../force-app/main/default/layouts/Asset-Asset Layout.layout-meta.xml'), 'utf8');
+  const out = resetLayout(repo);
+  assert.doesNotMatch(out, /__c<\/field>/);
+  assert.doesNotMatch(out, /<field>RecordTypeId<\/field>/, 'refused once the record types are inactive');
+  assert.doesNotMatch(out, /<actionType>QuickAction<\/actionType>/);
+  assert.doesNotMatch(out, /<relatedList>[A-Za-z_]+__c\./);
+  for (const kept of ['<field>Name</field>', '<field>AccountId</field>', '<actionName>Edit</actionName>', 'RelatedCaseList']) {
+    assert.ok(out.includes(kept), `${kept} stays on the layout`);
+  }
+  const orders = [...out.match(/<platformActionList>[\s\S]*<\/platformActionList>/)[0].matchAll(/<sortOrder>(\d+)</g)].map((m) => Number(m[1]));
+  assert.deepStrictEqual(orders, orders.map((_, i) => i), 'the actions left are numbered from 0 without gaps');
+});
+
+test('the reset takes each Experience Cloud site offline, and changes nothing else in it', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { writeReset } = require('../../scripts/lib/uninstall-manifest');
+  const src = path.join(__dirname, '../../force-app/main/default');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'reset-'));
+  const members = writeReset(src, out).map(([t, m]) => `${t}:${m}`);
+  assert.ok(members.includes('Network:patientPortal'));
+  const before = fs.readFileSync(path.join(src, 'networks/patientPortal.network-meta.xml'), 'utf8');
+  const after = fs.readFileSync(path.join(out, 'reset/networks/patientPortal.network'), 'utf8');
+  assert.match(after, /<status>DownForMaintenance<\/status>/);
+  assert.strictEqual(after.replace('DownForMaintenance', 'Live'), before);
+});
+
+test('only the portal site and what it uses count as kept with the site', () => {
+  const { siteHeld } = require('../../scripts/lib/uninstall-manifest');
+  for (const [t, m] of [['Network', 'patientPortal'], ['CustomSite', 'patientPortal'], ['UIBundle', 'patientPortal'],
+    ['DigitalExperience', 'site/patientPortal1.sfdc_cms__site/patientPortal1'], ['DigitalExperienceBundle', 'site/patientPortal1'],
+    ['DigitalExperienceConfig', 'patientPortal1'], ['PermissionSet', 'Patient_Portal_User'], ['Flow', 'Route_Patient_Portal_Chat'],
+    ['QueueRoutingConfig', 'Care_Team_Chat'], ['Bot', 'Patient_Care_Agent'], ['Bot', 'Patient_Portal_Agent']]) {
+    assert.ok(siteHeld(t, m), `${t} ${m} is kept with the site`);
+  }
+  for (const [t, m] of [['ApexClass', 'DeviceApi'], ['PermissionSet', 'Care_Team'], ['Flow', 'Other_Flow'], ['Network', 'otherSite']]) {
+    assert.ok(!siteHeld(t, m), `${t} ${m} left over is a failure`);
+  }
+});

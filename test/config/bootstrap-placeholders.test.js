@@ -63,14 +63,15 @@ test('no workflow and no other script touches bootstrap/ or runs the one-time sc
   }
 });
 
-test('the uninstall reads bootstrap/ only to list what to delete, and never deploys it', () => {
+test('the uninstall reads bootstrap/ only to list what to delete or reset, and never deploys it', () => {
   const code = read('scripts/uninstall-salesforce.sh').split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
   assert.doesNotMatch(code, /bootstrap-salesforce/);
   for (const line of code.split('\n').filter((l) => /(?<![\w\/-])bootstrap\//.test(l))) {
     assert.match(line, /generate manifest|find /, `only a manifest or a file list may name bootstrap/: ${line.trim()}`);
   }
   for (const line of code.split('\n').filter((l) => /deploy start/.test(l))) {
-    assert.doesNotMatch(line, /--source-dir|--metadata-dir/, 'the uninstall deploys only its generated delete manifest');
+    assert.doesNotMatch(line, /--source-dir|--metadata-dir(?! "\$work\/reset")/,
+      'the uninstall deploys only its generated delete manifest and its generated reset folder');
   }
 });
 

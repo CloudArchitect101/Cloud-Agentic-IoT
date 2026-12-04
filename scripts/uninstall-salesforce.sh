@@ -102,14 +102,22 @@ count() { records "$1" | jq length; }
 
 # apex <name>: runs the Apex on stdin, prints its "UNINSTALL ..." debug lines.
 # A failed run is a warning, not a stop: the steps after it still run, and a
-# second uninstall tries it again.
+# second uninstall tries it again. The Apex goes in a file: fed on stdin,
+# `sf apex run` prints a "Start typing Apex code" prompt before its JSON, and
+# the JSON can't be read (first real run, Dec 3).
 apex() {
-  local out
-  out=$(sf apex run --target-org "$ORG" --json 2>/dev/null) || true
-  if [ "$(jq -r '.result.success // false' <<< "$out" 2>/dev/null)" = "true" ]; then
-    jq -r '.result.logs // ""' <<< "$out" | grep -o 'UNINSTALL .*' | sed 's/^UNINSTALL /  /' || true
+  local out file="$work/step.apex"
+  cat > "$file"
+  out=$(sf apex run --file "$file" --target-org "$ORG" --json 2>/dev/null) || true
+  out=$(sed -n '/^{/,$p' <<< "$out")
+  if ! jq -e . > /dev/null 2>&1 <<< "$out"; then
+    warn "$1 did not finish: the Salesforce CLI's answer could not be read."
+  elif [ "$(jq -r '.result.success // false' <<< "$out")" = "true" ]; then
+    # Only the USER_DEBUG lines: the log also echoes the Apex source, whose
+    # System.debug('UNINSTALL ...') calls would print as half-lines.
+    jq -r '.result.logs // ""' <<< "$out" | grep 'USER_DEBUG' | grep -o 'UNINSTALL .*' | sed 's/^UNINSTALL /  /' || true
   else
-    warn "$1 did not finish: $(jq -r '.result.exceptionMessage // .result.compileProblem // .message // "no answer from the org"' <<< "$out" 2>/dev/null || echo 'no answer from the org')"
+    warn "$1 did not finish: $(jq -r '.result.exceptionMessage // .result.compileProblem // .message // "the org refused it"' <<< "$out")"
   fi
 }
 
@@ -123,6 +131,17 @@ DEVICE_TYPES="'Internal_Device','Patient_Device'"
 CASE_ORIGINS="'Agentforce','Room Temperature Rule','Vital Alert','Patient Portal'"
 CASES="Origin IN ($CASE_ORIGINS) OR Asset.RecordType.DeveloperName IN ($DEVICE_TYPES) OR Owner.Name = 'Care Team Queue'"
 ASSETS="RecordType.DeveloperName IN ($DEVICE_TYPES)"
+# Step 6 deactivates the Asset record types, and an object with no active
+# record type has no RecordType field to query: a rerun's plan was refused
+# ("Didn't understand relationship 'RecordType'"). By then step 5 has deleted
+# the device Assets, so there is nothing left to find by record type.
+asset_fields=$(sf sobject describe --sobject Asset --target-org "$ORG" --json 2>/dev/null | jq -r '.result.fields[]?.name' 2>/dev/null || true)
+[ -n "$asset_fields" ] || die "Could not read the Asset object's fields from $ORG (sf sobject describe). Nothing was deleted."
+if ! grep -qx RecordTypeId <<< "$asset_fields"; then
+  note "Asset has no active record type (an earlier uninstall deactivated them), so no device Asset is found by record type."
+  CASES="Origin IN ($CASE_ORIGINS) OR Owner.Name = 'Care Team Queue'"
+  ASSETS="Id = null"
+fi
 SERVICE_USERS="Username LIKE 'integration.$org15@%' OR Username LIKE 'portal-agent.$org15@%'"
 
 # The project's accounts, found now, before any device Asset is deleted: a
@@ -147,7 +166,15 @@ fi
 sf project generate manifest --source-dir force-app --source-dir bootstrap/salesforce \
   --output-dir "$work" --name source > /dev/null \
   || die "Could not read the repo's Salesforce source (sf project generate manifest)."
-components=$(node scripts/lib/uninstall-manifest.js "$work/source.xml" "$work")
+# Each published agent version leaves a planner in the org that holds its Bot
+# ("setup object in use", first real run, Dec 3): they go on the list too.
+records_if_on "SELECT DeveloperName FROM GenAiPlannerDefinition WHERE DeveloperName LIKE 'Patient_Care_Agent%' OR DeveloperName LIKE 'Patient_Portal_Agent%'" \
+  | jq -r '.[].DeveloperName | "GenAiPlannerBundle\t\(.)"' > "$work/planners.tsv" 2>/dev/null || : > "$work/planners.tsv"
+components=$(node scripts/lib/uninstall-manifest.js "$work/source.xml" "$work" "$work/planners.tsv")
+# What Salesforce never lets the API delete (a standard object's only layout,
+# record types) is reset instead: the layout loses the project's fields and
+# actions, the record types are deactivated.
+resets=$(node scripts/lib/uninstall-manifest.js --reset force-app/main/default "$work")
 
 # ------------------------------------------------------------------- plan
 step "Salesforce: what will be removed from $ORG ($org_id, $ENV)"
@@ -164,9 +191,10 @@ printf '  %-38s %s\n' "Portal logins to disable" "$(grep -c . <<< "$portal_users
 sed 's/^/      /' <<< "$portal_users" | sed '/^ *$/d'
 printf '  %-38s %s\n' "Permission set assignments" "$(count "SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name IN ($set_list)")"
 printf '  %-38s %s\n' "Metadata components (repo + extras)" "$components"
+printf '  %-38s %s\n' "Reset, not deleted (site, layout, types)" "$resets"
 printf '  %-38s %s\n' "Users to deactivate" "$(grep -c . <<< "$service_users" || true)"
 sed 's/^/      /' <<< "$service_users" | sed '/^ *$/d'
-echo "  Kept: your own user, Salesforce's own permission sets, Data Cloud setup, the CaseOrigin values."
+echo "  Kept: your own user, Salesforce's own permission sets, Data Cloud setup, the CaseOrigin values, Asset's Account field filter."
 endstep
 
 if [ -s "$work/refused" ]; then
@@ -199,11 +227,16 @@ endstep
 # ------------------------------------------------------------------- 3 and 4
 step "3. The project's Cases"
 # Before the Assets: a Case is the project's when its Asset is a device.
+# A SOQL for loop runs once with an empty list when nothing matches, and
+# emptyRecycleBin refuses an empty list (MISSING_ARGUMENT), which threw away
+# the whole step; so only what was deleted is emptied, and only when there is
+# some (first real run, Dec 3).
 apex "Deleting Cases" <<EOF
 Integer n = 0, failed = 0;
 for (List<Case> rows : [SELECT Id FROM Case WHERE $CASES]) {
-  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) n++; else failed++; }
-  Database.emptyRecycleBin(rows);
+  List<Id> gone = new List<Id>();
+  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) { n++; gone.add(r.getId()); } else failed++; }
+  if (!gone.isEmpty()) Database.emptyRecycleBin(gone);
 }
 System.debug('UNINSTALL deleted ' + n + ' Case(s)' + (failed > 0 ? ', ' + failed + ' could not be deleted (run again)' : ''));
 EOF
@@ -242,12 +275,14 @@ step "5. The accounts, then the device Assets"
 apex "Deleting the accounts and Assets" <<EOF
 Integer accounts = 0, assets = 0, failed = 0;
 for (List<Account> rows : [SELECT Id FROM Account WHERE $ACCOUNTS]) {
-  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) accounts++; else { failed++; System.debug('UNINSTALL an account was kept: ' + r.getErrors()[0].getMessage()); } }
-  Database.emptyRecycleBin(rows);
+  List<Id> gone = new List<Id>();
+  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) { accounts++; gone.add(r.getId()); } else { failed++; System.debug('UNINSTALL an account was kept: ' + r.getErrors()[0].getMessage()); } }
+  if (!gone.isEmpty()) Database.emptyRecycleBin(gone);
 }
 for (List<Asset> rows : [SELECT Id FROM Asset WHERE $ASSETS]) {
-  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) assets++; else failed++; }
-  Database.emptyRecycleBin(rows);
+  List<Id> gone = new List<Id>();
+  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) { assets++; gone.add(r.getId()); } else failed++; }
+  if (!gone.isEmpty()) Database.emptyRecycleBin(gone);
 }
 System.debug('UNINSTALL deleted ' + accounts + ' account(s) and ' + assets + ' Asset(s)' + (failed > 0 ? ', ' + failed + ' kept (run again)' : ''));
 EOF
@@ -258,12 +293,26 @@ step "6. The metadata ($components component(s)), in passes"
 # --ignore-errors: what can go goes, and the rest is tried again in the next
 # pass, once what used it is gone. Not found counts as gone, so a rerun after
 # a partial uninstall passes over what an earlier run deleted.
+reset=$(sf project deploy start --metadata-dir "$work/reset" --ignore-errors --ignore-warnings \
+  --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null || true)
+reset=$(sed -n '/^{/,$p' <<< "$reset")
+reset_failed=$(jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end
+  | .[] | select(.componentType != null and .componentType != "") | "    \(.componentType) \(.fullName): \(.problem // "")"' <<< "$reset" 2>/dev/null || true)
+if [ -z "$reset" ] || ! jq -e . > /dev/null 2>&1 <<< "$reset"; then
+  warn "Resetting the Asset layout and record types did not finish: the Salesforce CLI's answer could not be read."
+elif [ -n "$reset_failed" ]; then
+  warn "Some of the Asset layout and record types were not reset (they stay; nothing else depends on it):"
+  echo "$reset_failed" >&2
+else
+  echo "  reset $resets component(s): the portal site taken offline, the project's fields and actions off the Asset page layout, its record types deactivated"
+fi
 left=$components
 pass=1
 remaining="$work/remaining.tsv"
 while :; do
   result=$(sf project deploy start --manifest "$work/package.xml" --post-destructive-changes "$work/destructiveChanges.xml" \
     --ignore-errors --ignore-warnings --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null || true)
+  result=$(sed -n '/^{/,$p' <<< "$result")
   jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end
          | .[] | select(.componentType != null and .componentType != "")
          | select((.problem // "") | test("not found|no .* named|does not exist|cannot find"; "i") | not)
@@ -288,11 +337,27 @@ while :; do
   left=$now
   pass=$((pass + 1))
 done
-metadata_left=$(grep -c . "$remaining" || true)
+# A delete deploy can report a component deleted that stays (the Integration
+# External Client App, first real run, Dec 3), so what the install made
+# outside force-app is looked up again.
+node scripts/lib/uninstall-manifest.js --extra | while IFS=$'\t' read -r type member; do
+  grep -q "^$type	$member	" "$remaining" && continue
+  if sf org list metadata --metadata-type "$type" --target-org "$ORG" --json 2>/dev/null < /dev/null \
+       | sed -n '/^{/,$p' | jq -e --arg m "$member" '[.result // [] | if type == "object" then [.] else . end | .[] | .fullName] | index($m)' > /dev/null 2>&1; then
+    printf '%s\t%s\t%s\n' "$type" "$member" "reported deleted, but still in the org" >> "$remaining"
+  fi
+done
+node scripts/lib/uninstall-manifest.js --site-held "$remaining" "$work/site-held.tsv" "$work/left.tsv"
+site_held=$(grep -c . "$work/site-held.tsv" || true)
+metadata_left=$(grep -c . "$work/left.tsv" || true)
+if [ "$site_held" -gt 0 ]; then
+  echo "  kept with the offline patient portal site: $site_held component(s)"
+  awk -F'\t' '{ printf "    %s %s\n", $1, $2 }' "$work/site-held.tsv"
+  echo "  No API or Setup page deletes an Experience Cloud site, and Salesforce keeps what a site uses. The uninstall took the site offline; a reinstall into this org deploys over these, and a new org has none (docs/TROUBLESHOOTING.md, Uninstall)."
+fi
 if [ "$metadata_left" -gt 0 ]; then
   warn "$metadata_left component(s) are still in $ORG; each with Salesforce's reason:"
-  awk -F'\t' '{ printf "    %s %s: %s\n", $1, $2, $3 }' "$remaining" >&2
-  note "The usual one is the patient portal site: Setup > Digital Experiences > All Sites > patientPortal > Workspaces > Administration: Deactivate, then Delete. Then run this again (docs/TROUBLESHOOTING.md, Uninstall)."
+  awk -F'\t' '{ printf "    %s %s: %s\n", $1, $2, $3 }' "$work/left.tsv" >&2
 fi
 endstep
 
@@ -310,5 +375,9 @@ endstep
 
 if [ "$metadata_left" -gt 0 ]; then
   die "Salesforce $ENV is partly uninstalled: the $metadata_left component(s) above are left. Fix what they name and run this again."
+fi
+if [ "$site_held" -gt 0 ]; then
+  note "Salesforce $ENV is uninstalled from $ORG, except the $site_held offline portal site component(s) above, which Salesforce keeps."
+  exit 0
 fi
 note "Salesforce $ENV is uninstalled from $ORG."

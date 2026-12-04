@@ -141,11 +141,15 @@ FAKE_SF = textwrap.dedent(r'''
     path = os.path.join(d, 'sf.json')
     s = json.load(open(path))
     a = sys.argv[1:]
-    stdin = '' if sys.stdin.isatty() else sys.stdin.read()
-    open(os.path.join(d, 'calls.log'), 'a').write('sf ' + ' '.join(a) + '\n' + (stdin + '\n' if a[:2] == ['apex', 'run'] else ''))
     def opt(n): return a[a.index(n) + 1] if n in a else None
+    stdin = '' if sys.stdin.isatty() else sys.stdin.read()
+    code = open(opt('--file')).read() if a[:2] == ['apex', 'run'] and opt('--file') else stdin
+    open(os.path.join(d, 'calls.log'), 'a').write('sf ' + ' '.join(a) + '\n' + (code + '\n' if a[:2] == ['apex', 'run'] else ''))
     def save(): json.dump(s, open(path, 'w'))
     def out(x): print(json.dumps(x)); sys.exit(0)
+    if a[:3] == ['org', 'list', 'metadata']:
+        names = s.get('listed', {}).get(opt('--metadata-type'), [])
+        out({'status': 0, 'result': [{'fullName': n} for n in names]})
     if a[:2] == ['org', 'display']:
         out({'result': {'id': s['org_id'], 'username': 'me@example.com'}})
     if a[:2] == ['data', 'query']:
@@ -166,9 +170,18 @@ FAKE_SF = textwrap.dedent(r'''
         sys.exit(0)
     if a[:2] == ['apex', 'run']:
         s['apex'] = s.get('apex', 0) + 1; save()
-        out({'result': {'success': True, 'logs': 'USER_DEBUG|[1]|DEBUG|UNINSTALL ran block ' + str(s['apex'])}})
+        # The real CLI: without --file it prompts on stdout, even with --json.
+        if not opt('--file'): print('Start typing Apex code. Press the Enter key after each line, then press CTRL+D when finished.')
+        # The real log echoes the source first ("Execute Anonymous: ..."), then the debug lines.
+        out({'result': {'success': True, 'logs': "Execute Anonymous: System.debug('UNINSTALL ran ' + n);\n"
+                                                  'USER_DEBUG|[1]|DEBUG|UNINSTALL ran block ' + str(s['apex'])}})
+    if a[:2] == ['sobject', 'describe']:
+        out({'result': {'fields': [{'name': f} for f in ['Id', 'Name', 'AccountId'] + (['RecordTypeId'] if s.get('record_types', True) else [])]}})
     if a[:2] == ['agent', 'deactivate']:
         s['deactivated'] = s.get('deactivated', []) + [opt('--api-name')]; save(); sys.exit(0)
+    if a[:3] == ['project', 'deploy', 'start'] and opt('--metadata-dir'):
+        open(os.path.join(d, 'reset.log'), 'a').write(open(os.path.join(opt('--metadata-dir'), 'package.xml')).read())
+        out({'status': 0, 'result': {'details': {'componentFailures': []}}})
     if a[:3] == ['project', 'deploy', 'start']:
         destructive = open(opt('--post-destructive-changes')).read()
         open(os.path.join(d, 'destructive.log'), 'a').write(destructive + '\n=====\n')
@@ -227,6 +240,7 @@ def sf_state(org_id='00D000000000001AAA'):
             "Id IN (SELECT AccountId FROM Asset": [{'Id': '001000000000002AAA', 'Name': 'Test Monitored Person'},
                                                     {'Id': '001000000000003AAA', 'Name': 'A Patient'}],
             "FROM User WHERE IsActive = true AND (Username LIKE 'monitored-person.": [{'Username': 'monitored-person.x@example.com'}],
+            "FROM GenAiPlannerDefinition": [{'DeveloperName': 'Patient_Care_Agent_v1'}],
         },
         'deploy_failures': [
             [{'componentType': 'ApexClass', 'fullName': 'DeviceApi', 'problem': 'This class is referenced by a page'},
@@ -404,6 +418,20 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertIn("can't be trusted", out)
         self.assertEqual(self.deletes(), [])
 
+    def test_a_rerun_after_the_record_types_were_deactivated_does_not_query_them(self):
+        # Salesforce drops Asset.RecordType once no record type is active, and
+        # refuses any query that names it (second real run, Dec 3).
+        state = sf_state()
+        state['record_types'] = False
+        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'",
+                           "SELECT Id FROM Asset WHERE RecordType.DeveloperName IN ('Internal_Device','Patient_Device')"]
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertEqual(code, 0, out)
+        self.assertIn('no active record type', out)
+        self.assertNotIn("can't be trusted", out)
+        self.assertIn('FROM Asset WHERE Id = null', self.calls())
+
     def test_refuses_an_org_the_aws_account_does_not_pair_with(self):
         self.write('sf.json', sf_state(org_id='00D999999999999AAA'))
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
@@ -424,22 +452,69 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertNotIn('<members>Asset</members>', first, 'a standard object is never deleted')
         self.assertNotIn('CaseOrigin', first)
         self.assertIn('<members>Patient_Care_Agent</members>', first)
+        # The planner a published version leaves holds the Bot (Dec 3).
+        self.assertIn('<members>Patient_Care_Agent_v1</members>', first)
+        self.assertIn('<name>GenAiPlannerBundle</name>', first)
         self.assertIn('<members>DeviceApi</members>', second)
         self.assertNotIn('Patient_Portal_Agent', second, 'not found counts as gone')
         calls = self.calls()
         self.assertLess(calls.index("FROM Case WHERE"), calls.index('IsPortalEnabled = false'))
         self.assertLess(calls.index('IsPortalEnabled = false'), calls.index('for (List<Account>'))
         self.assertLess(calls.index('deploy start'), calls.rindex("Username LIKE 'portal-agent."))
+        # The Apex goes in a file, so its answer is read (stdin made the CLI
+        # prompt first and every step read as "no answer", Dec 3).
+        self.assertIn('apex run --file', calls)
+        self.assertIn('ran block 5', out)
+        self.assertNotIn('did not finish', out)
+        self.assertNotIn("ran ' + n", out, 'only debug lines print, not the echoed source')
+        # emptyRecycleBin refuses an empty list, and a SOQL for loop hands one
+        # over when nothing matches: only what was deleted is emptied (Dec 3).
+        self.assertNotIn('emptyRecycleBin(rows)', calls)
+        self.assertEqual(calls.count('if (!gone.isEmpty()) Database.emptyRecycleBin(gone);'), 3)
+        # The layout and record types are reset first, never on the delete list.
+        self.assertLess(calls.index('--metadata-dir'), calls.index('--post-destructive-changes'))
+        with open(os.path.join(self.tmp, 'reset.log')) as f:
+            reset = f.read()
+        self.assertIn('<members>Asset-Asset Layout</members>', reset)
+        self.assertIn('<members>Asset.Patient_Device</members>', reset)
+        self.assertIn('<members>patientPortal</members>', reset, 'the site is taken offline before the delete')
+        self.assertNotIn('RecordType', first)
 
-    def test_names_what_salesforce_keeps_and_fails(self):
+    def test_the_portal_sites_leftovers_are_kept_and_the_run_finishes(self):
+        # No API or Setup page deletes an Experience Cloud site (Dec 3), so what
+        # it holds is listed as kept, and the run still succeeds (Vitaly's call).
         state = sf_state()
-        stuck = [{'componentType': 'Network', 'fullName': 'patientPortal', 'problem': 'Cannot delete a site'}]
+        stuck = [{'componentType': 'Network', 'fullName': 'patientPortal', 'problem': 'invalid parameter value'},
+                 {'componentType': 'Bot', 'fullName': 'Patient_Portal_Agent', 'problem': 'setup object in use'},
+                 {'componentType': 'DigitalExperience', 'fullName': 'site/patientPortal1.sfdc_cms__site/patientPortal1',
+                  'problem': 'Cannot delete content of type sfdc_cms__site.'}]
+        state['deploy_failures'] = [stuck, stuck]
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertEqual(code, 0, out)
+        self.assertIn('kept with the offline patient portal site: 3 component(s)', out)
+        self.assertIn('Network patientPortal', out)
+        self.assertNotIn('partly uninstalled', out)
+
+    def test_a_delete_reported_done_that_did_not_happen_is_named(self):
+        # The deploy called the Integration app deleted, and it stayed (Dec 3).
+        state = sf_state()
+        state['listed'] = {'ExternalClientApplication': ['Cloud_Agentic_IoT_Integration']}
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertNotEqual(code, 0)
+        self.assertIn('ExternalClientApplication Cloud_Agentic_IoT_Integration: reported deleted, but still in the org', out)
+
+    def test_names_anything_else_salesforce_keeps_and_fails(self):
+        state = sf_state()
+        stuck = [{'componentType': 'Network', 'fullName': 'patientPortal', 'problem': 'invalid parameter value'},
+                 {'componentType': 'ApexClass', 'fullName': 'DeviceApi', 'problem': 'This class is referenced elsewhere'}]
         state['deploy_failures'] = [stuck, stuck]
         self.write('sf.json', state)
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
         self.assertNotEqual(code, 0)
-        self.assertIn('Network patientPortal: Cannot delete a site', out)
-        self.assertIn('Digital Experiences > All Sites', out)
+        self.assertIn('ApexClass DeviceApi: This class is referenced elsewhere', out)
+        self.assertIn('partly uninstalled: the 1 component(s)', out)
 
     def test_a_deploy_refused_whole_is_not_taken_for_done(self):
         state = sf_state()

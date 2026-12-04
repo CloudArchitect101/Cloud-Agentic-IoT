@@ -947,7 +947,7 @@ scripts/uninstall.sh Dev
 3. The project's Cases (its Case origins, its devices, the Care Team queue).
 4. The portal logins of the sample and patient Person Accounts are disabled, every assignment of the project's permission sets is removed, everyone is taken off `Care_Team_Queue`, and the role Care Team Administrator is taken off you when the install gave it.
 5. The accounts (`Cloud Architect 101`, the sample person, every Person Account that owns a Monitoring Device), then the device Assets, all emptied from the Recycle Bin.
-6. The metadata: everything in `force-app/` and `bootstrap/salesforce/`, both agents, the Integration External Client App and the portal's routing flow, in passes. A destructive deploy normally fails whole when one component is still used by another. Here each pass deletes what it can (`--ignore-errors`, allowed outside production orgs), and the next pass tries the rest again once what used it is gone. It stops when a pass deletes nothing more, and names each component left with Salesforce's reason. The records of the project's own objects go with their objects.
+6. The metadata: everything in `force-app/` and `bootstrap/salesforce/`, both agents, the Integration External Client App and the portal's routing flow, in passes. A destructive deploy normally fails whole when one component is still used by another. Here each pass deletes what it can (`--ignore-errors`, allowed outside production orgs), and the next pass tries the rest again once what used it is gone. It stops when a pass deletes nothing more, and names each component left with Salesforce's reason. The records of the project's own objects go with their objects. First, what Salesforce won't let a script delete is reset: the patient portal site is taken offline, the Asset page layout loses the project's fields and actions, and the Asset record types are deactivated. Neither an API nor Setup deletes an Experience Cloud site (Setup only deactivates it, then archives it; on the test org on Dec 3 an inactive site showed no **Delete**), so the run lists the site and the 12 components it keeps in use as kept, and still finishes cleanly. Anything else left over is named with Salesforce's reason and fails the run. They are harmless: the site is offline, and a reinstall into the same org deploys over them. For a truly empty org, start from a new one.
 7. The integration user and the portal agent's user are deactivated.
 
 **What stays, and why.** Salesforce never deletes a user, so each one is deactivated and renamed `uninstalled-<time>.<old name>`, which frees the name for the next install. Salesforce's own pieces stay: standard objects (only the project's fields on them go), the Case Origin values, Slack Access and Data Cloud User, your user. Data Cloud's streams and objects are made in Data Cloud Setup by hand (step 9) and stay. The `cloud-agentic-iot-monthly` budget the install made goes; the `cloud-agentic-iot-bootstrap-Dev` stack stays, with the budget when that stack made it: it is the pipelines' GitHub role and budget (step 14), not part of the install. `scripts/server-integration.key` and `.crt` stay on your computer: the next install reuses them, and you upload the `.crt` to the new app again (step 6).
@@ -957,6 +957,25 @@ scripts/uninstall.sh Dev
 - Nothing is deleted before the plan is shown and you type `uninstall Dev`; without a terminal to ask on, it stops.
 - Only names that begin with `cloud-agentic-iot`, in the profile's Region, in an account labelled `Dev` or not labelled at all. An account labelled anything else stops it.
 - Safe to run again after a partial install or a partial uninstall: each step looks for what is still there.
+
+<a id="uninstall-by-hand"></a>
+
+**What to undo by hand.** The install's own clicks (steps 3, 5 and 7 to 11) are not metadata the script can delete. In this order, each only if you want it gone:
+
+| Step | What | Where |
+|---|---|---|
+| 8 | The agent in Slack, and the org connection | Slack **Admin** → **Manage Agentforce** → remove the agent. **Tools & settings** → **Manage Salesforce Organizations** → disconnect the org |
+| 10 | The portal chat | Setup → **Embedded Service Deployments** → `Patient_Portal_Chat`: deactivate, delete. **Messaging Settings** → channel `Patient_Portal_Chat`: deactivate, delete. **Certificate and Key Management** → `Patient_Portal_Chat`: delete. **CORS** → the `my.site.com` entry: delete. **Sites** → each `ESW_…` site: deactivate |
+| 10 | The portal permission set | Workspaces → **Administration** → **Members**: take **Patient Portal User** out of the selected permission sets, Save. Then Setup → **Permission Sets** → **Patient Portal User** → Delete, and run the uninstall again |
+| 10 | The chat routing | Setup → **Flows** → `Route_Patient_Portal_Chat` → Delete; **Routing Configurations** → `Care_Team_Chat` → Delete. Salesforce may refuse while the offline site holds them: then leave them |
+| 11 | The MCP servers | Setup → **Agentforce Registry** → both entries → Delete |
+| 9 | Data Cloud's readings | Data Cloud → **Data Streams** → the Room Readings stream → Delete (with its data object), then **Data Model** → `Room_Readings`, then **Other Connectors** → `Room Readings S3` |
+| 5 | The Slack app and workspace | [api.slack.com/apps](https://api.slack.com/apps) → **Cloud Agentic IoT APP** → **Delete App**, or delete the whole workspace |
+| | Optional tidy-up | Object Manager → Asset → **Record Types** (already inactive) → Delete; Asset → **Account** field → clear the lookup filter; Case → **Case Origin** → the four project values; **Deleted Objects** and Asset's **Deleted Fields** → Erase (they count against limits for 15 days) |
+| 4 | Your sign-ins | `sf org logout --target-org test-cloud-agentic-iot`. Keep `scripts/server-integration.key` and `.crt`: the next install reuses them |
+| 2 | The AWS project | Empty after the uninstall. Close it in AWS Settings when you are done with it |
+
+**What can't be undone, and stays.** The patient portal site (offline: Salesforce has no Delete for an Experience Cloud site, in Setup or any API) and the parts it holds, Person Accounts, Digital Experiences, the Einstein and Agentforce switches, Data Cloud itself, and deactivated users. They cost nothing; a reinstall into the same org deploys over the site, and a new org has none of them. The boards keep their old certificates until step 12 provisions them again.
 
 **Measured.** It prints how many of each kind it found and removed, and how long it took. The logs of both sides stay in a temporary folder it names at the end.
 
