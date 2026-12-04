@@ -113,7 +113,9 @@ apex() {
   if ! jq -e . > /dev/null 2>&1 <<< "$out"; then
     warn "$1 did not finish: the Salesforce CLI's answer could not be read."
   elif [ "$(jq -r '.result.success // false' <<< "$out")" = "true" ]; then
-    jq -r '.result.logs // ""' <<< "$out" | grep -o 'UNINSTALL .*' | sed 's/^UNINSTALL /  /' || true
+    # Only the USER_DEBUG lines: the log also echoes the Apex source, whose
+    # System.debug('UNINSTALL ...') calls would print as half-lines.
+    jq -r '.result.logs // ""' <<< "$out" | grep 'USER_DEBUG' | grep -o 'UNINSTALL .*' | sed 's/^UNINSTALL /  /' || true
   else
     warn "$1 did not finish: $(jq -r '.result.exceptionMessage // .result.compileProblem // .message // "the org refused it"' <<< "$out")"
   fi
@@ -129,6 +131,17 @@ DEVICE_TYPES="'Internal_Device','Patient_Device'"
 CASE_ORIGINS="'Agentforce','Room Temperature Rule','Vital Alert','Patient Portal'"
 CASES="Origin IN ($CASE_ORIGINS) OR Asset.RecordType.DeveloperName IN ($DEVICE_TYPES) OR Owner.Name = 'Care Team Queue'"
 ASSETS="RecordType.DeveloperName IN ($DEVICE_TYPES)"
+# Step 6 deactivates the Asset record types, and an object with no active
+# record type has no RecordType field to query: a rerun's plan was refused
+# ("Didn't understand relationship 'RecordType'"). By then step 5 has deleted
+# the device Assets, so there is nothing left to find by record type.
+asset_fields=$(sf sobject describe --sobject Asset --target-org "$ORG" --json 2>/dev/null | jq -r '.result.fields[]?.name' 2>/dev/null || true)
+[ -n "$asset_fields" ] || die "Could not read the Asset object's fields from $ORG (sf sobject describe). Nothing was deleted."
+if ! grep -qx RecordTypeId <<< "$asset_fields"; then
+  note "Asset has no active record type (an earlier uninstall deactivated them), so no device Asset is found by record type."
+  CASES="Origin IN ($CASE_ORIGINS) OR Owner.Name = 'Care Team Queue'"
+  ASSETS="Id = null"
+fi
 SERVICE_USERS="Username LIKE 'integration.$org15@%' OR Username LIKE 'portal-agent.$org15@%'"
 
 # The project's accounts, found now, before any device Asset is deleted: a
@@ -210,11 +223,16 @@ endstep
 # ------------------------------------------------------------------- 3 and 4
 step "3. The project's Cases"
 # Before the Assets: a Case is the project's when its Asset is a device.
+# A SOQL for loop runs once with an empty list when nothing matches, and
+# emptyRecycleBin refuses an empty list (MISSING_ARGUMENT), which threw away
+# the whole step; so only what was deleted is emptied, and only when there is
+# some (first real run, Dec 3).
 apex "Deleting Cases" <<EOF
 Integer n = 0, failed = 0;
 for (List<Case> rows : [SELECT Id FROM Case WHERE $CASES]) {
-  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) n++; else failed++; }
-  Database.emptyRecycleBin(rows);
+  List<Id> gone = new List<Id>();
+  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) { n++; gone.add(r.getId()); } else failed++; }
+  if (!gone.isEmpty()) Database.emptyRecycleBin(gone);
 }
 System.debug('UNINSTALL deleted ' + n + ' Case(s)' + (failed > 0 ? ', ' + failed + ' could not be deleted (run again)' : ''));
 EOF
@@ -253,12 +271,14 @@ step "5. The accounts, then the device Assets"
 apex "Deleting the accounts and Assets" <<EOF
 Integer accounts = 0, assets = 0, failed = 0;
 for (List<Account> rows : [SELECT Id FROM Account WHERE $ACCOUNTS]) {
-  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) accounts++; else { failed++; System.debug('UNINSTALL an account was kept: ' + r.getErrors()[0].getMessage()); } }
-  Database.emptyRecycleBin(rows);
+  List<Id> gone = new List<Id>();
+  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) { accounts++; gone.add(r.getId()); } else { failed++; System.debug('UNINSTALL an account was kept: ' + r.getErrors()[0].getMessage()); } }
+  if (!gone.isEmpty()) Database.emptyRecycleBin(gone);
 }
 for (List<Asset> rows : [SELECT Id FROM Asset WHERE $ASSETS]) {
-  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) assets++; else failed++; }
-  Database.emptyRecycleBin(rows);
+  List<Id> gone = new List<Id>();
+  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) { assets++; gone.add(r.getId()); } else failed++; }
+  if (!gone.isEmpty()) Database.emptyRecycleBin(gone);
 }
 System.debug('UNINSTALL deleted ' + accounts + ' account(s) and ' + assets + ' Asset(s)' + (failed > 0 ? ', ' + failed + ' kept (run again)' : ''));
 EOF

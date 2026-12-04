@@ -169,7 +169,11 @@ FAKE_SF = textwrap.dedent(r'''
         s['apex'] = s.get('apex', 0) + 1; save()
         # The real CLI: without --file it prompts on stdout, even with --json.
         if not opt('--file'): print('Start typing Apex code. Press the Enter key after each line, then press CTRL+D when finished.')
-        out({'result': {'success': True, 'logs': 'USER_DEBUG|[1]|DEBUG|UNINSTALL ran block ' + str(s['apex'])}})
+        # The real log echoes the source first ("Execute Anonymous: ..."), then the debug lines.
+        out({'result': {'success': True, 'logs': "Execute Anonymous: System.debug('UNINSTALL ran ' + n);\n"
+                                                  'USER_DEBUG|[1]|DEBUG|UNINSTALL ran block ' + str(s['apex'])}})
+    if a[:2] == ['sobject', 'describe']:
+        out({'result': {'fields': [{'name': f} for f in ['Id', 'Name', 'AccountId'] + (['RecordTypeId'] if s.get('record_types', True) else [])]}})
     if a[:2] == ['agent', 'deactivate']:
         s['deactivated'] = s.get('deactivated', []) + [opt('--api-name')]; save(); sys.exit(0)
     if a[:3] == ['project', 'deploy', 'start'] and opt('--metadata-dir'):
@@ -410,6 +414,20 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertIn("can't be trusted", out)
         self.assertEqual(self.deletes(), [])
 
+    def test_a_rerun_after_the_record_types_were_deactivated_does_not_query_them(self):
+        # Salesforce drops Asset.RecordType once no record type is active, and
+        # refuses any query that names it (second real run, Dec 3).
+        state = sf_state()
+        state['record_types'] = False
+        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'",
+                           "SELECT Id FROM Asset WHERE RecordType.DeveloperName IN ('Internal_Device','Patient_Device')"]
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertEqual(code, 0, out)
+        self.assertIn('no active record type', out)
+        self.assertNotIn("can't be trusted", out)
+        self.assertIn('FROM Asset WHERE Id = null', self.calls())
+
     def test_refuses_an_org_the_aws_account_does_not_pair_with(self):
         self.write('sf.json', sf_state(org_id='00D999999999999AAA'))
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
@@ -441,6 +459,11 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertIn('apex run --file', calls)
         self.assertIn('ran block 5', out)
         self.assertNotIn('did not finish', out)
+        self.assertNotIn("ran ' + n", out, 'only debug lines print, not the echoed source')
+        # emptyRecycleBin refuses an empty list, and a SOQL for loop hands one
+        # over when nothing matches: only what was deleted is emptied (Dec 3).
+        self.assertNotIn('emptyRecycleBin(rows)', calls)
+        self.assertEqual(calls.count('if (!gone.isEmpty()) Database.emptyRecycleBin(gone);'), 3)
         # The layout and record types are reset first, never on the delete list.
         self.assertLess(calls.index('--metadata-dir'), calls.index('--post-destructive-changes'))
         with open(os.path.join(self.tmp, 'reset.log')) as f:

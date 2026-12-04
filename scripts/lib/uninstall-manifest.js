@@ -111,10 +111,15 @@ function render(members) {
     + `${types}    <version>${API_VERSION}</version>\n</Package>\n`;
 }
 
-/** A standard object's layout with the project's custom fields, quick actions and related lists taken off. */
+/**
+ * A standard object's layout with the project's custom fields, quick actions
+ * and related lists taken off. RecordTypeId goes too: the record types are the
+ * project's, and the same deploy deactivates them, after which Salesforce
+ * refuses the field on the layout ("no CustomField named Asset.RecordTypeId").
+ */
 function resetLayout(xml) {
   let out = xml
-    .replace(/[ \t]*<layoutItems>(?:(?!<\/layoutItems>)[\s\S])*?<field>[A-Za-z0-9_]+__c<\/field>[\s\S]*?<\/layoutItems>\r?\n/g, '')
+    .replace(/[ \t]*<layoutItems>(?:(?!<\/layoutItems>)[\s\S])*?<field>(?:[A-Za-z0-9_]+__c|RecordTypeId)<\/field>[\s\S]*?<\/layoutItems>\r?\n/g, '')
     .replace(/[ \t]*<platformActionListItems>(?:(?!<\/platformActionListItems>)[\s\S])*?<actionType>QuickAction<\/actionType>[\s\S]*?<\/platformActionListItems>\r?\n/g, '')
     .replace(/[ \t]*<relatedLists>(?:(?!<\/relatedLists>)[\s\S])*?<relatedList>[A-Za-z0-9_]+__c\.[A-Za-z0-9_]+<\/relatedList>[\s\S]*?<\/relatedLists>\r?\n/g, '');
   let n = 0;

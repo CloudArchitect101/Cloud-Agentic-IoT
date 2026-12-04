@@ -79,6 +79,7 @@ test('the reset layout loses the project fields, quick actions and related lists
   const repo = fs.readFileSync(path.join(__dirname, '../../force-app/main/default/layouts/Asset-Asset Layout.layout-meta.xml'), 'utf8');
   const out = resetLayout(repo);
   assert.doesNotMatch(out, /__c<\/field>/);
+  assert.doesNotMatch(out, /<field>RecordTypeId<\/field>/, 'refused once the record types are inactive');
   assert.doesNotMatch(out, /<actionType>QuickAction<\/actionType>/);
   assert.doesNotMatch(out, /<relatedList>[A-Za-z_]+__c\./);
   for (const kept of ['<field>Name</field>', '<field>AccountId</field>', '<actionName>Edit</actionName>', 'RelatedCaseList']) {
