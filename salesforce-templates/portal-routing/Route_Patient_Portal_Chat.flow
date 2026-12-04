@@ -76,6 +76,12 @@
             </value>
         </inputParameters>
         <inputParameters>
+            <name>queueLabel</name>
+            <value>
+                <stringValue>Care Team Queue</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
             <name>fallbackQueueId</name>
             <value>
                 <stringValue>__QUEUE_ID__</stringValue>
