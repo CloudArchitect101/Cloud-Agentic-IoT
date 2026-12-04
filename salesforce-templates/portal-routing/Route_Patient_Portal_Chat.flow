@@ -8,7 +8,10 @@
       queue), so this file holds placeholders that
       scripts/deploy-portal-routing.sh fills from the org by DeveloperName.
       An Agentforce Service Agent is routingType Copilot with copilotId (the
-      BotDefinition Id); this is the shape Flow Builder saved on Nov 10.
+      BotDefinition Id) and the queue in both queueId and fallbackQueueId;
+      this is the shape Flow Builder saved on Dec 4. Do not add botId: with
+      botId and copilotId both set, Flow Builder shows the fallback queue
+      empty and the chat went to Care_Team_Queue instead of the agent.
     -->
     <actionCalls>
         <name>Route_to_Patient_Portal_Agent</name>
@@ -49,18 +52,6 @@
             </value>
         </inputParameters>
         <inputParameters>
-            <name>botId</name>
-            <value>
-                <stringValue>__BOT_ID__</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>botLabel</name>
-            <value>
-                <stringValue>Patient Portal Agent</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
             <name>copilotId</name>
             <value>
                 <stringValue>__BOT_ID__</stringValue>
@@ -76,6 +67,18 @@
             <name>isQueueVariable</name>
             <value>
                 <booleanValue>false</booleanValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>queueId</name>
+            <value>
+                <stringValue>__QUEUE_ID__</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>queueLabel</name>
+            <value>
+                <stringValue>Care Team Queue</stringValue>
             </value>
         </inputParameters>
         <inputParameters>
