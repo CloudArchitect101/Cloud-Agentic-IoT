@@ -159,6 +159,15 @@ class CheckPortalChatTest(unittest.TestCase):
         result = self.run_check('my-org')
         self.assertIn('2 ESW sites exist', result.stderr)
 
+    def test_the_visualforce_twin_of_the_esw_site_is_not_a_leftover(self):
+        # Dec 4: every ESW site also lists <prefix>vforcesite; it is the same site.
+        self.state['answers']['SELECT Site FROM EmbeddedServiceConfig'] = 'error'
+        sites = [s for s in self.state['answers']['SELECT Name, UrlPathPrefix FROM Site'] if s['UrlPathPrefix'] == OWN]
+        self.state['answers']['SELECT Name, UrlPathPrefix FROM Site'] = sites + [{'Name': 'twin', 'UrlPathPrefix': OWN + 'vforcesite'}]
+        result = self.run_check('my-org')
+        self.assertNotIn('ESW sites exist', result.stderr)
+        self.assertIn("the org's only ESW site", result.stdout)
+
     def test_a_url_to_no_site_is_missing(self):
         self.state['answers']['SELECT Site FROM EmbeddedServiceConfig'] = 'error'
         self.state['answers']['SELECT Chat_Site_Url__c'][0]['Chat_Site_Url__c'] = f'{HOST}/ESWGone1'

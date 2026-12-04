@@ -66,7 +66,7 @@ else
   if [ -n "$site_url" ]; then
     ok "chat site URL: $site_url"
   else
-    miss "chat site URL. Copy it from the deployment's code snippet, then: scripts/set-portal-chat-url.sh $ORG '<URL with ESW>' (step 10.3)"
+    miss "chat site URL. Copy the ESW site's URL from Digital Experiences -> All Sites, then: scripts/set-portal-chat-url.sh $ORG '<URL with ESW>' (step 10.3)"
   fi
 fi
 [ -n "$scrt" ] || scrt="${instance/.my.salesforce.com/.my.salesforce-scrt.com}"
@@ -86,6 +86,9 @@ if [ -n "$site_url" ]; then
   configs=$(query "SELECT Site FROM EmbeddedServiceConfig WHERE DeveloperName = '$DEPLOYMENT'" --use-tooling-api)
   [ "$configs" != error ] && own=$(jq -r '.[0].Site // empty' <<< "$configs")
   sites=$(query "SELECT Name, UrlPathPrefix FROM Site WHERE UrlPathPrefix LIKE 'ESW%'")
+  # Each ESW site has a Visualforce twin at <prefix>vforcesite: the same
+  # site, not a leftover, so it is not counted.
+  [ "$sites" != error ] && sites=$(jq '[.[] | select(.UrlPathPrefix | endswith("vforcesite") | not)]' <<< "$sites")
   if [ -n "$own" ] && [ "$sites" != error ]; then
     own_prefix=$(jq -r --arg n "$own" '[.[] | select(.Name == $n)][0].UrlPathPrefix // empty' <<< "$sites")
     if [ -z "$own_prefix" ]; then
@@ -98,14 +101,14 @@ if [ -n "$site_url" ]; then
   elif [ "$sites" != error ]; then
     count=$(jq length <<< "$sites")
     if ! jq -e --arg p "$prefix" 'any(.[]; .UrlPathPrefix == $p)' > /dev/null <<< "$sites"; then
-      miss "an ESW site at /$prefix: no such site. Copy the URL from the deployment's code snippet, then run scripts/set-portal-chat-url.sh again"
+      miss "an ESW site at /$prefix: no such site. Copy the ESW site's URL from Digital Experiences -> All Sites, then run scripts/set-portal-chat-url.sh again"
     elif [ "$count" -gt 1 ]; then
-      warn "$count ESW sites exist ($(jq -r '[.[].UrlPathPrefix] | join(", ")' <<< "$sites")). The chat site URL must be the one in $DEPLOYMENT's code snippet (its Site Endpoint); the others are left over from failed saves."
+      warn "$count ESW sites exist ($(jq -r '[.[].UrlPathPrefix] | join(", ")' <<< "$sites")). The chat site URL must be $DEPLOYMENT's own site (its Site Endpoint); the others are left over from failed saves."
     else
       ok "the chat site URL is the org's only ESW site"
     fi
   else
-    unknown "which ESW site the deployment uses (compare the URL with its code snippet)"
+    unknown "which ESW site the deployment uses (compare the URL with its Site Endpoint)"
   fi
 fi
 
