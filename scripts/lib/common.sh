@@ -15,6 +15,26 @@
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PROJECT=cloud-agentic-iot
 
+# The Quick Install Guide's fixed names (docs/INSTALL.md, step 0): the org
+# alias it signs in as, and the IAM user Data Cloud reads the bucket as.
+# shellcheck disable=SC2034  # used by the scripts that source this file
+INSTALL_NAME=test-cloud-agentic-iot
+# shellcheck disable=SC2034  # used by the scripts that source this file
+DATA_CLOUD_READER_DEFAULT=cloud-agentic-iot-data-cloud-reader
+
+# install_org <env>: the org the install and the uninstall work on.
+# SF_TARGET_ORG when set; else, for Dev, the Quick Install's alias; else the
+# pipeline's deploy alias, iot-<env>-deploy, as the other scripts use.
+install_org() {
+  if [ -n "${SF_TARGET_ORG:-}" ]; then
+    printf '%s' "$SF_TARGET_ORG"
+  elif [ "$1" = Dev ]; then
+    printf '%s' "$INSTALL_NAME"
+  else
+    printf 'iot-%s-deploy' "$(tr '[:upper:]' '[:lower:]' <<< "$1")"
+  fi
+}
+
 in_ci() { [ "${GITHUB_ACTIONS:-}" = "true" ]; }
 
 step()    { if in_ci; then echo "::group::$*"; else printf '\n\033[1m== %s\033[0m\n' "$*"; fi; }

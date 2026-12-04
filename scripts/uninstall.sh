@@ -42,7 +42,7 @@ need aws "Install the AWS CLI v2 - see docs/INSTALL.md, step 1."
 need sf "Install the Salesforce CLI - see docs/INSTALL.md, step 1."
 need jq "It reads the CLI's JSON output."
 cd "$REPO_ROOT"
-ORG="${SF_TARGET_ORG:-iot-$(tr '[:upper:]' '[:lower:]' <<< "$ENV")-deploy}"
+ORG=$(install_org "$ENV")
 export SF_TARGET_ORG="$ORG"
 scripts="$REPO_ROOT/scripts"
 

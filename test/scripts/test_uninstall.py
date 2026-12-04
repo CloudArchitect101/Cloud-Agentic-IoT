@@ -121,6 +121,16 @@ FAKE_AWS = textwrap.dedent(r'''
     if cmd == 'iam delete-login-profile': sys.exit(254)
     if cmd == 'iam delete-user':
         s['iam_users'].remove(opt('--user-name')); save(); out('')
+    if cmd in ('budgets describe-budget', 'budgets delete-budget'):
+        assert opt('--region') == 'us-east-1' and opt('--account-id') == '123456789012'
+        if opt('--budget-name') not in s.get('budgets', []):
+            sys.stderr.write('NotFoundException\n'); sys.exit(254)
+        if cmd.endswith('delete-budget'):
+            s['budgets'].remove(opt('--budget-name')); save()
+        out('{}')
+    if cmd == 'cloudformation describe-stack-resource':
+        sys.exit(0 if (opt('--stack-name'), opt('--logical-resource-id')) == ('cloud-agentic-iot-bootstrap-Dev', 'MonthlyBudget')
+                 and s.get('bootstrap_budget') else 254)
     sys.stderr.write('fake aws: unexpected call: ' + ' '.join(a) + '\n'); sys.exit(2)
     ''').lstrip()
 
@@ -202,6 +212,7 @@ def aws_state(label='Dev'):
         'logs': ['/aws/lambda/cloud-agentic-iot-ota-saga', '/cloud-agentic-iot/iot-rule-errors/patient-vitals',
                  '/aws/lambda/other-app'],
         'iam_users': ['dc-reader', 'me'], 'reader': 'dc-reader',
+        'budgets': ['cloud-agentic-iot-monthly', 'someone-elses-budget'],
     }
 
 
@@ -326,11 +337,21 @@ class UninstallAwsTest(UninstallBase):
         self.assertEqual(s['logs'], ['/aws/lambda/other-app'])
         self.assertEqual(s['iam_users'], ['me'])
         self.assertEqual(list(s['ssm']), ['/other-app/setting'])
+        self.assertEqual(s['budgets'], ['someone-elses-budget'], 'the install\'s budget goes, by name')
         calls = self.calls()
         order = [calls.index(c) for c in ('detach-policy', 'update-certificate', 'delete-certificate --certificate-id abc123',
                                           'delete-thing --thing-name TEST8', 'delete-objects', 'delete-stack',
                                           'delete-bucket', 'delete-parameter --name /cloud-agentic-iot/environment')]
         self.assertEqual(order, sorted(order), 'identities, then buckets emptied, then stacks, then the label last')
+
+    def test_a_budget_the_bootstrap_stack_made_is_kept_with_it(self):
+        state = aws_state()
+        state['bootstrap_budget'] = True
+        self.write('aws.json', state)
+        code, out = self.run_script('uninstall-aws.sh', 'Dev', '--yes')
+        self.assertEqual(code, 0, out)
+        self.assertIn('cloud-agentic-iot-monthly', self.read('aws.json')['budgets'])
+        self.assertNotIn('delete-budget', self.calls())
 
     def test_a_failed_stack_keeps_the_label_and_a_rerun_finishes(self):
         state = aws_state()

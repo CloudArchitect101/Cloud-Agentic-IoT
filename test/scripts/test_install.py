@@ -25,6 +25,8 @@ CHAINED = ['setup-integration-user.sh', 'deploy-integration-app.sh', 'seed-ssm.s
 
 # Run on every install, SKIP_AGENT too, so it is checked on its own, not in CHAINED.
 SAMPLE_PERSON = 'setup-sample-person.sh'
+QUEUE = 'assign-care-team-queue.sh'
+BUDGET = 'create-spend-budget.sh'
 
 STUB = textwrap.dedent('''\
     #!/usr/bin/env bash
@@ -138,7 +140,8 @@ class InstallTest(unittest.TestCase):
         shutil.copy(os.path.join(REPO, 'scripts', 'lib', 'common.sh'), os.path.join(self.repo, 'scripts', 'lib'))
         for name in CHAINED:
             self._write(os.path.join(self.repo, 'scripts', name), STUB)
-        self._write(os.path.join(self.repo, 'scripts', SAMPLE_PERSON), STUB)
+        for name in (SAMPLE_PERSON, QUEUE, BUDGET):
+            self._write(os.path.join(self.repo, 'scripts', name), STUB)
         # Its stdout is the username install.sh hands to seed-ssm.sh.
         self._write(os.path.join(self.repo, 'scripts', 'setup-integration-user.sh'),
                     STUB + 'echo "${INTEGRATION_USER:-integration.made@example.com}"\n')
@@ -515,6 +518,58 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('run: scripts/setup-sample-person.sh test-me', result.stderr)
         self.assertIn('Values for the Setup steps', result.stdout)
+
+    def test_puts_you_on_the_care_team_queue_after_every_deploy_that_touches_it(self):
+        # Dec 4: Quick Install's "Setup -> Queues -> Care_Team_Queue" step is
+        # now scripts/assign-care-team-queue.sh, run for you on every install.
+        result, calls, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        names = [c.split()[0] for c in calls]
+        queue = names.index(QUEUE)
+        self.assertTrue(calls[queue].startswith(QUEUE + ' test-me '))
+        for before in ('deploy-salesforce.sh', 'setup-portal-agent.sh', SAMPLE_PERSON):
+            self.assertLess(names.index(before), queue, before)
+        _, calls, _ = self.run_install(SKIP_AGENT='yes')
+        self.assertIn(QUEUE, [c.split()[0] for c in calls])
+
+    def test_a_failed_queue_membership_does_not_stop_the_install(self):
+        self._write(os.path.join(self.repo, 'scripts', QUEUE), STUB + 'exit 1\n')
+        result, _, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('run: scripts/assign-care-team-queue.sh test-me', result.stderr)
+
+    def test_creates_the_spend_budget_for_this_environment_and_org(self):
+        result, calls, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        budget = next(c for c in calls if c.split()[0] == BUDGET)
+        self.assertTrue(budget.startswith(BUDGET + ' Dev test-me '))
+        names = [c.split()[0] for c in calls]
+        self.assertLess(names.index('deploy-aws.sh'), names.index(BUDGET))
+
+    def test_a_failed_budget_does_not_stop_the_install(self):
+        self._write(os.path.join(self.repo, 'scripts', BUDGET), STUB + 'exit 1\n')
+        result, _, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('run: scripts/create-spend-budget.sh Dev test-me', result.stderr)
+        self.assertIn('Values for the Setup steps', result.stdout)
+
+    def test_defaults_to_the_quick_install_names(self):
+        # Dec 4: `scripts/install.sh Dev` alone, with nothing typed in front.
+        result, calls, state = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for call in calls:
+            if call.split()[0] in CHAINED:
+                self.assertIn('org=test-cloud-agentic-iot', call)
+                self.assertIn('reader=cloud-agentic-iot-data-cloud-reader', call)
+        self.assertEqual(state['iam_users'], ['cloud-agentic-iot-data-cloud-reader'])
+
+    def test_the_names_can_still_be_overridden_or_the_reader_left_out(self):
+        _, calls, state = self.run_install(SF_TARGET_ORG='other-org', DATA_CLOUD_READER_USER='')
+        deploy = next(c for c in calls if c.startswith('deploy-aws.sh'))
+        self.assertIn('org=other-org', deploy)
+        self.assertIn('reader= ', deploy)
+        self.assertEqual(state['iam_users'], [])
+        self.assertFalse(any(c.startswith('aws iam') for c in calls))
 
 
 if __name__ == '__main__':

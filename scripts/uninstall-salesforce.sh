@@ -3,8 +3,8 @@
 # uninstall-salesforce.sh - remove from one environment's Salesforce org what
 # scripts/install.sh put there, and the data the project made in it since:
 #
-#   SF_TARGET_ORG=test-cloud-agentic-iot scripts/uninstall-salesforce.sh Dev
-#   SF_TARGET_ORG=test-cloud-agentic-iot scripts/uninstall-salesforce.sh Dev --plan
+#   scripts/uninstall-salesforce.sh Dev           (SF_TARGET_ORG, default test-cloud-agentic-iot for Dev)
+#   scripts/uninstall-salesforce.sh Dev --plan
 #
 # scripts/uninstall.sh runs this and scripts/uninstall-aws.sh together, with
 # one question for both; run this one alone to clear only the org.
@@ -16,8 +16,9 @@
 #   3. the Cases the project opened (its Case origins, its devices, the Care
 #      Team queue);
 #   4. the portal logins of the accounts in step 5: disabled, deactivated,
-#      renamed; every assignment of the project's permission sets; and the
-#      role Care Team Administrator, when it is yours;
+#      renamed; every assignment of the project's permission sets; the
+#      members of Care_Team_Queue; and the role Care Team Administrator, when
+#      it is yours;
 #   5. the accounts "Cloud Architect 101", the sample person and every Person
 #      Account that owns a Patient_Device, then the device Assets (record
 #      types Internal_Device and Patient_Device). Steps 3 and 5 also empty
@@ -57,7 +58,7 @@ need sf "Install the Salesforce CLI - see docs/INSTALL.md, step 1."
 need jq "It reads the CLI's JSON output."
 need node "It writes the list of metadata to delete."
 cd "$REPO_ROOT"
-ORG="${SF_TARGET_ORG:-iot-$(tr '[:upper:]' '[:lower:]' <<< "$ENV")-deploy}"
+ORG=$(install_org "$ENV")
 PASSES="${UNINSTALL_PASSES:-6}"
 
 display=$(sf org display --target-org "$ORG" --json 2>/dev/null) \
@@ -222,6 +223,10 @@ List<PermissionSetAssignment> held = [SELECT Id FROM PermissionSetAssignment WHE
 Integer gone = 0;
 for (Database.DeleteResult r : Database.delete(held, false)) { if (r.isSuccess()) gone++; }
 System.debug('UNINSTALL removed ' + gone + ' of ' + held.size() + ' permission set assignment(s)');
+List<GroupMember> members = [SELECT Id FROM GroupMember WHERE Group.Type = 'Queue' AND Group.DeveloperName = 'Care_Team_Queue'];
+Integer left = 0;
+for (Database.DeleteResult r : Database.delete(members, false)) { if (r.isSuccess()) left++; }
+System.debug('UNINSTALL took ' + left + ' member(s) off Care_Team_Queue');
 User me = [SELECT Id, UserRole.DeveloperName FROM User WHERE Id = :UserInfo.getUserId()];
 if (me.UserRole != null && me.UserRole.DeveloperName == 'Care_Team_Administrator') {
   me.UserRoleId = null; update me;

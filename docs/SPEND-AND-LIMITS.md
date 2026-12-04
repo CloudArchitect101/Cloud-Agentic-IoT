@@ -99,7 +99,7 @@ monthly amount to watch, and the card calls it a budget, not a cap.
 |---|---|---|
 | What it does | Sends alerts as spend climbs. Never stops anything. | The hard cap: at it, AWS pauses the project and stops its resources. |
 | Who has one | Any account | Only an AWS Settings project on the Paid plan ([AWS docs](https://docs.aws.amazon.com/accounts/latest/reference/create-spend-limit.html)) |
-| Where it is set | `aws budgets create-budget` (below) | AWS Settings, Billing, Cost by project |
+| Where it is set | `scripts/create-spend-budget.sh`, run by `scripts/install.sh` (below) | AWS Settings, Billing, Cost by project |
 | On the card | "of $20.00 budget (alert only): cloud-agentic-iot-monthly" | "Spend limit (hard cap): …" |
 
 AWS publishes no API that returns a spend limit's amount (checked Dec 1,
@@ -208,32 +208,31 @@ sf org assign permset --name Platform_Usage_Viewer --target-org <admin alias>
 
 ### Give the account a budget
 
-Once per AWS account. In Dev and Prod, `scripts/bootstrap-aws.sh` creates it
-with `BUDGET_USD` and `BUDGET_EMAIL` ([SETUP.md §3.2](SETUP.md#32-the-deploy-role-and-the-budget-scriptsbootstrap-awssh)),
-counting the same way as the command below. In an AWS project, a project
-owner runs the command below in the project's CloudShell, or tries
-`GITHUB_OIDC=no scripts/bootstrap-aws.sh Dev` ([Moving to the pipelines](INSTALL-GUIDE.md#moving-to-the-pipelines)).
+Once per AWS account. `scripts/install.sh` creates it for you with
+`scripts/create-spend-budget.sh`: 20 USD a month unless `BUDGET_USD` says
+otherwise, with the alerts going to the email on your Salesforce user unless
+`BUDGET_EMAIL` names another. A budget of that name is never changed, so the
+script is safe to run again. In Dev and Prod pipeline accounts,
+`scripts/bootstrap-aws.sh` can create the same budget with the same
+`BUDGET_USD` and `BUDGET_EMAIL` ([SETUP.md §3.2](SETUP.md#32-the-deploy-role-and-the-budget-scriptsbootstrap-awssh));
+whichever runs first makes it.
 
 ```bash
-ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-# What is there now. In the project, look for a budget whose limit equals the spend limit.
-aws budgets describe-budgets --region us-east-1 --account-id "$ACCOUNT" --show-filter-expression \
-  --query 'Budgets[].{name:BudgetName,type:BudgetType,unit:TimeUnit,limit:BudgetLimit.Amount,filter:FilterExpression,old:CostFilters}'
-
-LIMIT=20                    # the project's spend limit; in Dev and Prod, the monthly amount to watch
-EMAIL='<your email>'
-aws budgets create-budget --region us-east-1 --account-id "$ACCOUNT" \
-  --budget "{\"BudgetName\":\"cloud-agentic-iot-monthly\",\"BudgetType\":\"COST\",\"TimeUnit\":\"MONTHLY\",\"BudgetLimit\":{\"Amount\":\"$LIMIT\",\"Unit\":\"USD\"},\"Metrics\":[\"UnblendedCost\"],\"FilterExpression\":{\"Not\":{\"Dimensions\":{\"Key\":\"RECORD_TYPE\",\"Values\":[\"Credit\",\"Refund\",\"Tax\"]}}}}" \
-  --notifications-with-subscribers "[{\"Notification\":{\"NotificationType\":\"ACTUAL\",\"ComparisonOperator\":\"GREATER_THAN\",\"Threshold\":80,\"ThresholdType\":\"PERCENTAGE\"},\"Subscribers\":[{\"SubscriptionType\":\"EMAIL\",\"Address\":\"$EMAIL\"}]},{\"Notification\":{\"NotificationType\":\"FORECASTED\",\"ComparisonOperator\":\"GREATER_THAN\",\"Threshold\":100,\"ThresholdType\":\"PERCENTAGE\"},\"Subscribers\":[{\"SubscriptionType\":\"EMAIL\",\"Address\":\"$EMAIL\"}]}]"
+BUDGET_USD=50 BUDGET_EMAIL=you@example.com scripts/create-spend-budget.sh Dev test-cloud-agentic-iot
 ```
+
+To change the amount or the address later: AWS Billing → **Budgets** →
+`cloud-agentic-iot-monthly` → **Edit**, or delete it there and run the
+script again with the new values.
 
 - A budget without actions is free.
 - It leaves out credits, refunds and tax, as a spend limit does, so the card
   says "Before credits, refunds and tax".
 - Its first figure appears within about 12 hours; until then the card says
   AWS has not calculated it yet.
-- **In an AWS project, keep its amount equal to the spend limit.** Change both
-  together from then on.
+- **In an AWS project, keep its amount equal to the spend limit.** 20 USD is
+  the lowest spend limit; with a higher one, run the install with
+  `BUDGET_USD=<your limit>`, and change both together from then on.
 
 **`SpendCostExplorer`** (in `config/<env>.json`, `stacks.queue-relay`) is
 `"false"` everywhere. Turn it on only for an account that will have no budget:
