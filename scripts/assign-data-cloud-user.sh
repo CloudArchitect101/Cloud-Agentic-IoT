@@ -10,8 +10,9 @@
 #
 # Data Cloud makes the set when its instance is set up (docs/INSTALL.md, step
 # 9.1, Get Started), not before. So on a new org this says so and stops
-# without failing; scripts/install.sh runs it every time, and step 9 runs it
-# again once the instance is ready. Safe to repeat: a set or licence someone
+# without failing; scripts/install.sh runs it every time, and
+# scripts/data-cloud-insights.sh (step 12c, the first script after Data Cloud
+# is set up) runs it again, so nobody runs it by hand. Safe to repeat: a set or licence someone
 # already holds is left alone.
 #
 # The set is found by its label, "Data Cloud User", because that is what Setup

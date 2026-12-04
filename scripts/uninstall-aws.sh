@@ -22,9 +22,10 @@
 #      stack imports another's outputs), and each waited for;
 #   4. the buckets the stacks keep on purpose (readings and firmware), and the
 #      Lambda and IoT rule log groups the deploy made outside the stacks;
-#   5. the IAM user Data Cloud read the bucket as, when the install made one
-#      (DATA_CLOUD_READER_USER, or the patient-vitals stack's parameter), with
-#      its access keys and policies;
+#   5. the IAM users the install made, with their access keys and policies:
+#      the one Data Cloud read the bucket as (DATA_CLOUD_READER_USER, the
+#      patient-vitals stack's parameter, or the install's default name), and
+#      the one Salesforce signs its calls with (SalesforceCallerUserName);
 #   6. the budget cloud-agentic-iot-monthly that scripts/create-spend-budget.sh
 #      made, then every SSM parameter under /cloud-agentic-iot: the Salesforce settings,
 #      the org pairing, the deployed commits, and last the account's
@@ -119,6 +120,10 @@ if [ -z "$reader" ]; then
 fi
 [ -n "$reader" ] && [ "$reader" != None ] || reader=$DATA_CLOUD_READER_DEFAULT   # the install's default name
 if [ -n "$reader" ] && ! aws iam get-user --user-name "$reader" > /dev/null 2>&1; then reader=""; fi
+# The IAM user Salesforce signs its calls with (scripts/create-salesforce-caller.sh).
+caller=$(jq -r '.stacks["queue-relay"].SalesforceCallerUserName // empty' "config/$ENV.json" 2>/dev/null || true)
+if [ -n "$caller" ] && ! aws iam get-user --user-name "$caller" > /dev/null 2>&1; then caller=""; fi
+iam_users=$(printf '%s\n%s\n' "$reader" "$caller" | sed '/^$/d' | sort -u)
 
 # The spend card's budget, unless the bootstrap stack made it (then it is kept
 # with that stack). Budgets are served from us-east-1 for every account.
@@ -142,7 +147,7 @@ listed "Device certificates" "$certs"
 listed "S3 buckets, emptied, deleted" "$buckets"
 listed "CloudFormation stacks" "$stack_names"
 listed "Log groups" "$log_groups"
-listed "Data Cloud's IAM user" "$reader"
+listed "IAM users (Data Cloud, caller)" "$iam_users"
 listed "Spend budget" "$budget"
 listed "SSM parameters" "$params"
 echo "  Kept: $BOOTSTRAP_STACK (GitHub deploy role, and the budget when it made it), OTA job history, anything not named $PROJECT."
@@ -244,24 +249,24 @@ done
 endstep
 
 # ------------------------------------------------------------------- 5
-if [ -n "$reader" ]; then
-  step "5. Data Cloud's IAM user $reader"
-  for k in $(aws iam list-access-keys --user-name "$reader" --query 'AccessKeyMetadata[].AccessKeyId' --output text | words); do
-    aws iam delete-access-key --user-name "$reader" --access-key-id "$k"
+for user in $iam_users; do
+  step "5. IAM user $user"
+  for k in $(aws iam list-access-keys --user-name "$user" --query 'AccessKeyMetadata[].AccessKeyId' --output text | words); do
+    aws iam delete-access-key --user-name "$user" --access-key-id "$k"
   done
-  aws iam delete-login-profile --user-name "$reader" 2>/dev/null || true
-  for p in $(aws iam list-attached-user-policies --user-name "$reader" --query 'AttachedPolicies[].PolicyArn' --output text | words); do
-    aws iam detach-user-policy --user-name "$reader" --policy-arn "$p"
+  aws iam delete-login-profile --user-name "$user" 2>/dev/null || true
+  for p in $(aws iam list-attached-user-policies --user-name "$user" --query 'AttachedPolicies[].PolicyArn' --output text | words); do
+    aws iam detach-user-policy --user-name "$user" --policy-arn "$p"
   done
-  for p in $(aws iam list-user-policies --user-name "$reader" --query PolicyNames --output text | words); do
-    aws iam delete-user-policy --user-name "$reader" --policy-name "$p"
+  for p in $(aws iam list-user-policies --user-name "$user" --query PolicyNames --output text | words); do
+    aws iam delete-user-policy --user-name "$user" --policy-name "$p"
   done
-  for g in $(aws iam list-groups-for-user --user-name "$reader" --query 'Groups[].GroupName' --output text | words); do
-    aws iam remove-user-from-group --user-name "$reader" --group-name "$g"
+  for g in $(aws iam list-groups-for-user --user-name "$user" --query 'Groups[].GroupName' --output text | words); do
+    aws iam remove-user-from-group --user-name "$user" --group-name "$g"
   done
-  if aws iam delete-user --user-name "$reader"; then echo "  deleted"; else failures=$((failures + 1)); fi
+  if aws iam delete-user --user-name "$user"; then echo "  deleted"; else failures=$((failures + 1)); fi
   endstep
-fi
+done
 
 # ------------------------------------------------------------------- 6
 step "6. The spend budget and SSM parameters"

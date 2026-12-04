@@ -240,7 +240,7 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 ```
 
 > [!TIP]
-> **Check before you go on.** `scripts/install.sh` ends by printing the values for the next steps. The App Launcher shows **Cloud Agentic IoT**, and the last command prints the integration username `scripts/install.sh` printed.
+> **Check before you go on.** `scripts/install.sh` ends by showing the Salesforce caller's key for step 7 (once) and printing the values for the next steps. The App Launcher shows **Cloud Agentic IoT**, and the last command prints the integration username `scripts/install.sh` printed.
 
 [← 5. Make the Slack app](#step-5) · [Step map](#step-map) · [7. Let Salesforce call AWS →](#step-7) · [Why: Detailed guide, step 6](INSTALL-GUIDE.md#step-6)
 
@@ -248,26 +248,10 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 
 ## 7. Let Salesforce call AWS
 
-**a. The caller IAM user and its key.**
+**Type the key and the role into the external credential.** Setup → **Named Credentials** → **External Credentials** → `AWS_IoT_Relay_Credential`:
 
-**Paste into your terminal.** Once per AWS account. It creates the IAM user Salesforce signs its calls with and prints its access key once.
-
-```bash
-STACK=cloud-agentic-iot-queue-relay-Dev
-CALLER=cloud-agentic-iot-salesforce-caller
-ROLE_ARN=$(aws cloudformation describe-stacks --stack-name "$STACK" \
-  --query "Stacks[0].Outputs[?OutputKey=='SalesforceCallerRoleArn'].OutputValue" --output text)
-echo "$ROLE_ARN"   # prints the role ARN
-aws iam create-user --user-name "$CALLER" > /dev/null
-aws iam put-user-policy --user-name "$CALLER" --policy-name assume-salesforce-caller-role \
-  --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Resource\":\"$ROLE_ARN\"}]}"
-aws iam create-access-key --user-name "$CALLER"
-```
-
-**b. Type the key and the role into the external credential.** Setup → **Named Credentials** → **External Credentials** → `AWS_IoT_Relay_Credential`:
-
-1. **Edit**: type the key from a into **STS Access Key** and **STS Access Secret**, then **Save**.
-2. Under **Principals**, edit `SalesforceCaller`: type the role ARN into **IAM Role ARN**, then **Save**. It is the `Step 7b, IAM Role ARN` line step 6 printed, the same one a printed, and it has `:role/`, not `:user/`.
+1. **Edit**: type the **STS Access Key** and **STS Access Secret** that step 6 showed under **Step 7b: type these into Salesforce now**, then **Save**.
+2. Under **Principals**, edit `SalesforceCaller`: type the role ARN into **IAM Role ARN**, then **Save**. It is the `IAM Role ARN (principal)` line under the key, the same as the `Step 7b, IAM Role ARN` line at the end, and it has `:role/`, not `:user/`.
 
 > [!TIP]
 > **Check before you go on.** Open the app's **Home** tab: the cost card shows this month's AWS spend against your limit, as in the [picture on Start here](START-HERE.md#what-success-looks-like).
@@ -330,16 +314,9 @@ aws iam create-access-key --user-name "$CALLER"
    **Deploy**, then **Refresh Now**.
 
 5. **Mapping.** On the stream, **Start** the mapping → **New Custom Object** `Room_Readings`, every field under the same name, `reading_id` as primary key → Save.
-6. **Who may ask the agent for a device's history.** Give yourself **Data Cloud User**.
-
-   **Paste into your terminal.** Once per org. It gives you the **Data Cloud** licence and the **Data Cloud User** permission set.
-
-   ```bash
-   scripts/assign-data-cloud-user.sh "$NAME"
-   ```
 
 > [!TIP]
-> **Check before you go on.** Data Cloud Setup Home shows the instance set up, the data stream is deployed, its mapping to `Room_Readings` is saved, and the last command printed that you hold **Data Cloud User**.
+> **Check before you go on.** Data Cloud Setup Home shows the instance set up, the data stream is deployed, and its mapping to `Room_Readings` is saved.
 
 [← 8. Slack](#step-8) · [Step map](#step-map) · [10. Patient portal with Enhanced Chat →](#step-10) · [Why: Detailed guide, step 9](INSTALL-GUIDE.md#step-9)
 

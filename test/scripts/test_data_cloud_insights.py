@@ -81,6 +81,11 @@ class DataCloudInsights(unittest.TestCase):
         self.repo = os.path.join(self.tmp, 'repo')
         os.makedirs(os.path.join(self.repo, 'scripts', 'lib'))
         shutil.copy(os.path.join(REPO, 'scripts', 'data-cloud-insights.sh'), os.path.join(self.repo, 'scripts'))
+        # A stub: assign-data-cloud-user.sh has its own tests. It logs how it was called.
+        stub = os.path.join(self.repo, 'scripts', 'assign-data-cloud-user.sh')
+        with open(stub, 'w') as f:
+            f.write('#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/assign.log"\n')
+        os.chmod(stub, 0o755)
         shutil.copy(os.path.join(REPO, 'scripts', 'lib', 'common.sh'), os.path.join(self.repo, 'scripts', 'lib'))
         shutil.copy(os.path.join(REPO, 'sfdx-project.json'), self.repo)
         shutil.copytree(os.path.join(REPO, 'datacloud'), os.path.join(self.repo, 'datacloud'))
@@ -170,6 +175,30 @@ class DataCloudInsights(unittest.TestCase):
         self.assertEqual(self.calls(), [])
         for name in self.names:
             self.assertIn(f'"apiName": "{name}"', out)
+
+    def assigned(self):
+        path = os.path.join(self.repo, 'scripts', 'assign.log')
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return f.read().splitlines()
+
+    def test_gives_you_data_cloud_user_first_so_step_9_has_nothing_to_paste(self):
+        # Dec 4: Quick Install step 9.6 is gone; this, the first script after
+        # Data Cloud is set up, assigns the set.
+        code, out = self.run_script(SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.assigned(), ['test-org'])
+        code, _ = self.run_script('--dry-run', SF_TARGET_ORG='test-org')
+        self.assertEqual(self.assigned(), ['test-org'], 'a dry run assigns nothing')
+
+    def test_a_failed_data_cloud_user_does_not_stop_the_insights(self):
+        with open(os.path.join(self.repo, 'scripts', 'assign-data-cloud-user.sh'), 'a') as f:
+            f.write('exit 1\n')
+        code, out = self.run_script(SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertIn('run: scripts/assign-data-cloud-user.sh test-org', out)
+        self.assertIn('2 created, 0 already there', out)
 
     def test_without_an_org_nothing_runs(self):
         code, out = self.run_script()

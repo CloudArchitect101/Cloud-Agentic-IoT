@@ -18,6 +18,12 @@
 # insight over fields it does not have. An insight that exists already is
 # left as it is: change it in Data Cloud, or delete it there and run this
 # again. Nothing here touches AWS.
+#
+# It first gives whoever SF_TARGET_ORG signs in as Data Cloud User
+# (scripts/assign-data-cloud-user.sh), which the agent's device history needs.
+# scripts/install.sh does that on every run too, but on a first install Data
+# Cloud is not set up yet (step 9), and this is the first script that runs
+# after it is, so nobody assigns the set by hand. Never fatal here.
 
 set -euo pipefail
 # shellcheck source=lib/common.sh
@@ -33,6 +39,11 @@ org="${SF_TARGET_ORG:-}"
 [ -n "$org" ] || die "Set SF_TARGET_ORG to the alias of an admin of the org whose Data Cloud gets the insights."
 version=$(node -p "require('./sfdx-project.json').sourceApiVersion")
 base="/services/data/v$version/ssot/calculated-insights"
+
+if [ "$DRY_RUN" = false ]; then
+  "$REPO_ROOT/scripts/assign-data-cloud-user.sh" "$org" \
+    || warn "You do not hold Data Cloud User yet: fix what scripts/assign-data-cloud-user.sh named above, then run: scripts/assign-data-cloud-user.sh $org"
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

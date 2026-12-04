@@ -318,7 +318,8 @@ endstep
 
 # Data Cloud User lets you ask the agent for a device's history (docs/INSTALL.md,
 # step 9). Data Cloud makes the set only once its instance is set up (step 9.1),
-# so a first install gets a note; step 9 runs the same script again.
+# so a first install gets a note; scripts/data-cloud-insights.sh (step 12c) runs
+# the same script again.
 "$scripts/assign-data-cloud-user.sh" "$org" \
   || warn "You do not hold Data Cloud User yet: fix what scripts/assign-data-cloud-user.sh named above, then run: scripts/assign-data-cloud-user.sh $org"
 
@@ -347,6 +348,12 @@ fi
 # touches the queue (the routing flow's above). Never fatal, safe to run again.
 "$scripts/assign-care-team-queue.sh" "$org" \
   || warn "You are not on Care_Team_Queue yet: fix what scripts/assign-care-team-queue.sh named above, then run: scripts/assign-care-team-queue.sh $org"
+
+# The IAM user Salesforce signs its calls to AWS with, and its key, shown
+# once for step 7b (docs/INSTALL-GUIDE.md, step 7a). A user that has a key is
+# left as it is. Never fatal.
+"$scripts/create-salesforce-caller.sh" "$ENV" \
+  || warn "Salesforce's caller user or its key is not there yet: fix what scripts/create-salesforce-caller.sh named above, then run: scripts/create-salesforce-caller.sh $ENV"
 
 step "Values for the Setup steps"
 out() {   # out <label> <stack dir> <output key>

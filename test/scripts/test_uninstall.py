@@ -211,7 +211,7 @@ def aws_state(label='Dev'):
                     'someone-elses-bucket': {'region': REGION, 'objects': ['keep']}},
         'logs': ['/aws/lambda/cloud-agentic-iot-ota-saga', '/cloud-agentic-iot/iot-rule-errors/patient-vitals',
                  '/aws/lambda/other-app'],
-        'iam_users': ['dc-reader', 'me'], 'reader': 'dc-reader',
+        'iam_users': ['dc-reader', 'cloud-agentic-iot-salesforce-caller', 'me'], 'reader': 'dc-reader',
         'budgets': ['cloud-agentic-iot-monthly', 'someone-elses-budget'],
     }
 
@@ -288,7 +288,7 @@ class UninstallAwsTest(UninstallBase):
         self.assertEqual(code, 0, out)
         for name in ('TEST8', 'cloud-agentic-iot-ota-Dev', 'cloud-agentic-iot-patient-vitals-Dev',
                      f'cloud-agentic-iot-readings-{ACCOUNT}-{REGION}', '/aws/lambda/cloud-agentic-iot-ota-saga',
-                     'dc-reader', '/cloud-agentic-iot/environment'):
+                     'dc-reader', 'cloud-agentic-iot-salesforce-caller', '/cloud-agentic-iot/environment'):
             self.assertIn(name, out)
         for name in ('unrelated-thing', 'someone-elses-bucket', 'cloud-agentic-iot-elsewhere',
                      '/aws/lambda/other-app', '/other-app/setting'):

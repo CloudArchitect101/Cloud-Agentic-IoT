@@ -39,6 +39,7 @@ const UNDONE_BY = {
   'setup-portal-agent.sh': 'uninstall-salesforce.sh step 7 (portal agent user)',
   'assign-portal-guest-user.sh': 'uninstall-salesforce.sh step 4 (permission set assignments)',
   'assign-care-team-queue.sh': 'uninstall-salesforce.sh step 4 (Care_Team_Queue members)',
+  'create-salesforce-caller.sh': 'uninstall-aws.sh step 5 (the caller IAM user, its policy and keys)',
   'create-spend-budget.sh': 'uninstall-aws.sh step 6 (the cloud-agentic-iot-monthly budget, unless the bootstrap stack owns it)',
   'assign-data-cloud-user.sh': "kept: Data Cloud User is Salesforce's own permission set",
   'setup-sample-person.sh': 'uninstall-salesforce.sh steps 4 and 5 (role, portal login, accounts)',
@@ -80,7 +81,9 @@ test('every script the install runs says where the uninstall undoes it', () => {
 test('the AWS calls that make something are the kinds the uninstall removes', () => {
   // command -> how the uninstall finds what it made
   const known = {
-    'iam create-user': 'DATA_CLOUD_READER_USER / the patient-vitals stack parameter',
+    'iam create-user': 'DATA_CLOUD_READER_USER / the patient-vitals stack parameter; SalesforceCallerUserName',
+    'iam put-user-policy': 'goes with the user (step 5 deletes its inline policies)',
+    'iam create-access-key': 'goes with the user (step 5 deletes its keys)',
     'logs create-log-group': 'the /aws/lambda/cloud-agentic-iot- prefix',
     'logs put-retention-policy': 'goes with the log group',
     'ssm put-parameter': 'the /cloud-agentic-iot path',
