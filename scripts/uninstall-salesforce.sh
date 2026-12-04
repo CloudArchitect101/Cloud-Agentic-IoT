@@ -1,0 +1,275 @@
+#!/usr/bin/env bash
+#
+# uninstall-salesforce.sh - remove from one environment's Salesforce org what
+# scripts/install.sh put there, and the data the project made in it since:
+#
+#   SF_TARGET_ORG=test-cloud-agentic-iot scripts/uninstall-salesforce.sh Dev
+#   SF_TARGET_ORG=test-cloud-agentic-iot scripts/uninstall-salesforce.sh Dev --plan
+#
+# scripts/uninstall.sh runs this and scripts/uninstall-aws.sh together, with
+# one question for both; run this one alone to clear only the org.
+#
+# First it lists what it found, deleting nothing, then it asks you to type
+# "uninstall <env>". In order:
+#   1. the nightly Business Value snapshot job, unscheduled;
+#   2. Patient_Care_Agent and Patient_Portal_Agent, deactivated;
+#   3. the Cases the project opened (its Case origins, its devices, the Care
+#      Team queue);
+#   4. the portal logins of the accounts in step 5: disabled, deactivated,
+#      renamed; every assignment of the project's permission sets; and the
+#      role Care Team Administrator, when it is yours;
+#   5. the accounts "Cloud Architect 101", the sample person and every Person
+#      Account that owns a Patient_Device, then the device Assets (record
+#      types Internal_Device and Patient_Device). Steps 3 and 5 also empty
+#      what they delete from the Recycle Bin. The records of the project's own
+#      objects (readings, alerts, commands, snapshots) go with their objects
+#      in step 6;
+#   6. the metadata: everything in force-app/ and bootstrap/salesforce/, the
+#      two agents, the Integration External Client App and the portal routing
+#      flow, deleted in passes: a pass deletes what it can, and the next tries
+#      again what something deleted in it had still been using. It stops when
+#      a pass deletes nothing more, and names what is left with the reason;
+#   7. the integration user and the portal agent's user: deactivated.
+#
+# Salesforce never deletes a user, so a user is deactivated and its username
+# renamed (uninstalled-<time>.<old name>), which frees the name for the next
+# install. Kept, because Salesforce makes them or they are yours: your own user
+# and its permission set licences, the Customer Case origins, Salesforce's own
+# permission sets (Slack Access, Data Cloud User), Data Cloud's data streams
+# and objects (made in Data Cloud Setup), and anything you made by hand.
+#
+# Safe to run again: each step looks for what is still there, so a second run
+# after a partial install or a partial uninstall finishes the job. Never Prod,
+# never in CI (scripts/lib/uninstall.sh).
+
+set -euo pipefail
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=lib/uninstall.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/uninstall.sh"
+
+ENV="${1:-}"
+check_environment "$ENV"
+uninstall_guard "$ENV"
+shift
+uninstall_args "$@"
+need sf "Install the Salesforce CLI - see docs/INSTALL.md, step 1."
+need jq "It reads the CLI's JSON output."
+need node "It writes the list of metadata to delete."
+cd "$REPO_ROOT"
+ORG="${SF_TARGET_ORG:-iot-$(tr '[:upper:]' '[:lower:]' <<< "$ENV")-deploy}"
+PASSES="${UNINSTALL_PASSES:-6}"
+
+display=$(sf org display --target-org "$ORG" --json 2>/dev/null) \
+  || die "Could not reach org $ORG. Sign in (sf org login web --alias $ORG) or set SF_TARGET_ORG to the org's alias."
+org_id=$(jq -r '.result.id // empty' <<< "$display")
+me=$(jq -r '.result.username // empty' <<< "$display")
+[ -n "$org_id" ] && [ -n "$me" ] || die "Could not read the org Id and your username from $ORG."
+org15=$(tr '[:upper:]' '[:lower:]' <<< "${org_id:0:15}")
+
+# The paired AWS account names its org; when it names another one, this alias
+# points at the wrong environment's org. No AWS access, or no pairing yet (a
+# partial install, or the AWS side already uninstalled): nothing to compare.
+if command -v aws > /dev/null 2>&1; then
+  paired=$(aws ssm get-parameter --name "$SF_ORG_PARAM" --query Parameter.Value --output text 2>/dev/null || true)
+  if [ -n "$paired" ] && [ "$paired" != "None" ] && [ "$paired" != "$org_id" ]; then
+    die "Org $ORG ($org_id) is not the org the AWS account pairs with ($paired). SF_TARGET_ORG or AWS_PROFILE points at another environment. Nothing was deleted."
+  fi
+fi
+
+records() {   # records <SOQL>: the rows as JSON, [] when the query fails
+  sf data query --target-org "$ORG" --json --query "$1" 2>/dev/null | jq -c '.result.records // []' 2>/dev/null || echo '[]'
+}
+count() { records "$1" | jq length; }
+
+# apex <name>: runs the Apex on stdin, prints its "UNINSTALL ..." debug lines.
+# A failed run is a warning, not a stop: the steps after it still run, and a
+# second uninstall tries it again.
+apex() {
+  local out
+  out=$(sf apex run --target-org "$ORG" --json 2>/dev/null) || true
+  if [ "$(jq -r '.result.success // false' <<< "$out" 2>/dev/null)" = "true" ]; then
+    jq -r '.result.logs // ""' <<< "$out" | grep -o 'UNINSTALL .*' | sed 's/^UNINSTALL /  /' || true
+  else
+    warn "$1 did not finish: $(jq -r '.result.exceptionMessage // .result.compileProblem // .message // "no answer from the org"' <<< "$out" 2>/dev/null || echo 'no answer from the org')"
+  fi
+}
+
+# The project's permission sets: the repo's own files, so a set added later
+# is covered without a change here.
+SETS=$(find force-app/main/default/permissionsets bootstrap/salesforce/permissionsets \
+         -name '*.permissionset-meta.xml' 2>/dev/null | sed 's#.*/##; s#\.permissionset-meta\.xml$##' | sort -u)
+set_list=$(sed "s/.*/'&'/" <<< "$SETS" | paste -sd, -)
+
+DEVICE_TYPES="'Internal_Device','Patient_Device'"
+CASE_ORIGINS="'Agentforce','Room Temperature Rule','Vital Alert','Patient Portal'"
+CASES="Origin IN ($CASE_ORIGINS) OR Asset.RecordType.DeveloperName IN ($DEVICE_TYPES) OR Owner.Name = 'Care Team Queue'"
+ASSETS="RecordType.DeveloperName IN ($DEVICE_TYPES)"
+ACCOUNTS="Name = 'Cloud Architect 101' OR (IsPersonAccount = true AND (PersonEmail LIKE '%+monitored-person@%' OR Id IN (SELECT AccountId FROM Asset WHERE RecordType.DeveloperName = 'Patient_Device')))"
+SERVICE_USERS="Username LIKE 'integration.$org15@%' OR Username LIKE 'portal-agent.$org15@%'"
+
+# The metadata list, written from the repo's own source the way the deploy
+# reads it, so it names exactly what a deploy would have made.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+sf project generate manifest --source-dir force-app --source-dir bootstrap/salesforce \
+  --output-dir "$work" --name source > /dev/null \
+  || die "Could not read the repo's Salesforce source (sf project generate manifest)."
+components=$(node scripts/lib/uninstall-manifest.js "$work/source.xml" "$work")
+
+# ------------------------------------------------------------------- plan
+step "Salesforce: what will be removed from $ORG ($org_id, $ENV)"
+person_accounts=$(records "SELECT Name FROM Account WHERE $ACCOUNTS ORDER BY Name" | jq -r '.[].Name')
+service_users=$(records "SELECT Username FROM User WHERE IsActive = true AND ($SERVICE_USERS)" | jq -r '.[].Username')
+portal_users=$(records "SELECT Username FROM User WHERE IsActive = true AND (Username LIKE 'monitored-person.$org15@%' OR Contact.AccountId IN (SELECT Id FROM Account WHERE $ACCOUNTS))" | jq -r '.[].Username')
+printf '  %-38s %s\n' "Business Value snapshot job" "$(count "SELECT Id FROM CronTrigger WHERE CronJobDetail.Name = 'Business Value snapshot'")"
+printf '  %-38s %s\n' "Active agent versions" "$(count "SELECT Id FROM BotVersion WHERE Status = 'Active' AND BotDefinition.DeveloperName IN ('Patient_Care_Agent','Patient_Portal_Agent')")"
+printf '  %-38s %s\n' "Cases the project opened" "$(count "SELECT Id FROM Case WHERE $CASES")"
+printf '  %-38s %s\n' "Device Assets" "$(count "SELECT Id FROM Asset WHERE $ASSETS")"
+printf '  %-38s %s\n' "Accounts" "$(grep -c . <<< "$person_accounts" || true)"
+sed 's/^/      /' <<< "$person_accounts" | sed '/^ *$/d'
+printf '  %-38s %s\n' "Portal logins to disable" "$(grep -c . <<< "$portal_users" || true)"
+sed 's/^/      /' <<< "$portal_users" | sed '/^ *$/d'
+printf '  %-38s %s\n' "Permission set assignments" "$(count "SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name IN ($set_list)")"
+printf '  %-38s %s\n' "Metadata components (repo + extras)" "$components"
+printf '  %-38s %s\n' "Users to deactivate" "$(grep -c . <<< "$service_users" || true)"
+sed 's/^/      /' <<< "$service_users" | sed '/^ *$/d'
+echo "  Kept: your own user, Salesforce's own permission sets, Data Cloud setup, the CaseOrigin values."
+endstep
+
+[ "$UNINSTALL_MODE" = plan ] && exit 0
+confirm_uninstall "$ENV"
+
+# ------------------------------------------------------------- 1 and 2
+step "1. The Business Value snapshot job"
+apex "Unscheduling the snapshot job" <<'EOF'
+Integer n = 0;
+for (CronTrigger c : [SELECT Id FROM CronTrigger WHERE CronJobDetail.Name = 'Business Value snapshot']) { System.abortJob(c.Id); n++; }
+System.debug('UNINSTALL unscheduled ' + n + ' job(s)');
+EOF
+endstep
+
+step "2. The agents"
+for agent in Patient_Care_Agent Patient_Portal_Agent; do
+  if [ "$(count "SELECT Id FROM BotVersion WHERE Status = 'Active' AND BotDefinition.DeveloperName = '$agent'")" = "0" ]; then
+    echo "  $agent: not active"
+  elif sf agent deactivate --api-name "$agent" --target-org "$ORG" > /dev/null 2>&1; then
+    echo "  $agent: deactivated"
+  else
+    warn "Could not deactivate $agent. Deactivate it in Agentforce Builder, then run this again."
+  fi
+done
+endstep
+
+# ------------------------------------------------------------------- 3 and 4
+step "3. The project's Cases"
+# Before the Assets: a Case is the project's when its Asset is a device.
+apex "Deleting Cases" <<EOF
+Integer n = 0, failed = 0;
+for (List<Case> rows : [SELECT Id FROM Case WHERE $CASES]) {
+  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) n++; else failed++; }
+  Database.emptyRecycleBin(rows);
+}
+System.debug('UNINSTALL deleted ' + n + ' Case(s)' + (failed > 0 ? ', ' + failed + ' could not be deleted (run again)' : ''));
+EOF
+endstep
+
+step "4. Portal logins, permission set assignments and your role"
+# User and assignment changes are setup changes, so they run apart from the
+# record deletes (Salesforce refuses mixed DML in one transaction).
+apex "Disabling portal logins and removing assignments" <<EOF
+String stamp = 'uninstalled-' + String.valueOf(System.now().getTime()) + '.';
+List<User> logins = [SELECT Id, Username FROM User WHERE IsActive = true AND (Username LIKE 'monitored-person.$org15@%' OR Contact.AccountId IN (SELECT Id FROM Account WHERE $ACCOUNTS))];
+for (User u : logins) { u.IsActive = false; u.IsPortalEnabled = false; u.Username = stamp + u.Username; }
+Integer done = 0;
+for (Database.SaveResult r : Database.update(logins, false)) { if (r.isSuccess()) done++; else System.debug('UNINSTALL a portal login was not disabled: ' + r.getErrors()[0].getMessage()); }
+System.debug('UNINSTALL disabled ' + done + ' portal login(s)');
+List<PermissionSetAssignment> held = [SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name IN ($set_list)];
+Integer gone = 0;
+for (Database.DeleteResult r : Database.delete(held, false)) { if (r.isSuccess()) gone++; }
+System.debug('UNINSTALL removed ' + gone + ' of ' + held.size() + ' permission set assignment(s)');
+User me = [SELECT Id, UserRole.DeveloperName FROM User WHERE Id = :UserInfo.getUserId()];
+if (me.UserRole != null && me.UserRole.DeveloperName == 'Care_Team_Administrator') {
+  me.UserRoleId = null; update me;
+  System.debug('UNINSTALL you no longer hold the role Care Team Administrator');
+}
+EOF
+endstep
+
+step "5. The accounts, then the device Assets"
+# The accounts first: a patient's Person Account is found through its device.
+# Deleting a device Asset also asks AWS to tear its Thing down (Asset trigger),
+# harmless when scripts/uninstall-aws.sh has already removed it.
+apex "Deleting the accounts and Assets" <<EOF
+Integer accounts = 0, assets = 0, failed = 0;
+for (List<Account> rows : [SELECT Id FROM Account WHERE $ACCOUNTS]) {
+  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) accounts++; else { failed++; System.debug('UNINSTALL an account was kept: ' + r.getErrors()[0].getMessage()); } }
+  Database.emptyRecycleBin(rows);
+}
+for (List<Asset> rows : [SELECT Id FROM Asset WHERE $ASSETS]) {
+  for (Database.DeleteResult r : Database.delete(rows, false)) { if (r.isSuccess()) assets++; else failed++; }
+  Database.emptyRecycleBin(rows);
+}
+System.debug('UNINSTALL deleted ' + accounts + ' account(s) and ' + assets + ' Asset(s)' + (failed > 0 ? ', ' + failed + ' kept (run again)' : ''));
+EOF
+endstep
+
+# ------------------------------------------------------------------- 6
+step "6. The metadata ($components component(s)), in passes"
+# --ignore-errors: what can go goes, and the rest is tried again in the next
+# pass, once what used it is gone. Not found counts as gone, so a rerun after
+# a partial uninstall passes over what an earlier run deleted.
+left=$components
+pass=1
+remaining="$work/remaining.tsv"
+while :; do
+  result=$(sf project deploy start --manifest "$work/package.xml" --post-destructive-changes "$work/destructiveChanges.xml" \
+    --ignore-errors --ignore-warnings --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null || true)
+  jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end
+         | .[] | select(.componentType != null and .componentType != "")
+         | select((.problem // "") | test("not found|no .* named|does not exist|cannot find"; "i") | not)
+         | [.componentType, .fullName, (.problem // "" | gsub("[\t\n]"; " "))] | @tsv' <<< "$result" 2>/dev/null \
+    | sort -u > "$remaining" || : > "$remaining"
+  now=$(grep -c . "$remaining" || true)
+  if [ -z "$result" ] || ! jq -e . > /dev/null 2>&1 <<< "$result"; then
+    printf 'pass\t%s\tno answer from the org\n' "$pass" > "$remaining"
+    break
+  fi
+  # A deploy refused as a whole (no component named) is not "all deleted".
+  if [ "$now" -eq 0 ] && [ "$(jq -r '.status // 0' <<< "$result")" != "0" ]; then
+    printf 'deploy\tpass %s\t%s\n' "$pass" "$(jq -r '.message // .name // "refused"' <<< "$result" | tr '\t\n' '  ')" > "$remaining"
+    break
+  fi
+  echo "  pass $pass: $((left - now)) deleted, $now still there"
+  if [ "$now" -eq 0 ] || [ "$now" -ge "$left" ] || [ "$pass" -ge "$PASSES" ]; then
+    break
+  fi
+  cut -f1,2 "$remaining" > "$work/next.tsv"
+  node scripts/lib/uninstall-manifest.js --list "$work/next.tsv" "$work" > /dev/null
+  left=$now
+  pass=$((pass + 1))
+done
+metadata_left=$(grep -c . "$remaining" || true)
+if [ "$metadata_left" -gt 0 ]; then
+  warn "$metadata_left component(s) are still in $ORG; each with Salesforce's reason:"
+  awk -F'\t' '{ printf "    %s %s: %s\n", $1, $2, $3 }' "$remaining" >&2
+  note "The usual one is the patient portal site: Setup > Digital Experiences > All Sites > patientPortal > Workspaces > Administration: Deactivate, then Delete. Then run this again (docs/TROUBLESHOOTING.md, Uninstall)."
+fi
+endstep
+
+# ------------------------------------------------------------------- 7
+step "7. The integration user and the portal agent's user"
+apex "Deactivating the service users" <<EOF
+String stamp = 'uninstalled-' + String.valueOf(System.now().getTime()) + '.';
+List<User> users = [SELECT Id, Username FROM User WHERE IsActive = true AND ($SERVICE_USERS)];
+for (User u : users) { u.IsActive = false; u.Username = stamp + u.Username; }
+Integer done = 0;
+for (Database.SaveResult r : Database.update(users, false)) { if (r.isSuccess()) done++; else System.debug('UNINSTALL a user was not deactivated: ' + r.getErrors()[0].getMessage()); }
+System.debug('UNINSTALL deactivated ' + done + ' user(s)');
+EOF
+endstep
+
+if [ "$metadata_left" -gt 0 ]; then
+  die "Salesforce $ENV is partly uninstalled: the $metadata_left component(s) above are left. Fix what they name and run this again."
+fi
+note "Salesforce $ENV is uninstalled from $ORG."
