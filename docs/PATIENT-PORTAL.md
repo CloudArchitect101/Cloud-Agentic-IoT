@@ -177,13 +177,14 @@ that have no metadata, in order. Each one is also in
    then takes no chats, so leave voice off there. The channel's routing to the
    agent comes in step 7.
 6. **User verification.** Setup > **Enhanced Chat User Verification** > JSON
-   Web Keys > New Key: upload the `.json` file from step 3. Then JSON Web
+   Web Keys > New Key: name `Patient_Portal_Key`, upload the `.json` file from step 3. Then JSON Web
    Keysets > **New Keyset** (a separate record: the channel lists keysets,
    not keys): name `Patient_Portal_Keyset`, issuer
    `cloud-agentic-iot-patient-portal` (the setting's `Issuer__c`), add the
-   key. In Messaging Settings, open the channel from step 5: tick **Add User
-   Verification** (Session-Based Chat stays off), save, then under **User
-   Verification Configuration** > New choose `Patient_Portal_Keyset`. Unverified conversations now
+   key. In Messaging Settings, open the dropdown menu on the channel from
+   step 5 > **Edit**: tick **Add User Verification** (Session-Based Chat
+   stays off), save. Then Messaging Settings > select the channel > scroll
+   down to **User Verification Configuration** > New > `Patient_Portal_Keyset`. Unverified conversations now
    get nothing from the agent.
 7. **The agent.** It is Agent Script, built for the new Agentforce Builder,
    so it is published rather than deployed.
@@ -214,8 +215,8 @@ that have no metadata, in order. Each one is also in
      in a Developer Edition, which is why the flow does the routing.)
    - To change the agent, edit `Patient_Portal_Agent.agent` and publish again:
      each publish is a new version.
-8. **Point the site at the chat.** From the deployment's code snippet, copy
-   the site URL (it holds `ESW` and the deployment name) and run
+8. **Point the site at the chat.** In Digital Experiences > All Sites, copy
+   the `ESW...` site's URL from the URL column and run
    `scripts/set-portal-chat-url.sh <org> <the URL>`. It stores the URL in the
    org's `Patient_Portal_Setting.Default` record and nothing else. No commit:
    the repo's copy of the record leaves `Chat_Site_Url__c` and `Scrt_Url__c`
@@ -230,11 +231,11 @@ that have no metadata, in order. Each one is also in
    page in its Administration, because Experience Builder can't open it, so
    the org's Trusted URLs are where its CSP comes from. The chat's own site
    (`ESW...`) and the portal's Apex REST sit on the portal's my.site.com host,
-   so they need no Trusted URL. **CORS is still needed:** the chat script on
-   the portal fetches its configuration from the messaging host
-   (`*.salesforce-scrt.com`), which answers only origins on the org's CORS
-   list. Setup > CORS > New: `https://<your My Domain>.my.site.com` (the
-   portal's origin, no path). Also publish the Embedded Service deployment
+   so they need no Trusted URL. The chat script also needs the portal's
+   origin on the org's CORS list, and the `ESW...` site must list the
+   portal's domain under Trusted Domains for Inline Frames. Salesforce adds
+   both itself because the deployment names the site's domain;
+   `scripts/check-portal-chat.sh` confirms them. Also publish the Embedded Service deployment
    after every change to it. If the browser console still shows
    a "Refused to connect" or "Refused to frame" CSP error, add that host
    under Setup > Trusted URLs, and if a custom domain goes live, add it to

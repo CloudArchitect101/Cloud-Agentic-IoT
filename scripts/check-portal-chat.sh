@@ -66,7 +66,7 @@ else
   if [ -n "$site_url" ]; then
     ok "chat site URL: $site_url"
   else
-    miss "chat site URL. Copy it from the deployment's code snippet, then: scripts/set-portal-chat-url.sh $ORG '<URL with ESW>' (step 10.3)"
+    miss "chat site URL. Copy the ESW site's URL from Digital Experiences -> All Sites, then: scripts/set-portal-chat-url.sh $ORG '<URL with ESW>' (step 10.3)"
   fi
 fi
 [ -n "$scrt" ] || scrt="${instance/.my.salesforce.com/.my.salesforce-scrt.com}"
@@ -86,6 +86,9 @@ if [ -n "$site_url" ]; then
   configs=$(query "SELECT Site FROM EmbeddedServiceConfig WHERE DeveloperName = '$DEPLOYMENT'" --use-tooling-api)
   [ "$configs" != error ] && own=$(jq -r '.[0].Site // empty' <<< "$configs")
   sites=$(query "SELECT Name, UrlPathPrefix FROM Site WHERE UrlPathPrefix LIKE 'ESW%'")
+  # Each ESW site has a Visualforce twin at <prefix>vforcesite: the same
+  # site, not a leftover, so it is not counted.
+  [ "$sites" != error ] && sites=$(jq '[.[] | select(.UrlPathPrefix | endswith("vforcesite") | not)]' <<< "$sites")
   if [ -n "$own" ] && [ "$sites" != error ]; then
     own_prefix=$(jq -r --arg n "$own" '[.[] | select(.Name == $n)][0].UrlPathPrefix // empty' <<< "$sites")
     if [ -z "$own_prefix" ]; then
@@ -98,14 +101,14 @@ if [ -n "$site_url" ]; then
   elif [ "$sites" != error ]; then
     count=$(jq length <<< "$sites")
     if ! jq -e --arg p "$prefix" 'any(.[]; .UrlPathPrefix == $p)' > /dev/null <<< "$sites"; then
-      miss "an ESW site at /$prefix: no such site. Copy the URL from the deployment's code snippet, then run scripts/set-portal-chat-url.sh again"
+      miss "an ESW site at /$prefix: no such site. Copy the ESW site's URL from Digital Experiences -> All Sites, then run scripts/set-portal-chat-url.sh again"
     elif [ "$count" -gt 1 ]; then
-      warn "$count ESW sites exist ($(jq -r '[.[].UrlPathPrefix] | join(", ")' <<< "$sites")). The chat site URL must be the one in $DEPLOYMENT's code snippet (its Site Endpoint); the others are left over from failed saves."
+      warn "$count ESW sites exist ($(jq -r '[.[].UrlPathPrefix] | join(", ")' <<< "$sites")). The chat site URL must be $DEPLOYMENT's own site (its Site Endpoint); the others are left over from failed saves."
     else
       ok "the chat site URL is the org's only ESW site"
     fi
   else
-    unknown "which ESW site the deployment uses (compare the URL with its code snippet)"
+    unknown "which ESW site the deployment uses (compare the URL with its Site Endpoint)"
   fi
 fi
 
@@ -113,7 +116,8 @@ fi
 #     published answers 404 (or a login page) instead (docs/TROUBLESHOOTING.md, Dec 2).
 if [ -n "$site_url" ]; then
   script_url="$site_url/assets/js/bootstrap.min.js"
-  got=$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' "$script_url" 2>/dev/null || echo "000 ")
+  # -L: a new org's site answers 307 first (Dec 4); judge the final answer.
+  got=$(curl -sSL -o /dev/null -w '%{http_code} %{content_type}' "$script_url" 2>/dev/null || echo "000 ")
   code="${got%% *}"
   kind="${got#* }"
   if [ "$code" = 000 ]; then
@@ -144,7 +148,7 @@ if [ -n "$site_url" ] && [ -n "$origin" ]; then
   elif [[ " $ancestors " == *" $host "* || " $ancestors " == *" $origin "* || " $ancestors " == *" * "* || " $ancestors " == *" $origin/ "* ]]; then
     ok "the chat site can be framed by the portal ($host)"
   else
-    miss "the portal's domain in the chat site's frame list: it allows only '${ancestors#frame-ancestors }'. Setup -> Sites -> the deployment's ESW site -> Trusted Domains for Inline Frames -> Add Domain -> $host, then Builder -> Publish (step 10.4)"
+    miss "the portal's domain in the chat site's frame list: it allows only '${ancestors#frame-ancestors }'. Setup -> Sites -> the deployment's ESW site -> Trusted Domains for Inline Frames -> Add Domain -> $host, then Builder -> Publish"
   fi
 fi
 
@@ -170,7 +174,7 @@ elif [ "$(jq length <<< "$versions")" != 0 ]; then miss "an active version of $A
 else miss "agent $AGENT: run scripts/setup-portal-agent.sh $ORG"
 fi
 
-# 5. The portal's origin on the CORS list (step 10.4).
+# 5. The portal's origin on the CORS list (Salesforce adds it; Detailed guide, step 10).
 if [ -n "$origin" ]; then
   cors=$(query "SELECT UrlPattern FROM CorsWhitelistEntry")
   if [ "$cors" = error ]; then
@@ -178,7 +182,7 @@ if [ -n "$origin" ]; then
   elif jq -e --arg o "$origin" 'any(.[]; (.UrlPattern | rtrimstr("/")) == $o)' > /dev/null <<< "$cors"; then
     ok "CORS entry $origin"
   else
-    miss "CORS entry $origin: Setup -> CORS -> New -> $origin, then publish the deployment again (step 10.4)"
+    miss "CORS entry $origin: Setup -> CORS -> New -> $origin, then publish the deployment again"
   fi
 fi
 
@@ -197,7 +201,7 @@ if [ -n "$org_id" ] && [ -n "$origin" ]; then
   elif [ "$allowed" = "$origin" ] || [ "$allowed" = "*" ]; then
     ok "the deployment is published and answers the portal's origin"
   else
-    miss "the messaging server answers, but not to $origin (CORS). Add it in Setup -> CORS, then publish the deployment again (step 10.4)"
+    miss "the messaging server answers, but not to $origin (CORS). Add it in Setup -> CORS, then publish the deployment again"
   fi
 fi
 endstep

@@ -354,7 +354,7 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 
 ## 10. Patient portal with Enhanced Chat
 
-1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat`, Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue** → **Save**. Then Setup → **Embedded Service Deployments** → **New Deployment** → **Enhanced Chat** → Web. Name `Patient_Portal_Chat`, domain = the site's `*.my.site.com` domain, Messaging channel `Patient_Portal_Chat` → **Save**. Open it → **Switch to V2** → **Publish**.
+1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat`, Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue** → **Save**. Then Setup → **Embedded Service Deployments** → **New Deployment** → **Enhanced Chat** → Web. Name `Patient_Portal_Chat`, domain = the site's `*.my.site.com` domain, Messaging channel `Patient_Portal_Chat` → **Save**. Open it → **Embedded Service Deployments** → **Switch to V2** → **Publish**.
 2. **User verification.** First the chat certificate: Setup → **Certificate and Key Management** → **Create Self-Signed Certificate**: Label and Unique Name `Patient_Portal_Chat`, key size 2048, **Exportable Private Key off**. Download the `.crt`, then:
 
    **Fill in first:**
@@ -367,11 +367,11 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
    node scripts/portal-chat-jwk.mjs "$CRT" patient-portal-chat-1 > ~/Downloads/patient-portal-chat-key.json
    ```
 
-   Then Setup → **Enhanced Chat User Verification** → **JSON Web Keys** → **New Key**: upload `~/Downloads/patient-portal-chat-key.json`. Then **JSON Web Keysets** → **New Keyset**: name `Patient_Portal_Keyset`, issuer `cloud-agentic-iot-patient-portal`, add the key. In **Messaging Settings**, open the channel: tick **Add User Verification**, save, then **User Verification Configuration** → **New** → `Patient_Portal_Keyset`.
-3. **The site's chat link.** Open the deployment `Patient_Portal_Chat` → **Install Code Snippet**, and copy the site URL (it holds `ESW` and matches the deployment's **Site Endpoint**). Copy it from this snippet only: a failed Save in item 1 can leave other `ESW…` sites, and those don't show the chat.
+   Then Setup → **Enhanced Chat User Verification** → **JSON Web Keys** → **New Key**: name `Patient_Portal_Key`, upload `~/Downloads/patient-portal-chat-key.json`. Then **JSON Web Keysets** → **New Keyset**: name `Patient_Portal_Keyset`, issuer `cloud-agentic-iot-patient-portal`, add the key. In **Messaging Settings**, open the channel row's dropdown menu → **Edit**: tick **Add User Verification**, save. Then **Messaging Settings** → select the channel → scroll down to **User Verification Configuration** → **New** → `Patient_Portal_Keyset`.
+3. **The site's chat link.** Go to Setup → **Digital Experiences** → **All Sites** and copy `<the site URL>` from the **URL** column of the `ESW…` site (example `https://yourdomain.develop.my.site.com/ESWPatientPortal1700000000000`).
 
    **Fill in first:**
-   - `CHAT_SITE_URL='<the site URL>'`: the URL you just copied. Example: `CHAT_SITE_URL='https://yourdomain.my.site.com/ESWPatientPortalChat1700000000000'`.
+   - `CHAT_SITE_URL='<the site URL>'`: the URL you just copied. Example: `CHAT_SITE_URL='https://yourdomain.develop.my.site.com/ESWPatientPortal1700000000000'`.
 
    **Paste into your terminal.** Once per org.
 
@@ -380,8 +380,7 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
    scripts/set-portal-chat-url.sh "$NAME" "$CHAT_SITE_URL"
    ```
 
-4. **CORS and framing.** Setup → **CORS** → **New**: `https://<your My Domain>.my.site.com`. Then Setup → **Sites** → the deployment's `ESW_…` site (its **Site Endpoint**) → **Trusted Domains for Inline Frames** → **Add Domain**: `<your My Domain>.my.site.com` (no `https://`), so the chat window may open inside the portal. Then **All Sites** → that site → **Builder** → **Publish**, and publish the Embedded Service deployment again.
-5. **Check it.** Read-only: it names anything still missing and the command or Setup page that fixes it.
+4. **Check it.** Read-only: it names anything still missing and the command or Setup page that fixes it.
 
    **Paste into your terminal.**
 
