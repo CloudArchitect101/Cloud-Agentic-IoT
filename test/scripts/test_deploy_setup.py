@@ -673,15 +673,18 @@ class DeployAws(SetupFixture):
         self.assertIn('indexed: 7 SOP(s), 24 passage(s)', out)
 
     def test_a_failed_index_fails_the_deploy_and_says_why(self):
+        self.state['bedrock_auth'] = 'AUTHORIZED'
         self.state['invoke_answer'] = {'ok': False, 'problems': ['knowledge/sops/x.md: front matter has no owner']}
         code, out = self.run_script('deploy-aws.sh', 'Dev')
         self.assertNotEqual(code, 0)
         self.assertIn('front matter has no owner', out)
-        self.state['invoke_answer'] = {'errorMessage': 'AccessDeniedException', 'errorType': 'AccessDeniedException'}
+        self.state['invoke_answer'] = {'errorMessage': "Cannot read properties of undefined (reading 'body')", 'errorType': 'TypeError'}
         self.state['invoke_error'] = True
         code, out = self.run_script('deploy-aws.sh', 'Dev')
         self.assertNotEqual(code, 0)
-        self.assertIn('Titan Text Embeddings V2', out)
+        self.assertIn('cloud-agentic-iot-knowledge-indexer failed (above)', out)
+        self.assertIn('/aws/lambda/cloud-agentic-iot-knowledge-indexer', out)
+        self.assertNotIn('/cloud-agentic-iot/deployed-commit/aws', self.after.get('params', {}))
 
     def test_a_new_account_without_bedrock_still_deploys_everything_else(self):
         self.state['bedrock_auth'] = 'NOT_AUTHORIZED'
@@ -693,15 +696,57 @@ class DeployAws(SetupFixture):
         self.assertTrue(self.calls('lambda update-function-code'))
         self.assertEqual(self.value('/cloud-agentic-iot/deployed-commit/aws'), self.head)
 
-    def test_an_authorized_account_is_indexed_and_other_failures_still_stop_the_deploy(self):
+    def test_an_authorized_account_is_indexed(self):
         self.state['bedrock_auth'] = 'AUTHORIZED'
         code, out = self.run_script('deploy-aws.sh', 'Dev')
         self.assertEqual(code, 0, out)
         self.assertEqual(len(self.lines('invoked.jsonl')), 1)
-        self.state['invoke_answer'] = {'errorMessage': 'ThrottlingException', 'errorType': 'ThrottlingException'}
-        self.state['invoke_error'] = True
-        code, out = self.run_script('deploy-aws.sh', 'Dev')
-        self.assertNotEqual(code, 0)
+        self.assertIn('indexed: 7 SOP(s)', out)
+        self.assertNotIn('SOP index', out)
+
+    # Nov 29: authorizationStatus says AUTHORIZED (or the CLI says nothing),
+    # yet a brand new account has no Bedrock quota: every embed call answers
+    # ThrottlingException, and the deploy used to stop there.
+    BEDROCK_REFUSED = {'ok': False, 'bedrockUnavailable': True, 'model': 'amazon.titan-embed-text-v2:0',
+                       'error': 'ThrottlingException', 'message': 'Too many requests, please wait before trying again.',
+                       'embedded': 0, 'chunks': 24}
+
+    def test_an_account_bedrock_refuses_still_deploys_everything_else(self):
+        for auth in ('AUTHORIZED', None):
+            with self.subTest(authorizationStatus=auth):
+                if auth:
+                    self.state['bedrock_auth'] = auth
+                else:
+                    self.state.pop('bedrock_auth', None)
+                self.state['invoke_answer'] = self.BEDROCK_REFUSED
+                skipped = os.path.join(self.tmp, 'sop-index-skipped')
+                code, out = self.run_script('deploy-aws.sh', 'Dev', SOP_INDEX_SKIPPED_FILE=skipped)
+                self.assertEqual(code, 0, out)
+                self.assertIn('ThrottlingException: Too many requests', out)
+                self.assertIn('Account and billing', out)
+                self.assertIn('scripts/index-sops.sh Dev --force', out)
+                self.assertTrue(self.calls('lambda update-function-code'))
+                self.assertEqual(self.value('/cloud-agentic-iot/deployed-commit/aws'), self.head)
+                with open(skipped) as f:
+                    self.assertIn('Bedrock refused', f.read())
+
+    def test_a_held_account_names_the_skip_for_install(self):
+        self.state['bedrock_auth'] = 'NOT_AUTHORIZED'
+        skipped = os.path.join(self.tmp, 'sop-index-skipped')
+        code, out = self.run_script('deploy-aws.sh', 'Dev', SOP_INDEX_SKIPPED_FILE=skipped)
+        self.assertEqual(code, 0, out)
+        with open(skipped) as f:
+            self.assertIn('NOT_AUTHORIZED', f.read())
+
+    def test_the_pipeline_summary_names_a_refused_index_too(self):
+        self.state['bedrock_auth'] = 'AUTHORIZED'
+        self.state['invoke_answer'] = self.BEDROCK_REFUSED
+        summary = os.path.join(self.tmp, 'summary.md')
+        code, out = self.run_script('deploy-aws.sh', 'Dev', ci=True, GITHUB_STEP_SUMMARY=summary)
+        self.assertEqual(code, 0, out)
+        self.assertIn('::warning::', out)
+        with open(summary) as f:
+            self.assertIn('SOP index skipped', f.read())
 
     def test_the_pipeline_says_the_index_was_skipped_in_its_summary(self):
         self.state['bedrock_auth'] = 'NOT_AUTHORIZED'
@@ -712,13 +757,14 @@ class DeployAws(SetupFixture):
         with open(summary) as f:
             self.assertIn('SOP index skipped', f.read())
 
-    def test_index_sops_on_its_own_names_the_bedrock_hold(self):
+    def test_index_sops_on_its_own_names_the_bedrock_refusal_with_its_own_exit_code(self):
         self.state['bedrock_auth'] = 'NOT_AUTHORIZED'
-        self.state['invoke_answer'] = {'errorMessage': 'Operation not allowed', 'errorType': 'ValidationException'}
-        self.state['invoke_error'] = True
+        self.state['invoke_answer'] = dict(self.BEDROCK_REFUSED, error='ValidationException', message='Operation not allowed')
         code, out = self.run_script('index-sops.sh', 'Dev')
-        self.assertNotEqual(code, 0)
+        self.assertEqual(code, 3, out)
+        self.assertIn('ValidationException: Operation not allowed; authorizationStatus NOT_AUTHORIZED', out)
         self.assertIn('Account and billing', out)
+        self.assertIn('scripts/index-sops.sh Dev --force', out)
 
     def test_a_bad_sop_stops_the_index_before_any_aws_call(self):
         self.write('knowledge/sops/SOP-WARD-099-broken.md', '---\nid: SOP-WARD-099\ntitle: Broken\n---\n\n## Steps\n\n1. x\n')

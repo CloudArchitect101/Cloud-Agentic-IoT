@@ -975,11 +975,12 @@ each step. Almost all of it is the deploy's job:
    `indexed: 7 SOP(s), 24 passage(s)`. If it names Bedrock, check in the
    Bedrock console that the model is available in that Region
    ([SOP-GROUNDING.md, If a step fails](SOP-GROUNDING.md#if-a-step-fails)).
-   A new account may not be authorized for Bedrock yet (`Operation not
-   allowed`, `authorizationStatus` `NOT_AUTHORIZED`): that takes a free
+   A new account may not be able to use Bedrock yet (`Operation not
+   allowed` and `authorizationStatus` `NOT_AUTHORIZED`, or a zero quota
+   where every call answers `ThrottlingException`): that takes a free
    Support case under Account and billing, and no IAM change fixes it.
-   Until then, `scripts/deploy-aws.sh Dev` sees the hold, warns and deploys
-   everything else; once the case is resolved, run
+   Until then, `scripts/deploy-aws.sh Dev` sees the refusal, warns and
+   deploys everything else; once the case is resolved, run
    `scripts/index-sops.sh Dev --force` once, as the skipped deploy built
    no index.
 2. **Who may ask.** The action calls AWS as the person talking to the
