@@ -77,7 +77,24 @@ if command -v aws > /dev/null 2>&1; then
   fi
 fi
 
-records() {   # records <SOQL>: the rows as JSON, [] when the query fails
+# records <SOQL>: the rows as JSON. A query the org refuses is not "nothing
+# there": it is named, and the plan stops (a refused filter once showed 0
+# accounts while the org had 2). records_if_on: the same, but [] when the org
+# lacks the feature the query needs (Person Accounts off, no Agentforce).
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+records() {
+  local out
+  if out=$(sf data query --target-org "$ORG" --json --query "$1" 2>/dev/null) \
+     && jq -e '.result.records' > /dev/null 2>&1 <<< "$out"; then
+    jq -c '.result.records' <<< "$out"
+  else
+    warn "$ORG refused a query: $(jq -r '.message // "no answer"' <<< "$out" 2>/dev/null || echo 'no answer'). The query: $1"
+    echo "$1" >> "$work/refused"
+    echo '[]'
+  fi
+}
+records_if_on() {
   sf data query --target-org "$ORG" --json --query "$1" 2>/dev/null | jq -c '.result.records // []' 2>/dev/null || echo '[]'
 }
 count() { records "$1" | jq length; }
@@ -105,13 +122,27 @@ DEVICE_TYPES="'Internal_Device','Patient_Device'"
 CASE_ORIGINS="'Agentforce','Room Temperature Rule','Vital Alert','Patient Portal'"
 CASES="Origin IN ($CASE_ORIGINS) OR Asset.RecordType.DeveloperName IN ($DEVICE_TYPES) OR Owner.Name = 'Care Team Queue'"
 ASSETS="RecordType.DeveloperName IN ($DEVICE_TYPES)"
-ACCOUNTS="Name = 'Cloud Architect 101' OR (IsPersonAccount = true AND (PersonEmail LIKE '%+monitored-person@%' OR Id IN (SELECT AccountId FROM Asset WHERE RecordType.DeveloperName = 'Patient_Device')))"
 SERVICE_USERS="Username LIKE 'integration.$org15@%' OR Username LIKE 'portal-agent.$org15@%'"
+
+# The project's accounts, found now, before any device Asset is deleted: a
+# patient's Person Account is found through its device. Three top-level
+# queries, because Salesforce refuses a semi-join (IN (SELECT ...)) inside OR.
+account_rows=$( {
+  records "SELECT Id, Name FROM Account WHERE Name = 'Cloud Architect 101'"
+  records_if_on "SELECT Id, Name FROM Account WHERE IsPersonAccount = true AND PersonEmail LIKE '%+monitored-person@%'"
+  records_if_on "SELECT Id, Name FROM Account WHERE IsPersonAccount = true AND Id IN (SELECT AccountId FROM Asset WHERE RecordType.DeveloperName = 'Patient_Device')"
+} | jq -s -c 'add | unique_by(.Id)')
+id_list=$(jq -r '.[].Id' <<< "$account_rows" | grep -E '^[A-Za-z0-9]{15,18}$' | sed "s/.*/'&'/" | paste -sd, - || true)
+if [ -n "$id_list" ]; then
+  ACCOUNTS="Id IN ($id_list)"
+  PORTAL_USERS="Username LIKE 'monitored-person.$org15@%' OR Contact.AccountId IN ($id_list)"
+else
+  ACCOUNTS="Id = null"
+  PORTAL_USERS="Username LIKE 'monitored-person.$org15@%'"
+fi
 
 # The metadata list, written from the repo's own source the way the deploy
 # reads it, so it names exactly what a deploy would have made.
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 sf project generate manifest --source-dir force-app --source-dir bootstrap/salesforce \
   --output-dir "$work" --name source > /dev/null \
   || die "Could not read the repo's Salesforce source (sf project generate manifest)."
@@ -119,11 +150,11 @@ components=$(node scripts/lib/uninstall-manifest.js "$work/source.xml" "$work")
 
 # ------------------------------------------------------------------- plan
 step "Salesforce: what will be removed from $ORG ($org_id, $ENV)"
-person_accounts=$(records "SELECT Name FROM Account WHERE $ACCOUNTS ORDER BY Name" | jq -r '.[].Name')
+person_accounts=$(jq -r '.[].Name' <<< "$account_rows")
 service_users=$(records "SELECT Username FROM User WHERE IsActive = true AND ($SERVICE_USERS)" | jq -r '.[].Username')
-portal_users=$(records "SELECT Username FROM User WHERE IsActive = true AND (Username LIKE 'monitored-person.$org15@%' OR Contact.AccountId IN (SELECT Id FROM Account WHERE $ACCOUNTS))" | jq -r '.[].Username')
+portal_users=$(records "SELECT Username FROM User WHERE IsActive = true AND ($PORTAL_USERS)" | jq -r '.[].Username')
 printf '  %-38s %s\n' "Business Value snapshot job" "$(count "SELECT Id FROM CronTrigger WHERE CronJobDetail.Name = 'Business Value snapshot'")"
-printf '  %-38s %s\n' "Active agent versions" "$(count "SELECT Id FROM BotVersion WHERE Status = 'Active' AND BotDefinition.DeveloperName IN ('Patient_Care_Agent','Patient_Portal_Agent')")"
+printf '  %-38s %s\n' "Active agent versions" "$(records_if_on "SELECT Id FROM BotVersion WHERE Status = 'Active' AND BotDefinition.DeveloperName IN ('Patient_Care_Agent','Patient_Portal_Agent')" | jq length)"
 printf '  %-38s %s\n' "Cases the project opened" "$(count "SELECT Id FROM Case WHERE $CASES")"
 printf '  %-38s %s\n' "Device Assets" "$(count "SELECT Id FROM Asset WHERE $ASSETS")"
 printf '  %-38s %s\n' "Accounts" "$(grep -c . <<< "$person_accounts" || true)"
@@ -137,6 +168,9 @@ sed 's/^/      /' <<< "$service_users" | sed '/^ *$/d'
 echo "  Kept: your own user, Salesforce's own permission sets, Data Cloud setup, the CaseOrigin values."
 endstep
 
+if [ -s "$work/refused" ]; then
+  die "$ORG refused $(grep -c . "$work/refused") of the plan's queries (above), so its counts can't be trusted. Nothing was deleted."
+fi
 [ "$UNINSTALL_MODE" = plan ] && exit 0
 confirm_uninstall "$ENV"
 
@@ -179,7 +213,7 @@ step "4. Portal logins, permission set assignments and your role"
 # record deletes (Salesforce refuses mixed DML in one transaction).
 apex "Disabling portal logins and removing assignments" <<EOF
 String stamp = 'uninstalled-' + String.valueOf(System.now().getTime()) + '.';
-List<User> logins = [SELECT Id, Username FROM User WHERE IsActive = true AND (Username LIKE 'monitored-person.$org15@%' OR Contact.AccountId IN (SELECT Id FROM Account WHERE $ACCOUNTS))];
+List<User> logins = [SELECT Id, Username FROM User WHERE IsActive = true AND ($PORTAL_USERS)];
 for (User u : logins) { u.IsActive = false; u.IsPortalEnabled = false; u.Username = stamp + u.Username; }
 Integer done = 0;
 for (Database.SaveResult r : Database.update(logins, false)) { if (r.isSuccess()) done++; else System.debug('UNINSTALL a portal login was not disabled: ' + r.getErrors()[0].getMessage()); }
