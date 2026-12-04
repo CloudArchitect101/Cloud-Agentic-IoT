@@ -215,8 +215,8 @@ that have no metadata, in order. Each one is also in
      in a Developer Edition, which is why the flow does the routing.)
    - To change the agent, edit `Patient_Portal_Agent.agent` and publish again:
      each publish is a new version.
-8. **Point the site at the chat.** From the deployment's code snippet, copy
-   the site URL (it holds `ESW` and the deployment name) and run
+8. **Point the site at the chat.** In Digital Experiences > All Sites, copy
+   the `ESW...` site's URL from the URL column and run
    `scripts/set-portal-chat-url.sh <org> <the URL>`. It stores the URL in the
    org's `Patient_Portal_Setting.Default` record and nothing else. No commit:
    the repo's copy of the record leaves `Chat_Site_Url__c` and `Scrt_Url__c`

@@ -358,10 +358,10 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
    ```
 
    Then Setup → **Enhanced Chat User Verification** → **JSON Web Keys** → **New Key**: name `Patient_Portal_Key`, upload `~/Downloads/patient-portal-chat-key.json`. Then **JSON Web Keysets** → **New Keyset**: name `Patient_Portal_Keyset`, issuer `cloud-agentic-iot-patient-portal`, add the key. In **Messaging Settings**, open the channel row's dropdown menu → **Edit**: tick **Add User Verification**, save. Then **Messaging Settings** → select the channel → scroll down to **User Verification Configuration** → **New** → `Patient_Portal_Keyset`.
-3. **The site's chat link.** Open the deployment `Patient_Portal_Chat` → **Install Code Snippet**, and copy the site URL (it holds `ESW` and matches the deployment's **Site Endpoint**). Copy it from this snippet only: a failed Save in item 1 can leave other `ESW…` sites, and those don't show the chat.
+3. **The site's chat link.** Go to Setup → **Digital Experiences** → **All Sites** and copy `<the site URL>` from the **URL** column of the `ESW…` site (example `https://yourdomain.develop.my.site.com/ESWPatientPortal1700000000000`).
 
    **Fill in first:**
-   - `CHAT_SITE_URL='<the site URL>'`: the URL you just copied. Example: `CHAT_SITE_URL='https://yourdomain.my.site.com/ESWPatientPortalChat1700000000000'`.
+   - `CHAT_SITE_URL='<the site URL>'`: the URL you just copied. Example: `CHAT_SITE_URL='https://yourdomain.develop.my.site.com/ESWPatientPortal1700000000000'`.
 
    **Paste into your terminal.** Once per org.
 
