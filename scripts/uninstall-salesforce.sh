@@ -337,7 +337,7 @@ metadata_left=$(grep -c . "$remaining" || true)
 if [ "$metadata_left" -gt 0 ]; then
   warn "$metadata_left component(s) are still in $ORG; each with Salesforce's reason:"
   awk -F'\t' '{ printf "    %s %s: %s\n", $1, $2, $3 }' "$remaining" >&2
-  note "The usual one is the patient portal site: Setup > Digital Experiences > All Sites > patientPortal > Workspaces > Administration: Deactivate, then Delete. Then run this again (docs/TROUBLESHOOTING.md, Uninstall)."
+  note "The usual ones belong to the patient portal site. Salesforce has no Delete for an Experience Cloud site: deactivate it (Setup > Digital Experiences > All Sites > patientPortal > Workspaces > Administration > Settings: Deactivate), and the components it uses stay in the org. A reinstall into the same org deploys over them (docs/TROUBLESHOOTING.md, Uninstall)."
 fi
 endstep
 
