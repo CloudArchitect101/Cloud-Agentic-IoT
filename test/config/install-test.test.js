@@ -97,10 +97,12 @@ test('every Quick Install Guide step 3 switch is in the scratch org definition',
   assert.equal(settings.liveMessageSettings.enableLiveMessage, true);
   assert.equal(scratchDef.edition, 'Developer');
   // The step 3 table is what the definition stands in for: a new row there
-  // needs a line here.
+  // needs a line here. The Profiles row (Dec 4) is part of Person Accounts:
+  // the Person Account record type on your profile, which the
+  // PersonAccounts feature stands in for.
   const step3 = source('docs/INSTALL.md').split('<a id="step-3"></a>')[1].split('<a id="step-4"></a>')[0];
   const rows = step3.split('\n').filter((l) => /^\| \*\*/.test(l)).length;
-  assert.equal(rows, 6, 'docs/INSTALL.md step 3 changed: switch the new feature on in config/project-scratch-def.json too');
+  assert.equal(rows, 7, 'docs/INSTALL.md step 3 changed: switch the new feature on in config/project-scratch-def.json too');
 });
 
 test('the scratch org asks for no Data Cloud: only a Partner Business Org Dev Hub can have it', () => {
