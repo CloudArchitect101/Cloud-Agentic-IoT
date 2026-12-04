@@ -122,6 +122,9 @@ class CheckPortalChatTest(unittest.TestCase):
             json.dump(self.state, f)
         env = dict(os.environ, FAKE_STATE=self.state_dir, PATH=self.bin + os.pathsep + os.environ['PATH'])
         env.pop('GITHUB_ACTIONS', None)
+        # scripts/install.sh runs the tests (via check.sh) with SF_TARGET_ORG set;
+        # the script falls back to it, so the test must not inherit it.
+        env.pop('SF_TARGET_ORG', None)
         return subprocess.run(['bash', os.path.join(self.repo, 'scripts', 'check-portal-chat.sh'), *args],
                               capture_output=True, text=True, env=env)
 
