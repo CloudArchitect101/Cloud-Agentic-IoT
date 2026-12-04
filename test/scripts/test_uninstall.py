@@ -141,9 +141,10 @@ FAKE_SF = textwrap.dedent(r'''
     path = os.path.join(d, 'sf.json')
     s = json.load(open(path))
     a = sys.argv[1:]
-    stdin = '' if sys.stdin.isatty() else sys.stdin.read()
-    open(os.path.join(d, 'calls.log'), 'a').write('sf ' + ' '.join(a) + '\n' + (stdin + '\n' if a[:2] == ['apex', 'run'] else ''))
     def opt(n): return a[a.index(n) + 1] if n in a else None
+    stdin = '' if sys.stdin.isatty() else sys.stdin.read()
+    code = open(opt('--file')).read() if a[:2] == ['apex', 'run'] and opt('--file') else stdin
+    open(os.path.join(d, 'calls.log'), 'a').write('sf ' + ' '.join(a) + '\n' + (code + '\n' if a[:2] == ['apex', 'run'] else ''))
     def save(): json.dump(s, open(path, 'w'))
     def out(x): print(json.dumps(x)); sys.exit(0)
     if a[:2] == ['org', 'display']:
@@ -166,9 +167,14 @@ FAKE_SF = textwrap.dedent(r'''
         sys.exit(0)
     if a[:2] == ['apex', 'run']:
         s['apex'] = s.get('apex', 0) + 1; save()
+        # The real CLI: without --file it prompts on stdout, even with --json.
+        if not opt('--file'): print('Start typing Apex code. Press the Enter key after each line, then press CTRL+D when finished.')
         out({'result': {'success': True, 'logs': 'USER_DEBUG|[1]|DEBUG|UNINSTALL ran block ' + str(s['apex'])}})
     if a[:2] == ['agent', 'deactivate']:
         s['deactivated'] = s.get('deactivated', []) + [opt('--api-name')]; save(); sys.exit(0)
+    if a[:3] == ['project', 'deploy', 'start'] and opt('--metadata-dir'):
+        open(os.path.join(d, 'reset.log'), 'a').write(open(os.path.join(opt('--metadata-dir'), 'package.xml')).read())
+        out({'status': 0, 'result': {'details': {'componentFailures': []}}})
     if a[:3] == ['project', 'deploy', 'start']:
         destructive = open(opt('--post-destructive-changes')).read()
         open(os.path.join(d, 'destructive.log'), 'a').write(destructive + '\n=====\n')
@@ -430,6 +436,18 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertLess(calls.index("FROM Case WHERE"), calls.index('IsPortalEnabled = false'))
         self.assertLess(calls.index('IsPortalEnabled = false'), calls.index('for (List<Account>'))
         self.assertLess(calls.index('deploy start'), calls.rindex("Username LIKE 'portal-agent."))
+        # The Apex goes in a file, so its answer is read (stdin made the CLI
+        # prompt first and every step read as "no answer", Dec 3).
+        self.assertIn('apex run --file', calls)
+        self.assertIn('ran block 5', out)
+        self.assertNotIn('did not finish', out)
+        # The layout and record types are reset first, never on the delete list.
+        self.assertLess(calls.index('--metadata-dir'), calls.index('--post-destructive-changes'))
+        with open(os.path.join(self.tmp, 'reset.log')) as f:
+            reset = f.read()
+        self.assertIn('<members>Asset-Asset Layout</members>', reset)
+        self.assertIn('<members>Asset.Patient_Device</members>', reset)
+        self.assertNotIn('RecordType', first)
 
     def test_names_what_salesforce_keeps_and_fails(self):
         state = sf_state()

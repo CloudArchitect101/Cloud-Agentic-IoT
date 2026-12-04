@@ -102,14 +102,20 @@ count() { records "$1" | jq length; }
 
 # apex <name>: runs the Apex on stdin, prints its "UNINSTALL ..." debug lines.
 # A failed run is a warning, not a stop: the steps after it still run, and a
-# second uninstall tries it again.
+# second uninstall tries it again. The Apex goes in a file: fed on stdin,
+# `sf apex run` prints a "Start typing Apex code" prompt before its JSON, and
+# the JSON can't be read (first real run, Dec 3).
 apex() {
-  local out
-  out=$(sf apex run --target-org "$ORG" --json 2>/dev/null) || true
-  if [ "$(jq -r '.result.success // false' <<< "$out" 2>/dev/null)" = "true" ]; then
+  local out file="$work/step.apex"
+  cat > "$file"
+  out=$(sf apex run --file "$file" --target-org "$ORG" --json 2>/dev/null) || true
+  out=$(sed -n '/^{/,$p' <<< "$out")
+  if ! jq -e . > /dev/null 2>&1 <<< "$out"; then
+    warn "$1 did not finish: the Salesforce CLI's answer could not be read."
+  elif [ "$(jq -r '.result.success // false' <<< "$out")" = "true" ]; then
     jq -r '.result.logs // ""' <<< "$out" | grep -o 'UNINSTALL .*' | sed 's/^UNINSTALL /  /' || true
   else
-    warn "$1 did not finish: $(jq -r '.result.exceptionMessage // .result.compileProblem // .message // "no answer from the org"' <<< "$out" 2>/dev/null || echo 'no answer from the org')"
+    warn "$1 did not finish: $(jq -r '.result.exceptionMessage // .result.compileProblem // .message // "the org refused it"' <<< "$out")"
   fi
 }
 
@@ -148,6 +154,10 @@ sf project generate manifest --source-dir force-app --source-dir bootstrap/sales
   --output-dir "$work" --name source > /dev/null \
   || die "Could not read the repo's Salesforce source (sf project generate manifest)."
 components=$(node scripts/lib/uninstall-manifest.js "$work/source.xml" "$work")
+# What Salesforce never lets the API delete (a standard object's only layout,
+# record types) is reset instead: the layout loses the project's fields and
+# actions, the record types are deactivated.
+resets=$(node scripts/lib/uninstall-manifest.js --reset force-app/main/default "$work")
 
 # ------------------------------------------------------------------- plan
 step "Salesforce: what will be removed from $ORG ($org_id, $ENV)"
@@ -164,9 +174,10 @@ printf '  %-38s %s\n' "Portal logins to disable" "$(grep -c . <<< "$portal_users
 sed 's/^/      /' <<< "$portal_users" | sed '/^ *$/d'
 printf '  %-38s %s\n' "Permission set assignments" "$(count "SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name IN ($set_list)")"
 printf '  %-38s %s\n' "Metadata components (repo + extras)" "$components"
+printf '  %-38s %s\n' "Reset, not deleted (layout, record types)" "$resets"
 printf '  %-38s %s\n' "Users to deactivate" "$(grep -c . <<< "$service_users" || true)"
 sed 's/^/      /' <<< "$service_users" | sed '/^ *$/d'
-echo "  Kept: your own user, Salesforce's own permission sets, Data Cloud setup, the CaseOrigin values."
+echo "  Kept: your own user, Salesforce's own permission sets, Data Cloud setup, the CaseOrigin values, Asset's Account field filter."
 endstep
 
 if [ -s "$work/refused" ]; then
@@ -258,12 +269,26 @@ step "6. The metadata ($components component(s)), in passes"
 # --ignore-errors: what can go goes, and the rest is tried again in the next
 # pass, once what used it is gone. Not found counts as gone, so a rerun after
 # a partial uninstall passes over what an earlier run deleted.
+reset=$(sf project deploy start --metadata-dir "$work/reset" --ignore-errors --ignore-warnings \
+  --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null || true)
+reset=$(sed -n '/^{/,$p' <<< "$reset")
+reset_failed=$(jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end
+  | .[] | select(.componentType != null and .componentType != "") | "    \(.componentType) \(.fullName): \(.problem // "")"' <<< "$reset" 2>/dev/null || true)
+if [ -z "$reset" ] || ! jq -e . > /dev/null 2>&1 <<< "$reset"; then
+  warn "Resetting the Asset layout and record types did not finish: the Salesforce CLI's answer could not be read."
+elif [ -n "$reset_failed" ]; then
+  warn "Some of the Asset layout and record types were not reset (they stay; nothing else depends on it):"
+  echo "$reset_failed" >&2
+else
+  echo "  reset $resets component(s): the project's fields and actions off the Asset page layout, its record types deactivated"
+fi
 left=$components
 pass=1
 remaining="$work/remaining.tsv"
 while :; do
   result=$(sf project deploy start --manifest "$work/package.xml" --post-destructive-changes "$work/destructiveChanges.xml" \
     --ignore-errors --ignore-warnings --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null || true)
+  result=$(sed -n '/^{/,$p' <<< "$result")
   jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end
          | .[] | select(.componentType != null and .componentType != "")
          | select((.problem // "") | test("not found|no .* named|does not exist|cannot find"; "i") | not)

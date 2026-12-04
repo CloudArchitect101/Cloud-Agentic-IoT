@@ -15,6 +15,12 @@
  *     record types and validation rules are listed one by one instead;
  *   - standard value sets (CaseOrigin): Salesforce never deletes one.
  *
+ * Also kept out, because Salesforce refuses to delete them through the API,
+ * and reset instead (see reset() below):
+ *   - fields of standard objects (Asset.AccountId: its lookup filter stays);
+ *   - page layouts of standard objects (an object's only layout);
+ *   - record types (deactivated instead).
+ *
  * Added, because the install makes them outside force-app: the two published
  * agents, the Integration External Client App and its policy
  * (salesforce-templates/integration-app) and the portal's routing flow
@@ -25,7 +31,14 @@
  * The same two files for a later pass: <file> holds one "Type<TAB>member"
  * per line, the components the previous pass could not delete yet.
  *
- * Exported for the tests: parse(), build(), render().
+ * uninstall-manifest.js --reset <source dir> <out dir>
+ *
+ * Writes <out dir>/reset/, a metadata-API folder to deploy before the delete:
+ * each standard object's page layout without the project's fields, quick
+ * actions and related lists, and each record type deactivated. Prints how
+ * many components it holds.
+ *
+ * Exported for the tests: parse(), build(), render(), resetLayout().
  */
 
 const fs = require('node:fs');
@@ -64,6 +77,9 @@ function build(members) {
     if (NEVER_DELETED_TYPES.has(type)) return false;
     if (member === '*') return false;
     if (type === 'CustomObject' && !isCustomObject(member)) return false;
+    if (type === 'CustomField' && !/__c$/i.test(member)) return false;
+    if (type === 'Layout' && !isCustomObject(member.split('-')[0])) return false;
+    if (type === 'RecordType') return false;
     return true;
   });
   const seen = new Set();
@@ -95,8 +111,62 @@ function render(members) {
     + `${types}    <version>${API_VERSION}</version>\n</Package>\n`;
 }
 
+/** A standard object's layout with the project's custom fields, quick actions and related lists taken off. */
+function resetLayout(xml) {
+  let out = xml
+    .replace(/[ \t]*<layoutItems>(?:(?!<\/layoutItems>)[\s\S])*?<field>[A-Za-z0-9_]+__c<\/field>[\s\S]*?<\/layoutItems>\r?\n/g, '')
+    .replace(/[ \t]*<platformActionListItems>(?:(?!<\/platformActionListItems>)[\s\S])*?<actionType>QuickAction<\/actionType>[\s\S]*?<\/platformActionListItems>\r?\n/g, '')
+    .replace(/[ \t]*<relatedLists>(?:(?!<\/relatedLists>)[\s\S])*?<relatedList>[A-Za-z0-9_]+__c\.[A-Za-z0-9_]+<\/relatedList>[\s\S]*?<\/relatedLists>\r?\n/g, '');
+  let n = 0;
+  out = out.replace(/<platformActionList>[\s\S]*?<\/platformActionList>/, (list) => list.replace(/<sortOrder>\d+<\/sortOrder>/g, () => `<sortOrder>${n++}</sortOrder>`));
+  return out;
+}
+
+/** The --reset folder: standard objects' layouts reset, record types deactivated. Returns its members. */
+function writeReset(sourceDir, outDir) {
+  const dir = path.join(outDir, 'reset');
+  fs.mkdirSync(path.join(dir, 'layouts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'objects'), { recursive: true });
+  const members = [];
+  const layouts = path.join(sourceDir, 'layouts');
+  for (const f of fs.existsSync(layouts) ? fs.readdirSync(layouts) : []) {
+    const name = f.replace(/\.layout-meta\.xml$/, '');
+    if (name === f || isCustomObject(name.split('-')[0])) continue;
+    fs.writeFileSync(path.join(dir, 'layouts', `${name}.layout`), resetLayout(fs.readFileSync(path.join(layouts, f), 'utf8')));
+    members.push(['Layout', name]);
+  }
+  const objects = path.join(sourceDir, 'objects');
+  for (const obj of fs.existsSync(objects) ? fs.readdirSync(objects) : []) {
+    const rtDir = path.join(objects, obj, 'recordTypes');
+    if (!fs.existsSync(rtDir)) continue;
+    const types = [];
+    for (const f of fs.readdirSync(rtDir)) {
+      const name = f.replace(/\.recordType-meta\.xml$/, '');
+      if (name === f) continue;
+      const label = (fs.readFileSync(path.join(rtDir, f), 'utf8').match(/<label>([^<]+)<\/label>/) || [])[1] || name;
+      types.push(`    <recordTypes>\n        <fullName>${name}</fullName>\n        <active>false</active>\n        <label>${label}</label>\n    </recordTypes>\n`);
+      members.push(['RecordType', `${obj}.${name}`]);
+    }
+    if (types.length) {
+      fs.writeFileSync(path.join(dir, 'objects', `${obj}.object`),
+        '<?xml version="1.0" encoding="UTF-8"?>\n<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">\n'
+        + types.join('') + '</CustomObject>\n');
+    }
+  }
+  fs.writeFileSync(path.join(dir, 'package.xml'), render(members));
+  return members;
+}
+
 if (require.main === module) {
   const args = process.argv.slice(2);
+  if (args[0] === '--reset') {
+    if (!args[1] || !args[2]) {
+      console.error('usage: uninstall-manifest.js --reset <source dir> <out dir>');
+      process.exit(2);
+    }
+    console.log(writeReset(args[1], args[2]).length);
+    process.exit(0);
+  }
   const fromList = args[0] === '--list';
   const [source, outDir] = fromList ? args.slice(1) : args;
   if (!source || !outDir) {
@@ -112,4 +182,4 @@ if (require.main === module) {
   console.log(members.length);
 }
 
-module.exports = { parse, build, render, EXTRA };
+module.exports = { parse, build, render, resetLayout, writeReset, EXTRA };
