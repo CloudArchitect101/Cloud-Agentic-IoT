@@ -48,7 +48,7 @@ Every feature, from a fresh clone to a working system, in order: copy each block
 >
 > ```bash
 > NAME='test-cloud-agentic-iot'
-> cd ~/Cloud-Agentic-IoT        # or wherever you cloned it in step 4
+> cd ~/Cloud-Agentic-IoT
 > export AWS_PROFILE="$NAME" SF_TARGET_ORG="$NAME"
 > echo "AWS profile $AWS_PROFILE, org $SF_TARGET_ORG"
 > ```
