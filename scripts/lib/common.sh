@@ -24,7 +24,9 @@ DATA_CLOUD_READER_DEFAULT=cloud-agentic-iot-data-cloud-reader
 
 # install_org <env>: the org the install and the uninstall work on.
 # SF_TARGET_ORG when set; else, for Dev, the Quick Install's alias; else the
-# pipeline's deploy alias, iot-<env>-deploy, as the other scripts use.
+# pipeline's deploy alias, iot-<env>-deploy, as the other scripts use (for
+# Test the install test's scratch org, which .github/workflows/install-test.yml
+# names in SF_TARGET_ORG).
 install_org() {
   if [ -n "${SF_TARGET_ORG:-}" ]; then
     printf '%s' "$SF_TARGET_ORG"
@@ -45,13 +47,23 @@ die()     { if in_ci; then echo "::error::$*"; else printf '\033[31merror: %s\03
 
 need() { command -v "$1" > /dev/null 2>&1 || die "$1 is not installed. $2"; }
 
-# The environment name is also the branch name, the GitHub Environment name and
-# the suffix on every stack name, so one spelling is checked in one place.
+# The environment name is also the GitHub Environment name and the suffix on
+# every stack name, so one spelling is checked in one place. Dev and Prod are
+# also branches. Test is the install test (.github/workflows/install-test.yml,
+# docs/INSTALL-GUIDE.md#install-test): a throwaway AWS account of its own and a
+# scratch org, installed and uninstalled again on every run. It has no branch
+# and no config file of its own: it installs with Dev's settings (config_file).
 check_environment() {
   case "${1:-}" in
-    Dev|Prod) ;;
-    *) die "Name the environment, Dev or Prod (got '${1:-nothing}')." ;;
+    Dev|Prod|Test) ;;
+    *) die "Name the environment: Dev, Prod, or Test for the install test (got '${1:-nothing}')." ;;
   esac
+}
+
+# config_file <env>: the environment's sizing file, relative to the repo root.
+# Test uses Dev's, so the install test checks exactly what Dev installs.
+config_file() {
+  if [ "$1" = Test ]; then printf 'config/Dev.json'; else printf 'config/%s.json' "$1"; fi
 }
 
 # Prod changes through the pipeline only: a merge into the Prod branch, checks

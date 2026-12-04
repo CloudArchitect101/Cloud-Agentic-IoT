@@ -1,0 +1,36 @@
+{
+  "orgName": "Cloud Agentic IoT install test",
+  "description": "The install test's scratch org (.github/workflows/install-test.yml). It switches on, as features and settings, what the Quick Install Guide's step 3 turns on by hand: Person Accounts, Digital Experiences with standard external profiles, Omni-Channel, Messaging, Einstein and Agentforce. Data Cloud is left out: a scratch org gets it only from a Partner Business Org Dev Hub after a Partner Support case. docs/INSTALL-GUIDE.md#install-test lists what each line replaces.",
+  "edition": "Developer",
+  "hasSampleData": false,
+  "language": "en_US",
+  "features": [
+    "PersonAccounts",
+    "Communities",
+    "ServiceCloud",
+    "LiveMessage",
+    "Einstein1AIPlatform",
+    "EnableSetPasswordInApi"
+  ],
+  "settings": {
+    "lightningExperienceSettings": {
+      "enableS1DesktopEnabled": true
+    },
+    "communitiesSettings": {
+      "enableNetworksEnabled": true,
+      "enableOotbProfExtUserOpsEnable": true
+    },
+    "omniChannelSettings": {
+      "enableOmniChannel": true
+    },
+    "liveMessageSettings": {
+      "enableLiveMessage": true
+    },
+    "einsteinGptSettings": {
+      "enableEinsteinGptPlatform": true
+    },
+    "agentPlatformSettings": {
+      "enableAgentPlatform": true
+    }
+  }
+}

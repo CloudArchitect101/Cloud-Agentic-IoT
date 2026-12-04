@@ -39,7 +39,8 @@
 # It only touches names that begin with cloud-agentic-iot, in the account's
 # Region, in an account labelled with this environment (or not labelled at all:
 # a partial install, or a rerun after the label went). Safe to run again: each
-# step looks for what is still there. Never Prod, never in CI.
+# step looks for what is still there. Never Prod, never in CI except the
+# install test (Test, scripts/lib/uninstall.sh).
 
 set -euo pipefail
 # shellcheck source=lib/common.sh
@@ -121,7 +122,7 @@ fi
 [ -n "$reader" ] && [ "$reader" != None ] || reader=$DATA_CLOUD_READER_DEFAULT   # the install's default name
 if [ -n "$reader" ] && ! aws iam get-user --user-name "$reader" > /dev/null 2>&1; then reader=""; fi
 # The IAM user Salesforce signs its calls with (scripts/create-salesforce-caller.sh).
-caller=$(jq -r '.stacks["queue-relay"].SalesforceCallerUserName // empty' "config/$ENV.json" 2>/dev/null || true)
+caller=$(jq -r '.stacks["queue-relay"].SalesforceCallerUserName // empty' "$(config_file "$ENV")" 2>/dev/null || true)
 if [ -n "$caller" ] && ! aws iam get-user --user-name "$caller" > /dev/null 2>&1; then caller=""; fi
 iam_users=$(printf '%s\n%s\n' "$reader" "$caller" | sed '/^$/d' | sort -u)
 

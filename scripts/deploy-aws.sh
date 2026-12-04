@@ -24,7 +24,7 @@ check_environment "$ENV"
 refuse_local_prod "$ENV"
 need zip "It packages the Lambda source."
 need npm "It installs each function's dependencies."
-need node "It reads config/$ENV.json."
+need node "It reads $(config_file "$ENV")."
 cd "$REPO_ROOT"
 
 require_committed
@@ -90,7 +90,7 @@ declares() { grep -q "^  $2:[[:space:]]*\$" "$1"; }   # declares <template> <par
 deploy_stack() {
   local t="$1" name overrides line variable parameter
   name=$(basename "$(dirname "$t")")
-  overrides=$(node scripts/lib/stack-parameters.js "$ENV" "$t") || die "config/$ENV.json does not fit $t (above)."
+  overrides=$(node scripts/lib/stack-parameters.js "$ENV" "$t") || die "$(config_file "$ENV") does not fit $t (above)."
   while IFS='=' read -r variable parameter; do
     if [ -n "${!variable:-}" ] && declares "$t" "$parameter"; then
       overrides="${overrides:+$overrides
@@ -169,8 +169,8 @@ fi
 # Lambda makes each function's log group, /aws/lambda/<name>, on its first
 # run, and keeps it forever. Making it here first, or finding it, and setting
 # its retention from config/<env>.json bounds what the logs cost.
-retention=$(node -p "require('./config/$ENV.json').lambdaLogRetentionDays") \
-  || die "config/$ENV.json has no lambdaLogRetentionDays."
+retention=$(node -p "require('./$(config_file "$ENV")').lambdaLogRetentionDays") \
+  || die "$(config_file "$ENV") has no lambdaLogRetentionDays."
 keep_logs() {   # keep_logs <function>
   local group="/aws/lambda/$1" out
   out=$(aws logs create-log-group --log-group-name "$group" 2>&1) \

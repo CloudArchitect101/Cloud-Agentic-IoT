@@ -60,7 +60,7 @@ function resource(file, name) {
   return value;
 }
 
-const KEY = /^([A-Za-z][\w.:-]*):(?: (.+))?$/;
+const KEY = /^([A-Za-z][\w.:/-]*):(?: (.+))?$/;
 
 /** The list or mapping that starts at entries[at], and the index after it. */
 function block(entries, at, where) {

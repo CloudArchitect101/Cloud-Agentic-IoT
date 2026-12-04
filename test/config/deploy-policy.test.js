@@ -14,6 +14,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { resource, listOf, source } = require('../helpers/template');
+const { cliCalls, actionFor, actions, allows } = require('../helpers/iam-policy');
 
 const root = path.join(__dirname, '../..');
 const BOOTSTRAP = 'infra/bootstrap/github-deploy.yaml';
@@ -28,66 +29,14 @@ const PIPELINE_SCRIPTS = [
   'scripts/ota.sh',
 ];
 
-// CLI commands whose IAM action is not their name in PascalCase.
-const ACTION_OF = {
-  's3 cp': 's3:PutObject',
-  's3api head-object': 's3:GetObject',
-  's3api list-objects-v2': 's3:ListBucket',
-  'lambda wait': 'lambda:GetFunctionConfiguration',
-  'lambda invoke': 'lambda:InvokeFunction',
-  'cloudformation deploy': 'cloudformation:CreateChangeSet',
-  'iot list-job-executions-for-job': 'iot:ListJobExecutionsForJob',
-};
-// Not calls to AWS at all.
-const NOT_CALLS = new Set(['configure get']);
-
-const pascal = (command) => command.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join('');
-
-/** Every "aws <service> <command>" a script runs, outside comments. */
-function cliCalls(file) {
-  const calls = new Set();
-  for (const line of source(file).split('\n')) {
-    if (/^\s*#/.test(line)) continue;
-    for (const [, service, command] of line.matchAll(/(?:^|[\s($`])aws ([a-z0-9]+) ([a-z0-9-]+)/g)) {
-      calls.add(`${service} ${command}`);
-    }
-  }
-  return calls;
-}
-
-function actionFor(call) {
-  if (ACTION_OF[call]) return ACTION_OF[call];
-  const [service, command] = call.split(' ');
-  return `${service === 's3api' ? 's3' : service}:${pascal(command)}`;
-}
-
-const matches = (pattern, action) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i').test(action);
-
-/**
- * The Allow and Deny action patterns of a policy's statements. A Deny on
- * particular resources (the bootstrap stack) does not deny the action
- * everywhere, so only Denies on every resource count here.
- */
-function actions(statements) {
-  const allow = [];
-  const deny = [];
-  for (const statement of statements) {
-    if (statement.Effect !== 'Deny') allow.push(...listOf(statement.Action));
-    else if (listOf(statement.Resource).includes('*')) deny.push(...listOf(statement.Action));
-  }
-  return { allow, deny };
-}
-
 const deployPolicy = () => resource(BOOTSTRAP, 'DeployPolicy').Properties.PolicyDocument.Statement;
 const operatorPolicy = () => JSON.parse(fs.readFileSync(path.join(root, 'scripts/aws-project-policy.json'), 'utf8')).Statement;
-
-const allows = ({ allow, deny }, action) => allow.some((p) => matches(p, action)) && !deny.some((p) => matches(p, action));
 
 test('the deploy role may run every AWS call the pipeline scripts make', () => {
   const policy = actions(deployPolicy());
   const calls = new Set(PIPELINE_SCRIPTS.flatMap((file) => [...cliCalls(file)]));
   assert.ok(calls.size > 20, `found only ${calls.size} calls; the scan is reading nothing`);
-  const missing = [...calls].filter((call) => !NOT_CALLS.has(call)).map(actionFor).filter((action) => !allows(policy, action));
+  const missing = [...calls].map(actionFor).filter((action) => !allows(policy, action));
   assert.deepEqual(missing, [], `Add these to DeployPolicy in ${BOOTSTRAP}, and to scripts/aws-project-policy.json`);
 });
 

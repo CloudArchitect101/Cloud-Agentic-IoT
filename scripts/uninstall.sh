@@ -21,7 +21,8 @@
 #
 # Safe to run again: each side looks for what is still there. A side that
 # failed partway is finished by a second run, and the other side's second run
-# finds nothing more to do. Never Prod, never in CI. To clear only one side,
+# finds nothing more to do. Never Prod, never in CI except the install test
+# (Test, scripts/lib/uninstall.sh). To clear only one side,
 # run that side's script on its own.
 #
 # Afterwards, scripts/install.sh Dev reinstalls from the start: it makes the

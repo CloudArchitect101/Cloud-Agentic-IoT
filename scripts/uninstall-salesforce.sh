@@ -41,7 +41,7 @@
 #
 # Safe to run again: each step looks for what is still there, so a second run
 # after a partial install or a partial uninstall finishes the job. Never Prod,
-# never in CI (scripts/lib/uninstall.sh).
+# never in CI except the install test's scratch org (scripts/lib/uninstall.sh).
 
 set -euo pipefail
 # shellcheck source=lib/common.sh
@@ -59,6 +59,7 @@ need jq "It reads the CLI's JSON output."
 need node "It writes the list of metadata to delete."
 cd "$REPO_ROOT"
 ORG=$(install_org "$ENV")
+require_scratch_org_in_ci "$ORG"
 PASSES="${UNINSTALL_PASSES:-6}"
 
 display=$(sf org display --target-org "$ORG" --json 2>/dev/null) \

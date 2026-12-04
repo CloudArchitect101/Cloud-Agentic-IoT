@@ -75,8 +75,12 @@ test('the uninstall reads bootstrap/ only to list what to delete or reset, and n
   }
 });
 
-test('install.sh, the one caller, is never run by a workflow', () => {
+// The install test is the one exception: it runs install.sh into a scratch
+// org it made itself, and there bootstrap-salesforce.sh refuses CI (the test
+// below), so install.sh goes on without the credential pieces.
+test('install.sh, the one caller, is never run by a deploy workflow, only by the install test', () => {
   for (const file of walk('.github/workflows')) {
+    if (path.basename(file) === 'install-test.yml') continue;
     assert.doesNotMatch(read(file), /install\.sh/, `${file} would run the one-time setup through install.sh`);
   }
 });

@@ -1,0 +1,200 @@
+name: Install test
+
+# Installs the whole project from nothing, checks it, and removes it again, so
+# a change to the install or the uninstall is proven before a person repeats it
+# by hand. Nothing you work in is touched:
+#
+#   Salesforce  a new scratch org from the Dev Hub, every run, made from
+#               config/project-scratch-def.json (the step 3 switches as
+#               settings). Deleted at the end; it expires after a day anyway.
+#   AWS         the Test environment's own AWS account, kept only for this.
+#               An AWS account has no scratch copy, and the install's names are
+#               fixed (stacks, the budget, the IAM users), so a run in Dev's
+#               account would update Dev's stacks in place and the uninstall
+#               would then remove them. The account is labelled Test, and the
+#               uninstall refuses any other label.
+#
+#   1. Checks     the same checks as a pull request, on this exact commit
+#   2. Clean      remove what an earlier, failed run may have left in the account
+#   3. Install    scripts/install.sh Test into a fresh scratch org, with every
+#                 local Apex test (CI always runs them)
+#   4. Uninstall  scripts/uninstall.sh Test, both sides, which tests it too
+#   5. Verify     no stack, bucket, parameter or IAM user of the project is left
+#   6. Report     minutes per phase and the Dev Hub's scratch org allowance
+#
+# Only the scripted install is tested. The steps a person does in Setup or a
+# browser (Slack, Data Cloud, the portal's chat, the MCP registry, the
+# credential's key in step 7) are not, and the integration user's app has no
+# certificate, so the Lambdas cannot sign in to the scratch org: their
+# settings are placeholders. docs/INSTALL-GUIDE.md#install-test has the
+# one-time setup: the Test account, its role, the Dev Hub and the secrets.
+run-name: Install test (${{ github.event_name }})
+
+on:
+  workflow_dispatch:
+  # Weekly, once the repository variable INSTALL_TEST_WEEKLY is true.
+  schedule:
+    - cron: '0 14 * * 1'   # Mondays, 14:00 UTC (6 AM in Vancouver)
+
+# One install test at a time: two would share the Test account's fixed names.
+concurrency:
+  group: install-test
+  cancel-in-progress: false
+
+permissions:
+  id-token: write   # OIDC: short-lived AWS credentials; no keys are stored
+  contents: read
+
+jobs:
+  checks:
+    if: github.ref_name == 'Dev' && (github.event_name != 'schedule' || vars.INSTALL_TEST_WEEKLY == 'true')
+    uses: ./.github/workflows/checks.yml
+
+  install-test:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: Test
+    timeout-minutes: 150
+    env:
+      ENVIRONMENT: Test
+      SF_TARGET_ORG: install-test
+      SCRATCH_DEF: config/project-scratch-def.json
+      # Scratch orgs sign in through test.salesforce.com, like sandboxes.
+      SF_LOGIN_URL: https://test.salesforce.com
+      # scripts/check.sh already ran in the checks job, on this commit.
+      SKIP_CHECK: 'yes'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Salesforce CLI
+        run: npm install --global @salesforce/cli
+
+      - name: AWS credentials for the Test account (OIDC, no stored keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Secrets go through env, not ${{ }} in the script, so a quote in a value
+      # cannot break out of the command.
+      - name: Sign in to the Dev Hub (JWT bearer flow, no password)
+        env:
+          DEVHUB_JWT_KEY:      ${{ secrets.DEVHUB_JWT_KEY }}
+          DEVHUB_CONSUMER_KEY: ${{ secrets.DEVHUB_CONSUMER_KEY }}
+          DEVHUB_USERNAME:     ${{ secrets.DEVHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in DEVHUB_JWT_KEY DEVHUB_CONSUMER_KEY DEVHUB_USERNAME; do
+            [ -n "${!name:-}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secret(s) in the Test environment:$missing. See docs/INSTALL-GUIDE.md#install-test."
+            exit 1
+          fi
+          printf '%s' "$DEVHUB_JWT_KEY" | base64 --decode > devhub.key
+          chmod 600 devhub.key
+          grep -q "PRIVATE KEY" devhub.key || {
+            echo "::error::DEVHUB_JWT_KEY did not decode to a PEM private key. Store it as: base64 -i <the key file>"
+            exit 1
+          }
+          sf org login jwt --client-id "$DEVHUB_CONSUMER_KEY" --jwt-key-file devhub.key \
+            --username "$DEVHUB_USERNAME" --instance-url https://login.salesforce.com --alias devhub
+          rm -f devhub.key
+          echo "PHASE_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Clean - what an earlier run left in the Test account
+        run: scripts/uninstall-aws.sh "$ENVIRONMENT" --yes
+
+      - name: Scratch org
+        run: |
+          set -euo pipefail
+          echo "CLEAN_SECONDS=$(( $(date +%s) - PHASE_START ))" >> "$GITHUB_ENV"
+          start=$(date +%s)
+          sf org create scratch --target-dev-hub devhub --definition-file "$SCRATCH_DEF" \
+            --alias "$SF_TARGET_ORG" --duration-days 1 --wait 30
+          echo "SCRATCH_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          echo "SCRATCH_ORG_CREATED=yes" >> "$GITHUB_ENV"
+
+      - name: Install
+        id: install
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          # Its time is recorded even when it fails, for the report.
+          trap 'echo "INSTALL_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"' EXIT
+          # A made-up Slack signing secret, new each run, so the Slack stack
+          # deploys too (without one it is skipped). No Slack app is involved.
+          SLACK_SIGNING_SECRET=$(openssl rand -hex 16)
+          echo "::add-mask::$SLACK_SIGNING_SECRET"
+          export SLACK_SIGNING_SECRET
+          scripts/install.sh "$ENVIRONMENT"
+
+      - name: Uninstall - both sides
+        id: uninstall
+        if: always() && env.SCRATCH_ORG_CREATED == 'yes'
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          trap 'echo "UNINSTALL_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"' EXIT
+          scripts/uninstall.sh "$ENVIRONMENT" --yes
+
+      # When the two-sided uninstall stopped (its plan failed, say), the AWS
+      # side still has to go: the account must end every run empty.
+      - name: Uninstall - AWS again, if the step above failed
+        if: always() && steps.uninstall.outcome != 'success'
+        run: scripts/uninstall-aws.sh "$ENVIRONMENT" --yes
+
+      - name: Verify - nothing of the project is left in the Test account
+        if: always()
+        run: |
+          set -euo pipefail
+          left=""
+          add() { if [ -n "$2" ] && [ "$2" != None ]; then left="$left\n  $1: $2"; fi; }
+          add stacks "$(aws cloudformation list-stacks --output text \
+            --query "StackSummaries[?StackStatus!='DELETE_COMPLETE' && starts_with(StackName, 'cloud-agentic-iot-') && !starts_with(StackName, 'cloud-agentic-iot-bootstrap-')].StackName")"
+          add buckets "$(aws s3api list-buckets --output text --query "Buckets[?starts_with(Name, 'cloud-agentic-iot-')].Name")"
+          add parameters "$(aws ssm get-parameters-by-path --path /cloud-agentic-iot --recursive --output text --query 'Parameters[].Name')"
+          for user in cloud-agentic-iot-data-cloud-reader cloud-agentic-iot-salesforce-caller; do
+            if aws iam get-user --user-name "$user" > /dev/null 2>&1; then add "IAM user" "$user"; fi
+          done
+          if [ -n "$left" ]; then
+            printf '::error::The Test account is not empty after the uninstall:%b\n' "$left"
+            exit 1
+          fi
+          echo "The Test account holds nothing of the project but its bootstrap stack."
+
+      - name: Delete the scratch org
+        if: always() && env.SCRATCH_ORG_CREATED == 'yes'
+        run: sf org delete scratch --target-org "$SF_TARGET_ORG" --no-prompt || echo "::warning::Could not delete the scratch org; it expires on its own after one day."
+
+      # The run's KPIs, on the run's summary page: how long each phase took
+      # (the install's own time is what a reader waits for in step 6), and how
+      # much of the Dev Hub's daily scratch org allowance is left.
+      - name: Report
+        if: always()
+        run: |
+          limits=$(sf org list limits --target-org devhub --json 2>/dev/null || echo '{}')
+          allowance() { jq -r --arg n "$1" '.result[]? | select(.name == $n) | "\(.remaining) of \(.max)"' <<< "$limits"; }
+          mins() { if [ -n "${1:-}" ]; then awk -v s="$1" 'BEGIN { printf "%.1f", s / 60 }'; else echo "-"; fi; }
+          {
+            echo "### Install test on ${GITHUB_SHA::7}"
+            echo
+            echo "| Phase | Minutes | Result |"
+            echo "|---|---|---|"
+            echo "| Clean the Test account | $(mins "${CLEAN_SECONDS:-}") | |"
+            echo "| Create the scratch org | $(mins "${SCRATCH_SECONDS:-}") | |"
+            echo "| Install (scripts/install.sh) | $(mins "${INSTALL_SECONDS:-}") | ${{ steps.install.outcome }} |"
+            echo "| Uninstall (scripts/uninstall.sh) | $(mins "${UNINSTALL_SECONDS:-}") | ${{ steps.uninstall.outcome }} |"
+            echo
+            echo "Dev Hub scratch orgs left today: $(allowance DailyScratchOrgs); active slots free: $(allowance ActiveScratchOrgs)."
+            echo "AWS cost: the Test account's budget cloud-agentic-iot-monthly (Billing → Budgets)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove key material
+        if: always()
+        run: rm -f devhub.key scripts/server-integration.key
