@@ -181,9 +181,10 @@ that have no metadata, in order. Each one is also in
    Keysets > **New Keyset** (a separate record: the channel lists keysets,
    not keys): name `Patient_Portal_Keyset`, issuer
    `cloud-agentic-iot-patient-portal` (the setting's `Issuer__c`), add the
-   key. In Messaging Settings, open the channel from step 5: tick **Add User
-   Verification** (Session-Based Chat stays off), save, then under **User
-   Verification Configuration** > New choose `Patient_Portal_Keyset`. Unverified conversations now
+   key. In Messaging Settings, open the dropdown menu on the channel from
+   step 5 > **Edit**: tick **Add User Verification** (Session-Based Chat
+   stays off), save. Then Messaging Settings > select the channel > scroll
+   down to **User Verification Configuration** > New > `Patient_Portal_Keyset`. Unverified conversations now
    get nothing from the agent.
 7. **The agent.** It is Agent Script, built for the new Agentforce Builder,
    so it is published rather than deployed.
