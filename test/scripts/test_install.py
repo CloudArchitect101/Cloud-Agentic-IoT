@@ -27,6 +27,7 @@ CHAINED = ['setup-integration-user.sh', 'deploy-integration-app.sh', 'seed-ssm.s
 SAMPLE_PERSON = 'setup-sample-person.sh'
 QUEUE = 'assign-care-team-queue.sh'
 BUDGET = 'create-spend-budget.sh'
+CALLER = 'create-salesforce-caller.sh'
 
 STUB = textwrap.dedent('''\
     #!/usr/bin/env bash
@@ -140,7 +141,7 @@ class InstallTest(unittest.TestCase):
         shutil.copy(os.path.join(REPO, 'scripts', 'lib', 'common.sh'), os.path.join(self.repo, 'scripts', 'lib'))
         for name in CHAINED:
             self._write(os.path.join(self.repo, 'scripts', name), STUB)
-        for name in (SAMPLE_PERSON, QUEUE, BUDGET):
+        for name in (SAMPLE_PERSON, QUEUE, BUDGET, CALLER):
             self._write(os.path.join(self.repo, 'scripts', name), STUB)
         # Its stdout is the username install.sh hands to seed-ssm.sh.
         self._write(os.path.join(self.repo, 'scripts', 'setup-integration-user.sh'),
@@ -552,6 +553,20 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('run: scripts/create-spend-budget.sh Dev test-me', result.stderr)
         self.assertIn('Values for the Setup steps', result.stdout)
+
+    def test_makes_the_salesforce_caller_after_the_aws_deploy_and_before_the_values(self):
+        # Dec 4: Quick Install step 7a's IAM user and key are now made for you.
+        result, calls, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        names = [c.split()[0] for c in calls]
+        self.assertTrue(calls[names.index(CALLER)].startswith(CALLER + ' Dev '))
+        self.assertLess(names.index('deploy-aws.sh'), names.index(CALLER))
+
+    def test_a_failed_caller_does_not_stop_the_install(self):
+        self._write(os.path.join(self.repo, 'scripts', CALLER), STUB + 'exit 1\n')
+        result, _, _ = self.run_install(SF_TARGET_ORG='test-me')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('run: scripts/create-salesforce-caller.sh Dev', result.stderr)
 
     def test_defaults_to_the_quick_install_names(self):
         # Dec 4: `scripts/install.sh Dev` alone, with nothing typed in front.

@@ -319,7 +319,8 @@ refused and not echoed. Only the serial number and numbers come back.
 Data Cloud also needs the user to have Data Cloud query access (for example
 the standard **Data Cloud User** permission set, which
 `scripts/assign-data-cloud-user.sh` assigns with its Data Cloud licence;
-`scripts/install.sh` runs it once Data Cloud has made the set). Without it the action
+`scripts/install.sh` runs it, and `scripts/data-cloud-insights.sh` again once Data
+Cloud has made the set). Without it the action
 answers that the history cannot be read, and the agent says so instead of
 claiming there were no alerts.
 
