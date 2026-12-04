@@ -92,10 +92,19 @@ things=$(
 things=$(words <<< "$things" | sort -u)
 certs=$(aws iot list-targets-for-policy --policy-name "$DEVICE_POLICY" --query targets --output text 2>/dev/null | words || true)
 
+# A function, not inline: bash 3.2 (macOS) reads a case pattern's ")" inside
+# $( ) as the end of the substitution.
+bucket_region() {   # bucket_region <bucket>: its Region, us-east-1 spelled out
+  local where
+  where=$(aws s3api get-bucket-location --bucket "$1" --query LocationConstraint --output text 2>/dev/null || true)
+  case "$where" in
+    None|null|"") echo us-east-1 ;;
+    EU) echo eu-west-1 ;;
+    *) echo "$where" ;;
+  esac
+}
 buckets=$(for b in $(aws s3api list-buckets --query "Buckets[?starts_with(Name, '$PROJECT-')].Name" --output text | words); do
-  where=$(aws s3api get-bucket-location --bucket "$b" --query LocationConstraint --output text 2>/dev/null || true)
-  case "$where" in None|null|"") where=us-east-1 ;; EU) where=eu-west-1 ;; esac
-  if [ "$where" = "$AWS_REGION" ]; then echo "$b"; fi
+  if [ "$(bucket_region "$b")" = "$AWS_REGION" ]; then echo "$b"; fi
 done | sort -u)
 
 log_groups=$(for prefix in "/aws/lambda/$PROJECT-" "/$PROJECT/"; do

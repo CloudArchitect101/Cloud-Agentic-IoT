@@ -140,6 +140,11 @@ FAKE_SF = textwrap.dedent(r'''
         out({'result': {'id': s['org_id'], 'username': 'me@example.com'}})
     if a[:2] == ['data', 'query']:
         q = opt('--query')
+        # Salesforce's rule: a semi-join only at the top level, never inside OR.
+        if 'IN (SELECT' in q and ' OR ' in q or q in s.get('refuse', []):
+            print(json.dumps({'status': 1, 'name': 'MALFORMED_QUERY',
+                              'message': 'Semi join sub-selects are only allowed at the top level WHERE expressions'}))
+            sys.exit(1)
         for key, rows in s['queries'].items():
             if key in q: out({'result': {'records': rows, 'totalSize': len(rows)}})
         out({'result': {'records': [], 'totalSize': 0}})
@@ -206,7 +211,11 @@ def sf_state(org_id='00D000000000001AAA'):
         'queries': {
             "CronJobDetail.Name = 'Business Value snapshot'": [{'Id': '08e1'}],
             "Status = 'Active' AND BotDefinition.DeveloperName = 'Patient_Care_Agent'": [{'Id': '0X91'}],
-            "SELECT Name FROM Account WHERE": [{'Name': 'Test Monitored Person'}, {'Name': 'Cloud Architect 101'}],
+            "Name = 'Cloud Architect 101'": [{'Id': '001000000000001AAA', 'Name': 'Cloud Architect 101'}],
+            "PersonEmail LIKE": [{'Id': '001000000000002AAA', 'Name': 'Test Monitored Person'}],
+            "Id IN (SELECT AccountId FROM Asset": [{'Id': '001000000000002AAA', 'Name': 'Test Monitored Person'},
+                                                    {'Id': '001000000000003AAA', 'Name': 'A Patient'}],
+            "FROM User WHERE IsActive = true AND (Username LIKE 'monitored-person.": [{'Username': 'monitored-person.x@example.com'}],
         },
         'deploy_failures': [
             [{'componentType': 'ApexClass', 'fullName': 'DeviceApi', 'problem': 'This class is referenced by a page'},
@@ -350,7 +359,28 @@ class UninstallSalesforceTest(UninstallBase):
     def test_plan_queries_only(self):
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--plan')
         self.assertEqual(code, 0, out)
+        self.assertNotIn('refused', out)
+        self.assertRegex(out, r'Accounts +3')
         self.assertIn('Test Monitored Person', out)
+        self.assertIn('A Patient', out)
+        self.assertRegex(out, r'Portal logins to disable +1')
+        self.assertEqual(self.deletes(), [])
+
+    def test_the_accounts_found_in_the_plan_are_the_ones_deleted(self):
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertEqual(code, 0, out)
+        calls = self.calls()
+        ids = "Id IN ('001000000000001AAA','001000000000002AAA','001000000000003AAA')"
+        self.assertIn(f'FROM Account WHERE {ids}', calls)
+        self.assertIn("Contact.AccountId IN ('001000000000001AAA'", calls)
+
+    def test_a_query_the_org_refuses_stops_the_plan(self):
+        state = sf_state()
+        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'"]
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertNotEqual(code, 0)
+        self.assertIn("can't be trusted", out)
         self.assertEqual(self.deletes(), [])
 
     def test_refuses_an_org_the_aws_account_does_not_pair_with(self):
