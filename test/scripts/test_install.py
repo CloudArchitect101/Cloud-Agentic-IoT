@@ -69,6 +69,8 @@ FAKE_AWS = textwrap.dedent(r'''
         state.setdefault('s3', []).append(args[3])
         json.dump(state, open(os.path.join(d, 'state.json'), 'w'))
         sys.exit(0)
+    if args[:2] == ['iam', 'list-access-keys']:
+        print('None'); sys.exit(0)
     if args[:3] == ['configure', 'get', 'region']:
         print(state.get('region', '')); sys.exit(0)
     sys.stderr.write('fake aws: unexpected call\n'); sys.exit(2)
@@ -139,6 +141,7 @@ class InstallTest(unittest.TestCase):
         os.makedirs(os.path.join(self.repo, 'scripts', 'lib'))
         shutil.copy(os.path.join(REPO, 'scripts', 'install.sh'), os.path.join(self.repo, 'scripts'))
         shutil.copy(os.path.join(REPO, 'scripts', 'lib', 'common.sh'), os.path.join(self.repo, 'scripts', 'lib'))
+        shutil.copy(os.path.join(REPO, 'scripts', 'lib', 'setup-values.sh'), os.path.join(self.repo, 'scripts', 'lib'))
         for name in CHAINED:
             self._write(os.path.join(self.repo, 'scripts', name), STUB)
         for name in (SAMPLE_PERSON, QUEUE, BUDGET, CALLER):

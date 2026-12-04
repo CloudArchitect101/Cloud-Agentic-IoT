@@ -299,7 +299,17 @@ Person Accounts can't be turned off once on, which is a reason to turn them on i
 10. `create-spend-budget.sh`: creates the `cloud-agentic-iot-monthly` budget the Home page's spend card shows, once per AWS account (below).
 11. Sets up the portal agent, the portal's guest user and the test person (step 10 explains them), then `assign-care-team-queue.sh` puts you on `Care_Team_Queue` (below).
 12. `create-salesforce-caller.sh`: the IAM user Salesforce signs its calls to AWS with, its assume-role policy and, the first time, its access key, shown once for step 7 (step 7a).
-13. Prints every value the next steps ask for: the role ARN for step 7b, the Slack Request URL, the Data Cloud bucket and folder, and the MCP endpoint and client role.
+13. Prints every value the next steps ask for: the caller's access key ID and the role ARN for step 7b, the Slack Request URL, the Data Cloud bucket and folder, and the MCP endpoint and client role.
+
+<a id="show-setup-values"></a>
+
+**Lost the values at the end?** (The Quick Install Guide's step 6 has the same note, marked optional: a reader who saved the values goes straight on to step 7.) The output scrolled away, or the terminal closed before you copied them: no need to run the install again. In the same terminal setup as step 6 (`AWS_PROFILE` exported, the resume lines), this prints the same table in a few seconds:
+
+```bash
+scripts/show-setup-values.sh Dev
+```
+
+It only reads: the stacks' outputs and the caller user's access key ID, nothing in AWS or Salesforce changes. It prints the same table as the install because both use one function, `print_setup_values` in [`scripts/lib/setup-values.sh`](../scripts/lib/setup-values.sh). The one value it can't print is the **STS Access Secret**: AWS shows a key's secret only once, in its answer when the key is made, and the install never stores it. If you lost it before typing it into step 7b, `NEW_KEY=yes scripts/create-salesforce-caller.sh Dev` deletes the old key and shows a new one once; type the new key and secret into step 7b. The integration username has its own command at the end of the Quick Install Guide's step 6.
 
 Every part is safe to run again: a permission set that is already assigned is left alone, one the org lacks is reported, not failed, and what `bootstrap-salesforce.sh` finds is never changed.
 
