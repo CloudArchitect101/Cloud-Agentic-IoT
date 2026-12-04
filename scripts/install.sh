@@ -52,6 +52,8 @@
 set -euo pipefail
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=lib/setup-values.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/setup-values.sh"
 
 ENV="${1:-}"
 check_environment "$ENV"
@@ -355,20 +357,9 @@ fi
 "$scripts/create-salesforce-caller.sh" "$ENV" \
   || warn "Salesforce's caller user or its key is not there yet: fix what scripts/create-salesforce-caller.sh named above, then run: scripts/create-salesforce-caller.sh $ENV"
 
-step "Values for the Setup steps"
-out() {   # out <label> <stack dir> <output key>
-  local value
-  value=$(stack_output "$(stack_name "$2" "$ENV")" "$3")
-  [ "$value" != "None" ] || value=""   # the CLI's text output for an output the stack lacks
-  printf '  %-34s %s\n' "$1" "${value:-(not deployed)}"
-}
-out "Step 7b, IAM Role ARN"            queue-relay        SalesforceCallerRoleArn
-out "Step 8a, Slack Request URL"       slack-integration  SlackCommandsUrl
-out "Step 9, Data Cloud bucket"        patient-vitals     ArchiveBucketName
-out "Step 9, Data Cloud folder"        patient-vitals     DataCloudFolder
-out "Step 11, MCP endpoint"            mcp-server         McpServerEndpoint
-out "Step 11, MCP client role"         mcp-server         McpClientRoleArn
-endstep
+# The values the Setup steps ask for. scripts/show-setup-values.sh prints the
+# same table again on its own, for anyone who lost this output.
+print_setup_values "$ENV"
 if [ -s "$SOP_INDEX_SKIPPED_FILE" ]; then
   warn "$(cat "$SOP_INDEX_SKIPPED_FILE") Bedrock is not enabled for this AWS account yet, so the agent's SOP answers wait for it; everything else is installed. Once AWS enables it, run: scripts/index-sops.sh $ENV --force"
 fi

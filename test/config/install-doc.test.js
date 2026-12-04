@@ -86,11 +86,18 @@ test('the Quick install reads as one straight path: no optional steps, choices o
     /\bBy hand instead\b/, /\bif (it|this|a step|a command|that) fails\b/i, /\bSKIP_[A-Z_]+=yes\b/,
     /test-yourname/,
   ];
+  // Vitaly, Dec 4: the one exception is step 6's note for anyone who lost the
+  // values install.sh printed, marked Optional so a reader who saved them
+  // knows to go on (scripts/show-setup-values.sh).
+  const lostValues = '**Optional: only if you lost the values.**';
   const lines = text.split('\n');
   for (const re of banned) {
-    const hit = lines.findIndex((l) => re.test(l));
+    const hit = lines.findIndex((l) => re.test(l) && !l.includes(lostValues));
     assert.equal(hit, -1, `docs/INSTALL.md:${hit + 1}: ${re} - ${lines[hit] || ''}`);
   }
+  assert.equal(lines.filter((l) => /\boptional\b/i.test(l)).length, 1, 'only step 6\'s lost-values note may say Optional');
+  assert.ok(text.indexOf(lostValues) > text.indexOf('<a id="step-6"></a>') && text.indexOf(lostValues) < text.indexOf('<a id="step-7"></a>'),
+    'the lost-values note sits in step 6');
   assert.match(text, /NAME='test-cloud-agentic-iot'/);
   assert.ok(text.indexOf('<a id="resume"></a>') < text.indexOf('<a id="step-1"></a>'), 'the resume lines come before step 1');
   assert.match(fs.readFileSync(path.join(__dirname, '../../docs/TROUBLESHOOTING.md'), 'utf8'), /<a id="install-steps"><\/a>/);
