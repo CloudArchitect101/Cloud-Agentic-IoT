@@ -29,6 +29,8 @@ Every step below ends with a link back to the same step in the Quick Install Gui
 | [13](#step-13) | [Check that it works](#step-13) | Proof that every hop of the loop works |
 | [14](#step-14) | [Dev and Prod pipelines](#step-14) | Two environments deployed by GitHub Actions |
 
+To remove an install and start again from nothing: [Uninstall](#uninstall).
+
 ## The system you are installing
 
 **The loop in one sentence.** A sensor on a board sends a reading, AWS takes it in and decides whether it matters, Salesforce stores what someone must act on and opens a Case, an agent helps the care team decide what to do, and the decision travels back out to move a motor on a desk. [How the pieces connect](HOW-IT-CONNECTS.md) draws it chapter by chapter, and the [architecture overview](ARCHITECTURE-OVERVIEW.md) draws the services.
@@ -887,7 +889,7 @@ The evals need a board that is not the patient's to prove the portal agent refus
 
 <a id="moving-to-the-pipelines"></a>
 
-**Moving from the project.** Stacks don't move between accounts: the regular account gets new resources, a new IoT endpoint and new certificates, so provision each board again against it. Keep the project for trying changes from your laptop; the pipelines never touch it. If you'd rather not keep it, copy anything you want out of its S3 buckets and DynamoDB table, then delete its `cloud-agentic-iot-*` stacks, or close the project. Its budget can also come from the bootstrap stack without the GitHub role: `GITHUB_OIDC=no BUDGET_USD=20 BUDGET_EMAIL='<your email>' scripts/bootstrap-aws.sh Dev` (not tried in a project yet; if it fails with AccessDenied, use the budget command in step 6).
+**Moving from the project.** Stacks don't move between accounts: the regular account gets new resources, a new IoT endpoint and new certificates, so provision each board again against it. Keep the project for trying changes from your laptop; the pipelines never touch it. If you'd rather not keep it, copy anything you want out of its S3 buckets and DynamoDB table, then run `scripts/uninstall-aws.sh Dev` with its profile ([Uninstall](#uninstall)), or close the project. Its budget can also come from the bootstrap stack without the GitHub role: `GITHUB_OIDC=no BUDGET_USD=20 BUDGET_EMAIL='<your email>' scripts/bootstrap-aws.sh Dev` (not tried in a project yet; if it fails with AccessDenied, use the budget command in step 6).
 
 **6. Prod.** Prod is the same sequence against the second account and org, with two human checkpoints: you approve each Prod deploy, and you promote a firmware release from the canary boards to the whole fleet once the canary behaved. The one irreversible part is moving boards: Dev certificates can't connect to Prod, so re-provisioning the fleet is batched and comes last ([MIGRATION-RUNBOOK.md](MIGRATION-RUNBOOK.md)).
 
@@ -904,6 +906,60 @@ The evals need a board that is not the patient's to prove the portal agent refus
 </div>
 
 [Quick Install Guide, step 14](INSTALL.md#step-14) · [← 13. Check that it works](#step-13) · [Step map](#step-map) · [Docs home](index.md)
+
+<a id="uninstall"></a>
+
+## Uninstall: start again from nothing
+
+**When.** An install stopped partway and you want a clean run, you are done with a test environment, or you are about to install again as a new user. `scripts/uninstall.sh` removes what `scripts/install.sh` made, plus the data the project kept since (readings, Cases, devices, sample people), from the org and the AWS account. Then `scripts/install.sh Dev` installs from the start.
+
+**Fill in first:**
+- `AWS_PROFILE`: the profile of the account to clear. Example: `test-cloud-agentic-iot`.
+- `SF_TARGET_ORG`: the alias of the org to clear. Example: `test-cloud-agentic-iot`.
+
+**Paste into your terminal.** It shows what it found and deletes nothing until you type `uninstall Dev`.
+
+```bash
+export AWS_PROFILE=test-cloud-agentic-iot SF_TARGET_ORG=test-cloud-agentic-iot
+scripts/uninstall.sh Dev
+```
+
+`scripts/uninstall.sh Dev --plan` only shows the list. `scripts/uninstall-aws.sh Dev` and `scripts/uninstall-salesforce.sh Dev` clear one side each.
+
+**How it works.** Both sides are read first, at the same time, and shown as one plan. The Salesforce plan also checks that the org is the one the AWS account pairs with (SSM `/cloud-agentic-iot/salesforce/org-id`), so a stale alias can't point the two sides at different environments. After one confirmation, both sides run at the same time, each line marked `[salesforce]` or `[aws]`. Neither waits for the other: no step on one side needs the other side gone first. On a Developer Edition org and a few boards it takes about as long as the slowest stack takes to delete, a few minutes.
+
+**AWS, in order.**
+
+1. The boards' identities: every Thing in the project's Thing Groups or holding a certificate with the `cloud-agentic-iot-device` policy loses its certificate (policies detached, certificate deactivated and deleted), then the Thing goes. Same order as the `device-teardown` Lambda, done from the CLI so a second run works after that Lambda's stack is gone. A stack can't delete the device policy while a certificate holds it.
+2. The project's buckets are emptied, every version included. CloudFormation refuses to delete a bucket with anything in it.
+3. Every `cloud-agentic-iot-*-Dev` stack is deleted, all at once (no stack imports another's outputs), and each is waited for.
+4. The two buckets the stacks keep on purpose (readings and firmware) and the log groups the deploy made outside the stacks. The readings bucket has a fixed name, so while it exists a new install fails on "already exists".
+5. Data Cloud's IAM reader user, when the install made one, with its keys.
+6. Every SSM parameter under `/cloud-agentic-iot`, and the account's environment label last, only when everything else went. While anything is left, a rerun still finds the account labelled and still refuses the wrong one.
+
+**Salesforce, in order.**
+
+1. The nightly Business Value snapshot job is unscheduled.
+2. Both agents are deactivated: an active agent can't be deleted.
+3. The project's Cases (its Case origins, its devices, the Care Team queue).
+4. The portal logins of the sample and patient Person Accounts are disabled, every assignment of the project's permission sets is removed, and the role Care Team Administrator is taken off you when the install gave it.
+5. The accounts (`Cloud Architect 101`, the sample person, every Person Account that owns a Monitoring Device), then the device Assets, all emptied from the Recycle Bin.
+6. The metadata: everything in `force-app/` and `bootstrap/salesforce/`, both agents, the Integration External Client App and the portal's routing flow, in passes. A destructive deploy normally fails whole when one component is still used by another. Here each pass deletes what it can (`--ignore-errors`, allowed outside production orgs), and the next pass tries the rest again once what used it is gone. It stops when a pass deletes nothing more, and names each component left with Salesforce's reason. The records of the project's own objects go with their objects.
+7. The integration user and the portal agent's user are deactivated.
+
+**What stays, and why.** Salesforce never deletes a user, so each one is deactivated and renamed `uninstalled-<time>.<old name>`, which frees the name for the next install. Salesforce's own pieces stay: standard objects (only the project's fields on them go), the Case Origin values, Slack Access and Data Cloud User, your user. Data Cloud's streams and objects are made in Data Cloud Setup by hand (step 9) and stay. The `cloud-agentic-iot-bootstrap-Dev` stack stays: it is the pipelines' GitHub role and budget (step 14), not part of the install. `scripts/server-integration.key` and `.crt` stay on your computer: the next install reuses them, and you upload the `.crt` to the new app again (step 6).
+
+**Safety.**
+- Never Prod and never in CI, not even with `ALLOW_LOCAL_PROD=yes`: Prod holds real readings and logins, and taking it down is planned by hand ([MIGRATION-RUNBOOK.md](MIGRATION-RUNBOOK.md)).
+- Nothing is deleted before the plan is shown and you type `uninstall Dev`; without a terminal to ask on, it stops.
+- Only names that begin with `cloud-agentic-iot`, in the profile's Region, in an account labelled `Dev` or not labelled at all. An account labelled anything else stops it.
+- Safe to run again after a partial install or a partial uninstall: each step looks for what is still there.
+
+**Measured.** It prints how many of each kind it found and removed, and how long it took. The logs of both sides stay in a temporary folder it names at the end.
+
+**Cost.** Nothing to run. Afterwards the account costs nothing for the project, apart from the bootstrap stack's budget (free) if you made one.
+
+[Troubleshooting: Uninstall](TROUBLESHOOTING.md#uninstall) · [Step map](#step-map) · [Docs home](index.md)
 
 ---
 

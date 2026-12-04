@@ -43,7 +43,9 @@ test('no workflow and no other script touches bootstrap/ or runs the one-time sc
   // Every script but the two that are meant to: the one-time script itself,
   // and install.sh, the laptop-only Quick install that calls it. Scanning all
   // of them covers whatever a workflow runs, directly or through another script.
-  const allowed = new Set(['scripts/bootstrap-salesforce.sh', 'scripts/install.sh']);
+  // uninstall-salesforce.sh reads bootstrap/ only to list what to delete
+  // (checked on its own below).
+  const allowed = new Set(['scripts/bootstrap-salesforce.sh', 'scripts/install.sh', 'scripts/uninstall-salesforce.sh']);
   const files = [
     ...walk('.github/workflows'),
     ...walk('scripts').filter((f) => /\.(sh|ps1|mjs|py)$/.test(f) && !allowed.has(f)),
@@ -58,6 +60,17 @@ test('no workflow and no other script touches bootstrap/ or runs the one-time sc
     // The folder as a path (bootstrap/...), or as the target of a deploy flag.
     assert.doesNotMatch(code, /(?<![\w\/-])bootstrap\/|(--source-dir|--metadata-dir|--manifest)[ =]+["']?(\.\/)?bootstrap\b/,
       `${file} must not deploy the one-time setup`);
+  }
+});
+
+test('the uninstall reads bootstrap/ only to list what to delete, and never deploys it', () => {
+  const code = read('scripts/uninstall-salesforce.sh').split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
+  assert.doesNotMatch(code, /bootstrap-salesforce/);
+  for (const line of code.split('\n').filter((l) => /(?<![\w\/-])bootstrap\//.test(l))) {
+    assert.match(line, /generate manifest|find /, `only a manifest or a file list may name bootstrap/: ${line.trim()}`);
+  }
+  for (const line of code.split('\n').filter((l) => /deploy start/.test(l))) {
+    assert.doesNotMatch(line, /--source-dir|--metadata-dir/, 'the uninstall deploys only its generated delete manifest');
   }
 });
 

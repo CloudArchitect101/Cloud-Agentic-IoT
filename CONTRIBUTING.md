@@ -58,6 +58,10 @@ Project rules the checks enforce:
 - One current version of everything: replace a file, never keep the old copy
   beside it (no `-v2`, `-old`, `legacy`, `spare`). Git history keeps the old
   one. After removing AWS infrastructure, run `scripts/aws-leftovers.sh <env>`.
+- A change to what the install makes comes with the matching change to the
+  uninstall (`scripts/uninstall-aws.sh`, `scripts/uninstall-salesforce.sh`).
+  `test/config/uninstall-coverage.test.js` fails when the install starts
+  making something the uninstall doesn't know about.
 - New Agentforce agents use the new Agentforce Builder format (Agent Script,
   `AiAuthoringBundle`), not the legacy Bot or GenAiPlanner metadata.
 - More conventions are in [docs/CI-CD-SECRETS.md](docs/CI-CD-SECRETS.md#conventions-the-pipelines-enforce).

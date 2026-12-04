@@ -171,6 +171,7 @@ bedrock_authorization() {
 # model (a new account's zero quota, a hold, no access in the Region), so
 # deploy-aws.sh can tell "this account can't use Bedrock yet" from a real
 # failure: it skips the index and finishes. docs/INSTALL-GUIDE.md#without-bedrock
+# shellcheck disable=SC2034  # used by the scripts that source this file
 BEDROCK_UNAVAILABLE_EXIT=3
 
 # record_deployed_commit <aws|salesforce> - which commit this environment now
