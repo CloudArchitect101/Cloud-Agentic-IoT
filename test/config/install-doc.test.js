@@ -90,12 +90,19 @@ test('the Quick install reads as one straight path: no optional steps, choices o
   // values install.sh printed, marked Optional so a reader who saved them
   // knows to go on (scripts/show-setup-values.sh).
   const lostValues = '**Optional: only if you lost the values.**';
+  // Vitaly, Dec 4: step 0 also lists parts a reader may already own (cables,
+  // charger, soldering iron, metal bell) under one Optional heading, with its own total.
+  const optionalParts = '### Optional: parts you may already have';
+  const optionalTotal = /^\| \| \*\*Total, optional parts\*\* \|/;
+  const allowed = (l) => l.includes(lostValues) || l === optionalParts || optionalTotal.test(l);
   const lines = text.split('\n');
   for (const re of banned) {
-    const hit = lines.findIndex((l) => re.test(l) && !l.includes(lostValues));
+    const hit = lines.findIndex((l) => re.test(l) && !allowed(l));
     assert.equal(hit, -1, `docs/INSTALL.md:${hit + 1}: ${re} - ${lines[hit] || ''}`);
   }
-  assert.equal(lines.filter((l) => /\boptional\b/i.test(l)).length, 1, 'only step 6\'s lost-values note may say Optional');
+  assert.equal(lines.filter((l) => /\boptional\b/i.test(l)).length, 3, 'only step 6\'s lost-values note and step 0\'s optional parts heading and total may say Optional');
+  assert.ok(text.indexOf(optionalParts) > text.indexOf('<a id="step-0"></a>') && text.indexOf(optionalParts) < text.indexOf('<a id="step-1"></a>'),
+    'the optional parts list sits in step 0');
   assert.ok(text.indexOf(lostValues) > text.indexOf('<a id="step-6"></a>') && text.indexOf(lostValues) < text.indexOf('<a id="step-7"></a>'),
     'the lost-values note sits in step 6');
   assert.match(text, /NAME='test-cloud-agentic-iot'/);
@@ -134,4 +141,18 @@ test('no doc asks you to pick a domain when enabling Digital Experiences', () =>
   }
   const quick = fs.readFileSync(file, 'utf8');
   assert.match(quick, /\*\*Enable Digital Experiences\*\*, then turn on \*\*Allow using standard external profiles/);
+});
+
+test('step 0 shows a total for the required parts and one for the optional parts, each the sum of its rows', () => {
+  const text = fs.readFileSync(file, 'utf8');
+  const step0 = text.slice(text.indexOf('<a id="step-0"></a>'), text.indexOf('### Print the cases'));
+  const [required, optional] = step0.split('### Optional: parts you may already have');
+  for (const [part, label] of [[required, 'required'], [optional, 'optional']]) {
+    const prices = part.split('\n').filter((l) => /^\| <img /.test(l)).map((l) => Number(l.split('|').slice(-2)[0].trim()));
+    assert.ok(prices.length > 0 && prices.every((p) => p > 0), label);
+    const total = part.match(new RegExp(`\\*\\*Total, ${label} parts\\*\\* \\| \\| \\| \\| \\*\\*([\\d.]+)\\*\\*`));
+    assert.ok(total, `${label} total row`);
+    assert.equal(Number(total[1]).toFixed(2), prices.reduce((a, b) => a + b, 0).toFixed(2), `${label} total`);
+  }
+  for (const part of ['usbc.jpg', 'charger.jpg', 'solder.jpg', 'bell.jpg']) assert.ok(optional.includes(`images/parts/${part}`), part);
 });

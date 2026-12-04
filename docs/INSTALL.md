@@ -70,11 +70,21 @@ The monitored device (arm cuff) and the corp ticket gauge (desk gauge with a bel
 | <img src="images/parts/servo.jpg" alt="SG90 micro servo" width="120"> | SG90 9 g micro servo with horns and screws, 4 pcs | 1 pack | both devices, 1 servo each | [CA](https://www.amazon.ca/dp/B09CGYX76S) · [US](https://www.amazon.com/dp/B0DFL7QZRJ) · [EU](https://www.amazon.de/dp/B0H5QPQ7D5) · [MX](https://www.amazon.com.mx/dp/B0GHYCDL5K) | 12.99 |
 | <img src="images/parts/resistor.jpg" alt="10 kilo-ohm resistor" width="120"> | 10 kΩ 1/4 W resistor, 200 pcs | 1 pack | monitored device, across DHT11 legs 1 and 2 | [CA](https://www.amazon.ca/dp/B0C2Q2JS7D) · [US](https://www.amazon.com/dp/B07DHGKYL6) · [EU](https://www.amazon.de/dp/B0C2Q2JS7D) · [MX](https://www.amazon.com.mx/dp/B0C2Q2JS7D) | 7.99 |
 | <img src="images/parts/jumpers.jpg" alt="Dupont jumper wires" width="120"> | ELEGOO 120 Dupont jumper wires, M-F, M-M, F-F, 20 cm | 1 kit | both devices | [CA](https://www.amazon.ca/dp/B01EV70C78) · [US](https://www.amazon.com/dp/B01EV70C78) · [EU](https://www.amazon.de/dp/B01EV70C78) · [MX](https://www.amazon.com.mx/dp/B01EV70C78) | 12.99 |
+| | **Total, required parts** | | | | **68.37** + tax |
+
+### Optional: parts you may already have
+
+Buy these only if you do not have them. The bell is 3D printed with the cases (`gauge-printed-bell`, hung from `gauge-hanger-for-32mm-bell`), so the metal bell is an extra: it rings, where the printed one ticks.
+
+| Photo | Part | Order | Used in | Buy on Amazon | Price (CA$) |
+|---|---|---|---|---|---|
 | <img src="images/parts/usbc.jpg" alt="USB cable" width="120"> | USB-A data cable to the board's port (micro-USB for the KeeYees board), 2-pack | 1 pack | both devices: flashing and power | [CA](https://www.amazon.ca/dp/B0719H12WD) · [US](https://www.amazon.com/dp/B0719H12WD) · [EU](https://www.amazon.de/dp/B085S9XQ2M) · [MX](https://www.amazon.com.mx/dp/B0CLRT6HDD) | 12.61 |
 | <img src="images/parts/charger.jpg" alt="USB wall charger" width="120"> | USB wall charger, 2 USB-A ports, 5 V 2.1 A | 1 | both devices: power | [CA](https://www.amazon.ca/dp/B0DM5T854F) · [US](https://www.amazon.com/dp/B07L1MPGHY) · [EU](https://www.amazon.de/dp/B08P898L25) · [MX](https://www.amazon.com.mx/dp/B07L1MPGHY) | 14.99 |
 | <img src="images/parts/solder.jpg" alt="Soldering iron" width="120"> | 60 W soldering iron kit with solder and stand (HANDSKIT) | 1 kit | monitored device: the resistor | [CA](https://www.amazon.ca/dp/B075KLBQCV) · [US](https://www.amazon.com/dp/B0756VKPTB) · [EU](https://www.amazon.de/dp/B0CZN1GZT6) · [MX](https://www.amazon.com.mx/dp/B08HHY7J7D) | 23.99 |
-| <img src="images/parts/bell.jpg" alt="Small metal bell" width="120"> | PATIKIL mini cow bells, 36 mm, silver, 4 pcs | 1 pack | corp ticket gauge | [CA](https://www.amazon.ca/dp/B0CWNGM2FJ) · [US](https://www.amazon.com/dp/B0CWNGM2FJ) · [EU](https://www.amazon.de/dp/B0CWNGM2FJ) · [MX](https://www.amazon.com.mx/dp/B0CWNGM2FJ) | 17.39 |
-| | **Total** | | | | **137.35** + tax |
+| <img src="images/parts/bell.jpg" alt="Small metal bell" width="120"> | PATIKIL mini cow bells, 36 mm, silver, 4 pcs | 1 pack | corp ticket gauge, in place of the printed bell | [CA](https://www.amazon.ca/dp/B0CWNGM2FJ) · [US](https://www.amazon.com/dp/B0CWNGM2FJ) · [EU](https://www.amazon.de/dp/B0CWNGM2FJ) · [MX](https://www.amazon.com.mx/dp/B0CWNGM2FJ) | 17.39 |
+| | **Total, optional parts** | | | | **68.98** + tax |
+
+All parts together: CA$137.35 + tax.
 
 Where a store does not sell the same listing, its link goes to the closest match: US and EU have a different bare DHT11, SG90 pack and soldering kit; US also a 100-pack of the same resistor; EU a 38-pin CP2102 board with a USB-C port, so its cable is USB-C; MX the 38-pin DIYables board with USB-C (the KeeYees is out of stock there) with a USB-C cable, one bare DHT11, a 60 W soldering kit. Chargers outside Canada are a local 2-port 5 V 2.1 A plug. On the US KeeYees page, pick the 38PIN option.
 
