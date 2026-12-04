@@ -207,19 +207,19 @@ Sources for the project's behaviour:
 
 <a id="without-bedrock"></a>
 
-**Why the Bedrock request comes first, and why the install does not wait for it.** Exactly one feature uses Amazon Bedrock: the staff agent's **Find Procedure** action, which answers from an index of the ward's procedures (SOPs) that step 6 builds with **Titan Text Embeddings V2**. AWS often holds a new account back from Bedrock (`authorizationStatus` `NOT_AUTHORIZED`), and may refuse to lift the hold until the account has some history; no IAM permission or console page lifts it. Asking in step 2 gives AWS the most time to answer.
+**Why the Bedrock request comes first, and why the install does not wait for it.** Exactly one feature uses Amazon Bedrock: the staff agent's **Find Procedure** action, which answers from an index of the ward's procedures (SOPs) that step 6 builds with **Titan Text Embeddings V2**. AWS often holds a new account back from Bedrock, in one of two ways: a hold (`authorizationStatus` `NOT_AUTHORIZED`, Bedrock answers `Operation not allowed`), or no quota at all, where the status says `AUTHORIZED` but every call, the console playground's too, answers `ThrottlingException: Too many requests`. AWS may refuse to lift either until the account has some history, and no IAM permission or console page lifts them. Asking in step 2 gives AWS the most time to answer.
 
 What happens while the hold is on:
 
 | Part | Without Bedrock |
 |---|---|
 | Every CloudFormation stack, including the SOP index bucket and functions | Deploys: they hold IAM permissions for Bedrock, not Bedrock resources |
-| The SOP index (end of `deploy-aws.sh`) | Not built. The deploy checks the account's Bedrock status first, warns, and goes on; any other index failure still stops it |
+| The SOP index (end of `deploy-aws.sh`) | Not built. The deploy checks the account's Bedrock status first and skips a held account. Otherwise it tries: the indexer answers `bedrockUnavailable` when Bedrock refuses its first embedding call (throttled, held, denied or no model in the Region), writes nothing, and the deploy warns and goes on. Any other index failure still stops it |
 | Salesforce, permission sets, the agent's publish, Slack, Data Cloud, the portal and its patient agent, device history, OTA, the Home cards | Installed and working: none of them calls Bedrock |
 | Find Procedure (use case scenario 2, second question), the SOP retrieval eval | Answers "No procedures are indexed yet" until the index is built |
 | The pipelines (step 14) | The same deploy, so the same behaviour; the run's summary says the index was skipped |
 
-`scripts/install.sh` repeats the warning at its very end with the one command to run once AWS enables Bedrock: `scripts/index-sops.sh Dev --force`. Nothing else needs a redeploy. To check the status at any time: `aws bedrock get-foundation-model-availability --model-id amazon.titan-embed-text-v2:0 --query authorizationStatus --output text`. The index and why it is built this way: [SOP-GROUNDING.md](SOP-GROUNDING.md).
+`scripts/install.sh` repeats the warning at its very end with the one command to run once AWS enables Bedrock: `scripts/index-sops.sh Dev --force`. Nothing else needs a redeploy. To check the hold at any time: `aws bedrock get-foundation-model-availability --model-id amazon.titan-embed-text-v2:0 --query authorizationStatus --output text`. A zero quota does not show there: the Bedrock playground answering a prompt, or `scripts/index-sops.sh Dev --force` printing `indexed:`, is the test. `scripts/index-sops.sh` exits 3 when Bedrock refuses the account, so a script can tell it from a real failure. The index and why it is built this way: [SOP-GROUNDING.md](SOP-GROUNDING.md).
 
 **Why a Developer Edition org.** It is free, and a new one comes with Agentforce and Data Cloud, which steps 8 to 11 use, with a limited allowance of credits. Its limits shape the design: about 5 MB of data storage and 15,000 API calls a day. That is less than a day of readings at one every 30 seconds, which is one reason Salesforce receives only the readings someone must act on, and AWS keeps the rest ([COST-MODEL.md §6](COST-MODEL.md#6-can-the-whole-build-run-free-nearly--with-four-traps)). Agentforce Voice in the portal's chat needs a licence a Developer Edition lacks, so this install is text chat only ([PATIENT-PORTAL.md](PATIENT-PORTAL.md#why-enhanced-chat-v2-and-not-a-chat-drawn-in-react)).
 

@@ -29,6 +29,10 @@ SAMPLE_PERSON = 'setup-sample-person.sh'
 STUB = textwrap.dedent('''\
     #!/usr/bin/env bash
     printf '%s\\n' "$(basename "$0") $* org=${SF_TARGET_ORG:-} key=${SF_INTEGRATION_JWT_KEY_FILE:-} reader=${DATA_CLOUD_READER_USER:-} user=${SF_INTEGRATION_USERNAME:-}" >> "$FAKE_STATE/calls.log"
+    # deploy-aws.sh names why it skipped the SOP index in this file, as the real one does.
+    if [ "$(basename "$0")" = deploy-aws.sh ] && [ -f "$FAKE_STATE/sop-index-skipped" ]; then
+      cp "$FAKE_STATE/sop-index-skipped" "$SOP_INDEX_SKIPPED_FILE"
+    fi
     ''')
 
 FAKE_AWS = textwrap.dedent(r'''
@@ -202,15 +206,20 @@ class InstallTest(unittest.TestCase):
         self.assertRegex(result.stdout, r'Step 8a, Slack Request URL +\(not deployed\)')
         self.assertNotIn('None', result.stdout)
 
-    def test_names_the_bedrock_hold_at_the_end_and_still_finishes(self):
-        self.state['bedrock_auth'] = 'NOT_AUTHORIZED'
+    def test_names_a_skipped_sop_index_at_the_end_and_still_finishes(self):
+        # What deploy-aws.sh writes when Bedrock refused the account: a hold,
+        # or a new account's zero quota that throttles every call.
+        skipped = os.path.join(self.state_dir, 'sop-index-skipped')
+        self._write(skipped, "Amazon Bedrock refused the Dev account's embedding calls, so it can't use Bedrock yet.\n")
         result, calls, _ = self.run_install()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.chained(calls), CHAINED)
+        self.assertIn("Bedrock refused the Dev account's embedding calls", result.stderr)
         self.assertIn('scripts/index-sops.sh Dev --force', result.stderr)
         self.assertIn('Dev is installed', result.stdout)
-        self.state['bedrock_auth'] = 'AUTHORIZED'
+        os.remove(skipped)
         result, _, _ = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('index-sops.sh', result.stderr)
 
     def test_offers_the_integration_key_file_when_it_is_there(self):
