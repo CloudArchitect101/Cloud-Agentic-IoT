@@ -81,6 +81,41 @@ else
   if [ "$DRY_RUN" = true ]; then assert_sf_org "$org" "$org_id" --dry-run; else assert_sf_org "$org" "$org_id"; fi
 fi
 
+# Scheduled Apex (the nightly Business Value snapshot, install.sh schedules
+# it) locks every class it uses: Salesforce refuses to deploy them again with
+# "This schedulable class has jobs pending or in progress" unless Setup ->
+# Deployment Settings -> "Allow deployments of components when corresponding
+# Apex jobs are pending or in progress" is on. So every deploy turns it on
+# first, on its own (in the same deploy as the classes it would come too
+# late). A setting, not data: once on it stays on, and this is a no-op.
+# Never fatal: a refusal names the Setup switch, and the deploy below says
+# which classes are locked.
+if [ "$DRY_RUN" = false ]; then
+  step "Allow deploys while Apex jobs are scheduled"
+  settings_dir=$(mktemp -d)
+  mkdir -p "$settings_dir/settings"
+  cat > "$settings_dir/settings/Deployment.settings" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<DeploymentSettings xmlns="http://soap.sforce.com/2006/04/metadata">
+    <doesSkipAsyncApexValidation>true</doesSkipAsyncApexValidation>
+</DeploymentSettings>
+XML
+  cat > "$settings_dir/package.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types><members>Deployment</members><name>Settings</name></types>
+    <version>67.0</version>
+</Package>
+XML
+  if sf project deploy start --metadata-dir "$settings_dir" --target-org "$org" --test-level NoTestRun --wait 10 > /dev/null 2>&1; then
+    echo "  deploys go ahead while Apex jobs are pending or in progress (Setup > Deployment Settings)"
+  else
+    warn "Could not turn on Allow deployments of components when corresponding Apex jobs are pending or in progress in $org. If the deploy below says a schedulable class has jobs pending, tick it in Setup > Deployment Settings and deploy again."
+  fi
+  rm -rf "$settings_dir"
+  endstep
+fi
+
 # Check-only first: every component compiles and every local Apex test passes,
 # and nothing in the org changes. On Prod a bad deploy fails here, before it
 # touches anything.
