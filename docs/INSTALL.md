@@ -159,7 +159,8 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 |---|---|
 | **Einstein Setup** | **Turn on Einstein** |
 | **Agentforce Agents** | Turn on **Agentforce** |
-| **Account Settings** | **Enable Person Accounts**. Then Profiles → your profile → Object Settings → Accounts → Record Types: make **Person Account** the default, keep Business available |
+| **Account Settings** | **Enable Person Accounts** |
+| **Profiles** → your profile → **Object Settings** → **Accounts** → **Edit** | Record Types: tick **Person Account** and make it the default, keep **Business** ticked → **Save** |
 | **Digital Experiences** → **Settings** | **Enable Digital Experiences**, then turn on **Allow using standard external profiles for self-registration, user creation, and login** |
 | **Omni-Channel Settings** | **Enable Omni-Channel** |
 | **Messaging Settings** | Turn on **Messaging** |
