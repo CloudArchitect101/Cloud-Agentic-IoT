@@ -10,7 +10,7 @@
 # print every value the remaining Setup steps ask for.
 #
 #   scripts/install.sh Dev
-#   DATA_CLOUD_READER_USER=cloud-agentic-iot-data-cloud-reader scripts/install.sh Dev
+#   SF_TARGET_ORG=my-org DATA_CLOUD_READER_USER=my-reader scripts/install.sh Dev
 #
 # It only chains the scripts that already exist, in the order docs/INSTALL.md
 # gives, so each one keeps its own guards (which account, which org, a clean
@@ -22,9 +22,15 @@
 # environment's URL and Region; what exists is never changed, and the access
 # key and role ARN stay yours to type in Setup (docs/INSTALL.md, step 7).
 #
-#   SF_TARGET_ORG             the org alias (default iot-<env>-deploy, as the others)
-#   DATA_CLOUD_READER_USER    optional: the IAM user Data Cloud reads the bucket as.
-#                             Created when missing, then named to the AWS deploy.
+#   SF_TARGET_ORG             the org alias. Default for Dev: test-cloud-agentic-iot,
+#                             the Quick Install Guide's name; else iot-<env>-deploy
+#   DATA_CLOUD_READER_USER    the IAM user Data Cloud reads the bucket as, default
+#                             cloud-agentic-iot-data-cloud-reader. Created when
+#                             missing, then named to the AWS deploy. Set it empty
+#                             (DATA_CLOUD_READER_USER=) for none.
+#   BUDGET_USD, BUDGET_EMAIL  the spend card's budget: 20 USD a month and your
+#                             Salesforce user's email unless set
+#                             (scripts/create-spend-budget.sh)
 #   SKIP_CHECK=yes            skip scripts/check.sh (the local tests)
 #   SKIP_SOP_INDEX=yes        passed on to deploy-aws.sh: skip the Bedrock SOP index. Not
 #                             needed for a new account that can't use Bedrock yet (a hold,
@@ -54,8 +60,9 @@ need aws "Install the AWS CLI - see docs/INSTALL.md, step 1."
 need sf "Install the Salesforce CLI - see docs/INSTALL.md, step 1."
 need jq "It reads the CLI's JSON output."
 cd "$REPO_ROOT"
-org="${SF_TARGET_ORG:-iot-$(tr '[:upper:]' '[:lower:]' <<< "$ENV")-deploy}"
+org=$(install_org "$ENV")
 export SF_TARGET_ORG="$org"
+DATA_CLOUD_READER_USER="${DATA_CLOUD_READER_USER-$DATA_CLOUD_READER_DEFAULT}"
 scripts="$REPO_ROOT/scripts"
 
 count() {   # count <SOQL>: how many rows, 0 when the query fails. Always one value.
@@ -302,6 +309,13 @@ EOF_APEX
 fi
 endstep
 
+# The Home page's spend card compares this month's AWS spend with the budget
+# cloud-agentic-iot-monthly: 20 USD a month unless BUDGET_USD says otherwise,
+# alerts to your Salesforce user's email unless BUDGET_EMAIL does (docs/INSTALL-GUIDE.md,
+# step 6). Once per account: a budget that exists is left as it is. Never fatal.
+"$scripts/create-spend-budget.sh" "$ENV" "$org" \
+  || warn "The spend card's budget is not there yet: fix what scripts/create-spend-budget.sh named above, then run: scripts/create-spend-budget.sh $ENV $org"
+
 # Data Cloud User lets you ask the agent for a device's history (docs/INSTALL.md,
 # step 9). Data Cloud makes the set only once its instance is set up (step 9.1),
 # so a first install gets a note; step 9 runs the same script again.
@@ -327,6 +341,12 @@ fi
 # Digital Experiences still off it says so, and it is safe to run again.
 "$scripts/setup-sample-person.sh" "$org" \
   || warn "The sample Person Account is not fully set up. Fix what scripts/setup-sample-person.sh named above, then run: scripts/setup-sample-person.sh $org"
+
+# You, the user this install deploys as, on Care_Team_Queue, so the temperature
+# alert Cases reach you (docs/INSTALL-GUIDE.md, step 6). After every deploy that
+# touches the queue (the routing flow's above). Never fatal, safe to run again.
+"$scripts/assign-care-team-queue.sh" "$org" \
+  || warn "You are not on Care_Team_Queue yet: fix what scripts/assign-care-team-queue.sh named above, then run: scripts/assign-care-team-queue.sh $org"
 
 step "Values for the Setup steps"
 out() {   # out <label> <stack dir> <output key>

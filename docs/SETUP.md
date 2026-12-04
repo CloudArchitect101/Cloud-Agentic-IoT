@@ -73,8 +73,9 @@ one the org lacks and never changes one that exists; the access key and the
 role ARN are typed in Setup (INSTALL-GUIDE.md, Stage 2).
 
 Still by hand: the permission set's assignments to people (the deploy assigns
-it to the integration user once it exists), queue members, and which boards
-are indicators (an Asset record type, Internal Device, set per board).
+it to the integration user once it exists), queue members other than the
+install's own user (`scripts/assign-care-team-queue.sh <org> <username>`), and
+which boards are indicators (an Asset record type, Internal Device, set per board).
 `Care_Team_Queue` itself ships as metadata.
 
 ---

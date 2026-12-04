@@ -227,30 +227,10 @@ Then the app: at [api.slack.com/apps](https://api.slack.com/apps) → **Create N
 **Paste into your terminal.** Once per org. It makes the integration certificate, user and External Client App, deploys AWS and Salesforce, and asks for two values as it goes (typing is hidden).
 
 ```bash
-SF_TARGET_ORG="$NAME" DATA_CLOUD_READER_USER=cloud-agentic-iot-data-cloud-reader scripts/install.sh Dev
+scripts/install.sh Dev
 ```
 
 When it asks for the **consumer key**: Setup → **External Client App Manager** → **Cloud Agentic IoT Integration** → **Settings** → **OAuth Settings** → **Edit**: tick **Enable OAuth**, Callback URL `http://localhost:1717/OauthRedirect`, scopes **Manage user data via APIs (api)** and **Perform requests at any time (refresh_token, offline_access)**, tick **Enable JWT Bearer Flow**, upload `scripts/server-integration.crt` → **Save**. Then **Consumer Key and Secret**: copy the **Consumer Key** and paste it. When it asks for the **Slack signing secret**, paste the one from step 5.
-
-Then:
-
-1. **The queue.** Setup → **Queues** → `Care_Team_Queue` → add the members who should get the temperature alert Cases.
-2. **The spend card's budget.**
-
-**Fill in first:**
-- `LIMIT='20'`: your project's monthly spend limit in US dollars, from step 2. Example: `LIMIT='50'`.
-- `EMAIL='<your email>'`: the address AWS sends the budget alerts to. Example: `EMAIL='you@example.com'`.
-
-**Paste into your terminal.** Once per AWS account. It creates the `cloud-agentic-iot-monthly` budget the Home page shows.
-
-```bash
-LIMIT='20'
-EMAIL='<your email>'
-ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-aws budgets create-budget --region us-east-1 --account-id "$ACCOUNT" \
-  --budget "{\"BudgetName\":\"cloud-agentic-iot-monthly\",\"BudgetType\":\"COST\",\"TimeUnit\":\"MONTHLY\",\"BudgetLimit\":{\"Amount\":\"$LIMIT\",\"Unit\":\"USD\"},\"Metrics\":[\"UnblendedCost\"],\"FilterExpression\":{\"Not\":{\"Dimensions\":{\"Key\":\"RECORD_TYPE\",\"Values\":[\"Credit\",\"Refund\",\"Tax\"]}}}}" \
-  --notifications-with-subscribers "[{\"Notification\":{\"NotificationType\":\"ACTUAL\",\"ComparisonOperator\":\"GREATER_THAN\",\"Threshold\":80,\"ThresholdType\":\"PERCENTAGE\"},\"Subscribers\":[{\"SubscriptionType\":\"EMAIL\",\"Address\":\"$EMAIL\"}]},{\"Notification\":{\"NotificationType\":\"FORECASTED\",\"ComparisonOperator\":\"GREATER_THAN\",\"Threshold\":100,\"ThresholdType\":\"PERCENTAGE\"},\"Subscribers\":[{\"SubscriptionType\":\"EMAIL\",\"Address\":\"$EMAIL\"}]}]"
-```
 
 **Paste into your terminal.** Once. It prints the integration username AWS signs in as: the user `scripts/install.sh` made.
 

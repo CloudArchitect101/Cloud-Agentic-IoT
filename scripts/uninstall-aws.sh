@@ -25,14 +25,15 @@
 #   5. the IAM user Data Cloud read the bucket as, when the install made one
 #      (DATA_CLOUD_READER_USER, or the patient-vitals stack's parameter), with
 #      its access keys and policies;
-#   6. every SSM parameter under /cloud-agentic-iot: the Salesforce settings,
+#   6. the budget cloud-agentic-iot-monthly that scripts/create-spend-budget.sh
+#      made, then every SSM parameter under /cloud-agentic-iot: the Salesforce settings,
 #      the org pairing, the deployed commits, and last the account's
 #      environment label.
 #
-# Kept: the cloud-agentic-iot-bootstrap-<env> stack (the GitHub deploy role
-# and the budget, made once per account by scripts/bootstrap-aws.sh for the
-# pipelines, not by the install), IoT jobs from OTA updates (no charge once
-# done), and anything not named cloud-agentic-iot.
+# Kept: the cloud-agentic-iot-bootstrap-<env> stack (the GitHub deploy role,
+# and the budget when that stack made it, once per account by
+# scripts/bootstrap-aws.sh for the pipelines, not by the install), IoT jobs
+# from OTA updates (no charge once done), and anything not named cloud-agentic-iot.
 #
 # It only touches names that begin with cloud-agentic-iot, in the account's
 # Region, in an account labelled with this environment (or not labelled at all:
@@ -107,7 +108,17 @@ if [ -z "$reader" ]; then
   reader=$(aws cloudformation describe-stacks --stack-name "$(stack_name patient-vitals "$ENV")" \
     --query "Stacks[0].Parameters[?ParameterKey=='DataCloudReaderUserName'].ParameterValue" --output text 2>/dev/null | words || true)
 fi
+[ -n "$reader" ] && [ "$reader" != None ] || reader=$DATA_CLOUD_READER_DEFAULT   # the install's default name
 if [ -n "$reader" ] && ! aws iam get-user --user-name "$reader" > /dev/null 2>&1; then reader=""; fi
+
+# The spend card's budget, unless the bootstrap stack made it (then it is kept
+# with that stack). Budgets are served from us-east-1 for every account.
+BUDGET="$PROJECT-monthly"
+budget=""
+if aws budgets describe-budget --region us-east-1 --account-id "$AWS_ACCOUNT_ID" --budget-name "$BUDGET" > /dev/null 2>&1 \
+   && ! aws cloudformation describe-stack-resource --stack-name "$BOOTSTRAP_STACK" --logical-resource-id MonthlyBudget > /dev/null 2>&1; then
+  budget=$BUDGET
+fi
 
 params=$(aws ssm get-parameters-by-path --path "/$PROJECT" --recursive --query 'Parameters[].Name' --output text | words | sort -u)
 
@@ -123,8 +134,9 @@ listed "S3 buckets, emptied, deleted" "$buckets"
 listed "CloudFormation stacks" "$stack_names"
 listed "Log groups" "$log_groups"
 listed "Data Cloud's IAM user" "$reader"
+listed "Spend budget" "$budget"
 listed "SSM parameters" "$params"
-echo "  Kept: $BOOTSTRAP_STACK (GitHub deploy role and budget), OTA job history, anything not named $PROJECT."
+echo "  Kept: $BOOTSTRAP_STACK (GitHub deploy role, and the budget when it made it), OTA job history, anything not named $PROJECT."
 endstep
 
 [ "$UNINSTALL_MODE" = plan ] && exit 0
@@ -243,7 +255,14 @@ if [ -n "$reader" ]; then
 fi
 
 # ------------------------------------------------------------------- 6
-step "6. SSM parameters"
+step "6. The spend budget and SSM parameters"
+if [ -n "$budget" ]; then
+  if aws budgets delete-budget --region us-east-1 --account-id "$AWS_ACCOUNT_ID" --budget-name "$budget"; then
+    echo "  deleted budget $budget"
+  else
+    failures=$((failures + 1))
+  fi
+fi
 # The label last: while anything else is left, a rerun still finds this
 # account labelled, and still refuses the wrong one.
 rest=$(grep -vx "$ENV_PARAM" <<< "$params" || true)

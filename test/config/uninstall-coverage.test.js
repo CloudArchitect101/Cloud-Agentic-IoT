@@ -38,6 +38,8 @@ const UNDONE_BY = {
   'setup-integration-user.sh': 'uninstall-salesforce.sh step 7 (integration user)',
   'setup-portal-agent.sh': 'uninstall-salesforce.sh step 7 (portal agent user)',
   'assign-portal-guest-user.sh': 'uninstall-salesforce.sh step 4 (permission set assignments)',
+  'assign-care-team-queue.sh': 'uninstall-salesforce.sh step 4 (Care_Team_Queue members)',
+  'create-spend-budget.sh': 'uninstall-aws.sh step 6 (the cloud-agentic-iot-monthly budget, unless the bootstrap stack owns it)',
   'assign-data-cloud-user.sh': "kept: Data Cloud User is Salesforce's own permission set",
   'setup-sample-person.sh': 'uninstall-salesforce.sh steps 4 and 5 (role, portal login, accounts)',
 };
@@ -84,6 +86,7 @@ test('the AWS calls that make something are the kinds the uninstall removes', ()
     'ssm put-parameter': 'the /cloud-agentic-iot path',
     'lambda update-function-code': 'goes with the stack',
     's3 cp': 'goes with the bucket',
+    'budgets create-budget': 'the budget cloud-agentic-iot-monthly, by name',
   };
   const found = new Set();
   for (const s of [...installChain(), 'install.sh']) {
@@ -94,10 +97,13 @@ test('the AWS calls that make something are the kinds the uninstall removes', ()
   assert.ok(found.has('iam create-user') && found.has('ssm put-parameter'), 'the scan finds the calls it should');
   const unknown = [...found].filter((c) => !(c in known));
   assert.deepStrictEqual(unknown, [], 'the install makes these in AWS: teach scripts/uninstall-aws.sh to remove them, then list them here');
+  assert.match(UNINSTALL_AWS, /aws budgets delete-budget .*--budget-name "\$budget"/);
+  assert.ok(read('scripts/create-spend-budget.sh').includes('BUDGET="$PROJECT-monthly"') && UNINSTALL_AWS.includes('BUDGET="$PROJECT-monthly"'),
+    'the install and the uninstall name the same budget');
 });
 
 test('the Salesforce records the install creates are the kinds the uninstall removes', () => {
-  const known = ['Account', 'User', 'PermissionSetAssignment', 'PermissionSetLicenseAssign'];
+  const known = ['Account', 'User', 'PermissionSetAssignment', 'PermissionSetLicenseAssign', 'GroupMember'];
   const found = new Set();
   for (const s of [...installChain(), 'install.sh']) {
     for (const m of code(`scripts/${s}`).matchAll(/--sobject\s+([A-Za-z_]+)/g)) found.add(m[1]);
@@ -106,7 +112,7 @@ test('the Salesforce records the install creates are the kinds the uninstall rem
   assert.ok(found.has('User') && found.has('Account'), 'the scan finds the records it should');
   const unknown = [...found].filter((o) => !known.includes(o));
   assert.deepStrictEqual(unknown, [], 'the install creates these records: teach scripts/uninstall-salesforce.sh to remove them, then list them here');
-  for (const kind of ['IsPortalEnabled', 'PermissionSetAssignment', 'FROM Account WHERE', 'UserRoleId']) {
+  for (const kind of ['IsPortalEnabled', 'PermissionSetAssignment', 'FROM Account WHERE', 'UserRoleId', 'FROM GroupMember WHERE']) {
     assert.ok(UNINSTALL_SF.includes(kind), `uninstall-salesforce.sh no longer handles ${kind}`);
   }
 });

@@ -3,8 +3,9 @@
     <!--
       The care team's Case queue. The agent's escalations and the
       high temperature alert rule's Cases go here (Device_Platform_Setting.Default
-      names it), and the queue indicator shows its depth. Members are added
-      per org: Setup > Queues > Care Team Queue.
+      names it), and the queue indicator shows its depth. Members are data,
+      added per org by scripts/assign-care-team-queue.sh (install.sh puts
+      the deploying user on it); no queueMembers here, so a deploy keeps them.
     -->
     <doesSendEmailToMembers>false</doesSendEmailToMembers>
     <name>Care Team Queue</name>
