@@ -4,6 +4,11 @@
 # variable .github/workflows/deploy.yml reads, and AUTO_DEPLOY. Secrets are
 # typed hidden or read from key files, never pasted into a browser or a chat.
 #
+# Test is the install test (.github/workflows/install-test.yml,
+# docs/INSTALL-GUIDE.md#install-test): it asks only for what that workflow
+# reads (the Test account's role, its Region, and the Dev Hub's sign-in), and
+# lets only the Dev branch run it.
+#
 # Run it from the repository root, after scripts/bootstrap-aws.sh, with
 # AWS_PROFILE set to that environment's account so it can read the deploy
 # role's ARN from the bootstrap stack.
@@ -60,10 +65,10 @@ echo "✓ Logged into GitHub as '$(gh auth status 2>&1 | grep "Logged in to" | s
 # 3. Get environment and ensure it exists
 echo
 echo "Which environment are you setting up?"
-options=("Dev" "Prod" "Quit")
+options=("Dev" "Prod" "Test" "Quit")
 select opt in "${options[@]}"; do
     case $opt in
-        "Dev"|"Prod")
+        "Dev"|"Prod"|"Test")
             ENV=$opt
             break
             ;;
@@ -71,7 +76,7 @@ select opt in "${options[@]}"; do
             echo "Aborted by user."
             exit 0
             ;;
-        *) echo "Invalid option $REPLY. Please choose 1, 2, or 3.";;
+        *) echo "Invalid option $REPLY. Please choose 1, 2, 3 or 4.";;
     esac
 done
 
@@ -99,10 +104,13 @@ if gh api "repos/{owner}/{repo}/environments/$ENV" "${env_args[@]}"; then
 else
     echo "Warning: could not set the environment's rules. A required reviewer on a private repository needs a paid GitHub plan; set them in Settings -> Environments -> $ENV."
 fi
-if ! gh api "repos/{owner}/{repo}/environments/$ENV/deployment-branch-policies" --jq '.branch_policies[].name' 2> /dev/null | grep -qx "$ENV"; then
-    gh api "repos/{owner}/{repo}/environments/$ENV/deployment-branch-policies" -X POST -f "name=$ENV" -f type=branch --silent \
-        && echo "✓ Only the '$ENV' branch may deploy to '$ENV'." \
-        || echo "Warning: could not add the '$ENV' branch policy. Add it in Settings -> Environments -> $ENV -> Deployment branches."
+# Test has no branch of its own: the install test runs from Dev.
+BRANCH="$ENV"
+if [[ "$ENV" == "Test" ]]; then BRANCH=Dev; fi
+if ! gh api "repos/{owner}/{repo}/environments/$ENV/deployment-branch-policies" --jq '.branch_policies[].name' 2> /dev/null | grep -qx "$BRANCH"; then
+    gh api "repos/{owner}/{repo}/environments/$ENV/deployment-branch-policies" -X POST -f "name=$BRANCH" -f type=branch --silent \
+        && echo "✓ Only the '$BRANCH' branch may use '$ENV'." \
+        || echo "Warning: could not add the '$BRANCH' branch policy. Add it in Settings -> Environments -> $ENV -> Deployment branches."
 fi
 echo
 echo "Setting up for environment: $ENV"
@@ -134,6 +142,47 @@ function set_key_secret() {
     fi
 }
 
+# read_role_arn: the bootstrap stack's DeployRoleArn, when this shell can see
+# that account (scripts/bootstrap-aws.sh made it), else empty.
+function read_role_arn() {
+    local arn=""
+    if command -v aws &> /dev/null; then
+        arn=$(aws cloudformation describe-stacks --stack-name "cloud-agentic-iot-bootstrap-$ENV" \
+            --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" --output text 2> /dev/null || true)
+        if [[ "$arn" == "None" ]]; then arn=""; fi
+    fi
+    printf '%s' "$arn"
+}
+
+if [[ "$ENV" == "Test" ]]; then
+    echo "The Dev Hub: the org the install test creates each run's scratch org from."
+    echo "  Its sign-in is a JWT, like the deploy user's: a user of the Dev Hub org,"
+    echo "  an External Client App with JWT Bearer Flow, and that app's certificate."
+    echo "  When the Dev Hub is your Dev org, the Dev deploy user's three values work."
+    ask_secret "Enter DEVHUB_CONSUMER_KEY (the Dev Hub app's Consumer Key)"
+    set_secret DEVHUB_CONSUMER_KEY "$REPLY"
+    ask "Enter DEVHUB_USERNAME (the Dev Hub user, e.g., deploy@iot-dev.example.com)" ""
+    set_secret DEVHUB_USERNAME "$REPLY"
+    set_key_secret DEVHUB_JWT_KEY "Enter path to that user's JWT private key file" "scripts/server-deploy.key"
+    ask "Enter AWS_ROLE_ARN (the Test account's bootstrap stack DeployRoleArn)" "$(read_role_arn)"
+    set_secret AWS_ROLE_ARN "$REPLY"
+    echo "---"
+    ask "Enter AWS_REGION (the Test account's Region):" "ca-central-1"
+    if [[ -n "$REPLY" ]]; then
+        gh variable set AWS_REGION --body "$REPLY" --env "$ENV"
+        echo "✓ Variable 'AWS_REGION' set."
+    fi
+    read -rp "  Also run the install test every Monday (repository variable INSTALL_TEST_WEEKLY)? [y/N] " answer
+    if [[ "$answer" == "y" || "$answer" == "Y" ]]; then
+        gh variable set INSTALL_TEST_WEEKLY --body true
+        echo "✓ The install test runs every Monday."
+    fi
+    echo
+    echo "✅ Setup complete for environment 'Test'."
+    echo "Next: Actions -> Install test -> Run workflow on 'Dev' (docs/INSTALL-GUIDE.md#install-test)."
+    exit 0
+fi
+
 echo "The deploy user (the pipeline signs in to Salesforce as it):"
 ask_secret "Enter SF_CONSUMER_KEY (from the Cloud Agentic IoT Deploy app)"
 set_secret SF_CONSUMER_KEY "$REPLY"
@@ -156,13 +205,7 @@ set_secret SLACK_SIGNING_SECRET "$REPLY"
 
 # The bootstrap stack (scripts/bootstrap-aws.sh) made the role; read its ARN
 # rather than copy it, when this shell can see that account.
-role_default=""
-if command -v aws &> /dev/null; then
-    role_default=$(aws cloudformation describe-stacks --stack-name "cloud-agentic-iot-bootstrap-$ENV" \
-        --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" --output text 2> /dev/null || true)
-    if [[ "$role_default" == "None" ]]; then role_default=""; fi
-fi
-ask "Enter AWS_ROLE_ARN (the bootstrap stack's DeployRoleArn)" "$role_default"
+ask "Enter AWS_ROLE_ARN (the bootstrap stack's DeployRoleArn)" "$(read_role_arn)"
 set_secret AWS_ROLE_ARN "$REPLY"
 
 echo "---"

@@ -31,8 +31,8 @@ in_ci && die "Never in CI: it shows an access key's secret, which would land in 
 need aws "Install the AWS CLI v2 - see docs/INSTALL.md, step 1."
 need jq "It reads the config and the CLI's JSON output."
 cd "$REPO_ROOT"
-CALLER=$(jq -r '.stacks["queue-relay"].SalesforceCallerUserName // empty' "config/$ENV.json")
-[[ "$CALLER" =~ ^[A-Za-z0-9+=,.@_-]+$ ]] || die "config/$ENV.json names no valid SalesforceCallerUserName."
+CALLER=$(jq -r '.stacks["queue-relay"].SalesforceCallerUserName // empty' "$(config_file "$ENV")")
+[[ "$CALLER" =~ ^[A-Za-z0-9+=,.@_-]+$ ]] || die "$(config_file "$ENV") names no valid SalesforceCallerUserName."
 POLICY=assume-salesforce-caller-role
 
 step "Salesforce's caller: IAM user $CALLER"

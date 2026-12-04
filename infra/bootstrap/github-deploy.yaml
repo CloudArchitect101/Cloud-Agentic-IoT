@@ -4,8 +4,8 @@ Description: >-
   provider, the github-actions-deploy role and its cloud-agentic-iot-deploy
   policy), and the cloud-agentic-iot-monthly budget the Home page shows.
 
-# Deployed by scripts/bootstrap-aws.sh <Dev|Prod> as
-# cloud-agentic-iot-bootstrap-<Dev|Prod>, by a person (iot-operator), never by
+# Deployed by scripts/bootstrap-aws.sh <Dev|Prod|Test> as
+# cloud-agentic-iot-bootstrap-<Dev|Prod|Test>, by a person (iot-operator), never by
 # the pipeline: the pipeline cannot create the role it signs in with.
 #
 # Named github-deploy.yaml, not cloudformation.yaml, so scripts/deploy-aws.sh
@@ -24,8 +24,13 @@ Description: >-
 Parameters:
   Environment:
     Type: String
-    AllowedValues: [Dev, Prod]
-    Description: The GitHub Environment the role trusts. It is also the branch and the account label.
+    AllowedValues: [Dev, Prod, Test]
+    Description: >-
+      The GitHub Environment the role trusts. It is also the account label, and
+      for Dev and Prod the branch. Test is the install test's own throwaway
+      account (.github/workflows/install-test.yml): its role may also make and
+      delete the install's IAM users, because the install test runs the whole
+      install and uninstall.
   CreateGitHubDeploy:
     Type: String
     Default: 'true'
@@ -78,6 +83,10 @@ Parameters:
 
 Conditions:
   CreateGitHub: !Equals [!Ref CreateGitHubDeploy, 'true']
+  IsInstallTest: !Equals [!Ref Environment, Test]
+  CreateInstallTest: !And
+    - !Condition CreateGitHub
+    - !Condition IsInstallTest
   UseExistingProvider: !Not [!Equals [!Ref ExistingProviderArn, '']]
   CreateProvider: !And
     - !Condition CreateGitHub
@@ -121,6 +130,12 @@ Resources:
       RoleName: github-actions-deploy
       Description: !Sub 'GitHub Actions deploys ${GitHubOwner}/${GitHubRepoName} to ${Environment} as this role, through OIDC. No access keys.'
       MaxSessionDuration: 3600
+      # Read by NoUsers below: only the install test's role is tagged true.
+      # The role cannot retag itself (iam:TagRole is allowed on
+      # cloud-agentic-iot-* roles only, and this one is github-actions-deploy).
+      Tags:
+        - Key: cloud-agentic-iot-install-test
+          Value: !If [IsInstallTest, 'true', 'false']
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -178,9 +193,13 @@ Resources:
               - cloudformation:GetTemplateSummary
             Resource: '*'
           # A role may change the stacks it deploys, never the one that made it.
+          # It may read it: scripts/uninstall-aws.sh asks whether the budget is
+          # this stack's (then it is kept), which is a read.
           - Sid: NotTheBootstrapStack
             Effect: Deny
-            Action: cloudformation:*
+            NotAction:
+              - cloudformation:DescribeStacks
+              - cloudformation:DescribeStackResource
             Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cloud-agentic-iot-bootstrap-*/*'
           # The alarm topic (infra/alarms).
           - Sid: AlarmTopic
@@ -275,8 +294,6 @@ Resources:
               - billing:*
               - budgets:ModifyBudget
               - organizations:*
-              - iam:CreateUser
-              - iam:DeleteUser
               - iam:CreateAccessKey
               - iam:CreatePolicy
               - iam:CreatePolicyVersion
@@ -284,6 +301,68 @@ Resources:
               - iam:UpdateOpenIDConnectProviderThumbprint
               - iam:AddClientIDToOpenIDConnectProvider
             Resource: '*'
+          # Users: never, except for the install test's role (tagged true
+          # above), which makes and deletes the install's two IAM users. Even
+          # there, never an access key (NoBillingNoUsers): the install in CI
+          # skips the one script that makes a key.
+          - Sid: NoUsers
+            Effect: Deny
+            Action:
+              - iam:CreateUser
+              - iam:DeleteUser
+            Resource: '*'
+            Condition:
+              StringNotEquals:
+                aws:PrincipalTag/cloud-agentic-iot-install-test: 'true'
+
+  # The install test (environment Test) runs scripts/install.sh and
+  # scripts/uninstall.sh, not only the deploy, so its role also handles the
+  # two IAM users the install makes (the Data Cloud reader, the Salesforce
+  # caller), reads the budget, and reads and deletes every parameter under
+  # /cloud-agentic-iot. Only names that start cloud-agentic-iot. Only in a
+  # Test account. test/config/install-test.test.js checks it covers every
+  # call those scripts make.
+  InstallTestPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Condition: CreateInstallTest
+    Properties:
+      ManagedPolicyName: cloud-agentic-iot-install-test
+      Description: The install test's extra rights in its own account. Users and the budget of this project only.
+      Roles:
+        - !Ref DeployRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: InstallUsers
+            Effect: Allow
+            Action:
+              - iam:GetUser
+              - iam:CreateUser
+              - iam:DeleteUser
+              - iam:TagUser
+              - iam:PutUserPolicy
+              - iam:DeleteUserPolicy
+              - iam:ListUserPolicies
+              - iam:ListAttachedUserPolicies
+              - iam:DetachUserPolicy
+              - iam:ListAccessKeys
+              - iam:DeleteAccessKey
+              - iam:DeleteLoginProfile
+              - iam:ListGroupsForUser
+              - iam:RemoveUserFromGroup
+            Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:user/cloud-agentic-iot-*'
+          - Sid: ReadTheBudget
+            Effect: Allow
+            Action: budgets:ViewBudget
+            Resource: !Sub 'arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/cloud-agentic-iot-*'
+          - Sid: AllParameters
+            Effect: Allow
+            Action:
+              - ssm:GetParametersByPath
+              - ssm:DeleteParameters
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cloud-agentic-iot'
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cloud-agentic-iot/*'
 
   # The Home page's usage card shows this month's spend against this budget
   # (lambda/queue-relay, SpendLimitBudgetName). No service filter, so it

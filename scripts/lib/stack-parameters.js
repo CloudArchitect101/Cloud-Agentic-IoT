@@ -2,7 +2,7 @@
 'use strict';
 
 /*
- * stack-parameters.js <Dev|Prod> <path/to/cloudformation.yaml>
+ * stack-parameters.js <Dev|Prod|Test> <path/to/cloudformation.yaml>
  *
  * Prints one stack's parameter overrides, one Key=Value per line, from the
  * stacks.<name> section of config/<env>.json, where <name> is the template's
@@ -35,8 +35,11 @@ function declaredParameters(templateText) {
   return names;
 }
 
+/** Test, the install test, uses Dev's file (config_file in scripts/lib/common.sh). */
+const configName = (env) => (env === 'Test' ? 'Dev' : env);
+
 function loadConfig(env) {
-  const file = path.join(REPO_ROOT, 'config', `${env}.json`);
+  const file = path.join(REPO_ROOT, 'config', `${configName(env)}.json`);
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
@@ -46,22 +49,22 @@ function overridesFor(env, templatePath) {
   const declared = new Set(declaredParameters(fs.readFileSync(templatePath, 'utf8')));
   const unknown = Object.keys(settings).filter((key) => !declared.has(key));
   if (unknown.length) {
-    throw new Error(`config/${env}.json sets ${unknown.join(', ')} for "${stack}", but ${templatePath} declares no such parameter.`);
+    throw new Error(`config/${configName(env)}.json sets ${unknown.join(', ')} for "${stack}", but ${templatePath} declares no such parameter.`);
   }
   return Object.entries(settings).map(([key, value]) => {
     if (value === null || typeof value === 'object') {
-      throw new Error(`config/${env}.json: ${stack}.${key} must be a string, number or boolean.`);
+      throw new Error(`config/${configName(env)}.json: ${stack}.${key} must be a string, number or boolean.`);
     }
     return `${key}=${value}`;
   });
 }
 
-module.exports = { declaredParameters, loadConfig, overridesFor };
+module.exports = { configName, declaredParameters, loadConfig, overridesFor };
 
 if (require.main === module) {
   const [env, templatePath] = process.argv.slice(2);
   if (!env || !templatePath) {
-    console.error('usage: stack-parameters.js <Dev|Prod> <path/to/cloudformation.yaml>');
+    console.error('usage: stack-parameters.js <Dev|Prod|Test> <path/to/cloudformation.yaml>');
     process.exit(2);
   }
   try {

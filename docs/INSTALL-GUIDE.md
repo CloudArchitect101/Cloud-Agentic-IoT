@@ -881,6 +881,7 @@ The evals need a board that is not the patient's to prove the portal agent refus
 | `fleet-interval.yml` | by hand | Changes the reading interval for a whole device type with one job |
 | `fleet-alert-temperature.yml` | by hand | Changes the alert temperature (40 C by default) for every patient monitor with one job |
 | `agent-evals.yml` | by hand | Runs the agents' Testing Center specs against an org |
+| `install-test.yml` | by hand on `Dev`, or every Monday once `INSTALL_TEST_WEEKLY` is `true` | The [install test](#install-test): the whole scripted install into a new scratch org and the Test AWS account, then the uninstall, then a check that nothing is left |
 
 **Conventions the pipelines enforce**, because each would otherwise fail at deploy time rather than when the change is written:
 
@@ -897,6 +898,50 @@ The evals need a board that is not the patient's to prove the portal agent refus
 **6. Prod.** Prod is the same sequence against the second account and org, with two human checkpoints: you approve each Prod deploy, and you promote a firmware release from the canary boards to the whole fleet once the canary behaved. The one irreversible part is moving boards: Dev certificates can't connect to Prod, so re-provisioning the fleet is batched and comes last ([MIGRATION-RUNBOOK.md](MIGRATION-RUNBOOK.md)).
 
 **7. Branch rules.** A pull request and green checks are required on both branches, so nothing reaches an environment without passing the same checks you ran on your laptop.
+
+<a id="install-test"></a>
+
+**8. Test the install on GitHub, without touching your own install.** Steps 1 to 7 deploy changes into environments you keep. The **Install test** workflow (`.github/workflows/install-test.yml`) checks something else: that `scripts/install.sh` still installs everything from nothing, and `scripts/uninstall.sh` still removes it all, so a change to either is proven before you repeat it by hand. Each side gets a throwaway target:
+
+| | Where the test installs | Why |
+|---|---|---|
+| Salesforce | A **new scratch org** on every run, made from your Dev Hub with [`config/project-scratch-def.json`](../config/project-scratch-def.json), deleted at the end (it expires after one day anyway) | Your own org is never touched. The definition file switches on, as settings, what step 3 turns on by hand |
+| AWS | A **separate AWS account, kept only for this test**, labelled `Test`. Every run starts by emptying it and ends empty | AWS has no scratch copy of an account. See below for why it can't be one of your accounts |
+
+**Why a separate AWS account.** The install's AWS names are fixed: the stacks, the `cloud-agentic-iot-monthly` budget, the `cloud-agentic-iot-salesforce-caller` and `cloud-agentic-iot-data-cloud-reader` users. In the account that holds your install, a test run would update your stacks in place, and its uninstall would then delete them, with their readings. It can't even get that far: your account is paired with your org (`/cloud-agentic-iot/salesforce/org-id`), so the deploy refuses a scratch org, and the uninstall refuses any account not labelled `Test`. The Test account must be a **regular account, not an AWS project**: a project can't hold GitHub's OIDC provider, the same reason as step 1.
+
+**What a run does**, in order: the checks, on the same commit; empty the Test account of anything an earlier failed run left; create the scratch org; `scripts/install.sh Test`, with every local Apex test (CI always runs them); `scripts/uninstall.sh Test --yes`, both sides, which tests the uninstall too; check that no stack, bucket, parameter or IAM user of the project is left; delete the scratch org. `Test` installs with `config/Dev.json`, so it checks exactly what Dev gets.
+
+**What it does not test.** Only the scripted install. The steps you do by hand in Setup or a browser stay out: step 3's switches (the definition file does them instead), the Integration app's OAuth and certificate (so the Lambdas can't sign in to the scratch org, and their settings are placeholders), step 7's key, Slack (a made-up signing secret per run, so the Slack stack still deploys), Data Cloud, the portal's chat and the MCP registry. Two parts the install makes are skipped on purpose in CI: the `AWS_IoT_Relay` credential pieces (`scripts/bootstrap-salesforce.sh` is one-time setup and refuses CI) and the Salesforce caller's access key (`scripts/create-salesforce-caller.sh` refuses CI, so no secret reaches a log). **Data Cloud can't be switched on in a scratch org** from a Developer Edition Dev Hub: Salesforce gives it only to scratch orgs of a Partner Business Org, after a Partner Support case ([Data 360 scratch orgs](https://developer.salesforce.com/docs/data/data-cloud-dev/guide/data-cloud-2gp-workflow.html)). Agentforce in a scratch org is the `Einstein1AIPlatform` feature ([Agentforce scratch orgs](https://developer.salesforce.com/docs/ai/agentforce/guide/scratch-org.html)); Salesforce documents it for Partner Business Org Dev Hubs, so whether a Developer Edition Dev Hub can create it shows on the first run ([Troubleshooting](TROUBLESHOOTING.md#install-test)).
+
+**Who is allowed what.** The Test account's role is the same `github-actions-deploy` role as Dev's and Prod's, trusting only the `Test` GitHub Environment, which only the `Dev` branch may use. Because the test runs the whole install and uninstall, not only the deploy, `bootstrap-aws.sh Test` also gives it the `cloud-agentic-iot-install-test` policy: the install's two IAM users (names starting `cloud-agentic-iot-` only), reading the budget, and clearing `/cloud-agentic-iot` parameters. It still may not make an access key, change the budget or billing, or touch the bootstrap stack. The Dev and Prod roles stay as they were: the user rights depend on a tag only a `Test` bootstrap sets. `test/config/install-test.test.js` fails when the install or the uninstall starts making a call the role isn't given.
+
+**The one-time setup.** Only you can do these, once:
+
+1. **A Dev Hub.** In a Developer Edition org you keep (your Dev org works; a 30-day trial does not, because its scratch orgs go with it): Setup → **Dev Hub** → **Enable Dev Hub**. It can't be turned off again. A Developer Edition Dev Hub has a small scratch org allowance per day and at a time; each run's summary shows what is left.
+2. **The Dev Hub's sign-in for GitHub.** A System Administrator user of the Dev Hub org with an External Client App that has **Enable JWT Bearer Flow** and your certificate, as the deploy user in step 3. If the Dev Hub is your Dev org, the Dev deploy user's consumer key, username and `scripts/server-deploy.key` are all you need.
+3. **The Test AWS account.** A new regular AWS account (for example a member account in AWS Organizations), MFA on root, and an `iot-operator` user with [`scripts/aws-project-policy.json`](../scripts/aws-project-policy.json), as in step 1. Sign in to it with its own profile, for example `aws login --profile iot-test`.
+4. **The Test account's role and budget.** Fill in first:
+   - `AWS_PROFILE='iot-test'`: the Test account's profile from item 3.
+   - `BUDGET_USD=10`: the monthly budget in US dollars. The budget stays between runs, so it watches the account even when no test runs.
+   - `BUDGET_EMAIL='you@example.com'`: who the budget emails at 80% of it.
+
+   **Paste into your terminal.** Once, from the repository folder. It labels the account `Test` and makes the OIDC provider, the role, its two policies and the budget.
+
+   ```bash
+   AWS_PROFILE='iot-test' BUDGET_USD=10 BUDGET_EMAIL='you@example.com' scripts/bootstrap-aws.sh Test
+   ```
+5. **The GitHub secrets.** **Paste into your terminal**, with the same `AWS_PROFILE`, and pick **Test**. It creates the `Test` environment, lets only the `Dev` branch use it, and asks for `DEVHUB_CONSUMER_KEY`, `DEVHUB_USERNAME`, the Dev Hub user's key file (stored base64-encoded as `DEVHUB_JWT_KEY`), `AWS_ROLE_ARN` (read from the stack) and `AWS_REGION`, and whether to run the test every Monday (`INSTALL_TEST_WEEKLY`).
+
+   ```bash
+   AWS_PROFILE='iot-test' scripts/setup-github-secrets.sh
+   ```
+6. **The first run.** GitHub → **Actions** → **Install test** → **Run workflow** on `Dev`.
+
+> [!TIP]
+> **Check before you go on.** The run is green, and its summary shows the minutes for each phase, both outcomes `success`, and the scratch orgs left today. The Test account's **CloudFormation** page lists only `cloud-agentic-iot-bootstrap-Test`.
+
+**What it measures.** Each run's summary page lists the minutes for cleaning, creating the scratch org, installing and uninstalling, each phase's result, and the Dev Hub's scratch org allowance left. The install's minutes are what a reader of step 6 waits for; a jump means a change made the install slower. The Test account's budget shows what the runs cost: scratch orgs are free, and the AWS resources live for about an hour per run, so a run should cost cents, not dollars (an estimate until the first runs; the budget shows the real number).
 
 **Cost.** Both accounts and the GitHub workflows add next to nothing at this size: the AWS side is well under a dollar a month per account for a few boards, plus CloudWatch's few dollars of logs and alarms ([COST-MODEL.md §2](COST-MODEL.md#2-aws--per-device-per-month-usd-us-east-1west-2)). Each account's budget emails before it is spent.
 

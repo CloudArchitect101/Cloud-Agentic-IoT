@@ -23,6 +23,7 @@ title: Pipelines team
 </div>
 <div class="lp-side">
 <div class="lp-box"><h4>Before you start</h4><ul><li>Two regular AWS accounts</li><li>Two Salesforce orgs</li><li>Admin on the GitHub repository</li><li>About a day</li></ul></div>
+<div class="lp-box"><h4>Test the install on GitHub</h4>Keep your own install safe: the <a href="INSTALL-GUIDE.md#install-test">install test</a> installs into a new scratch org and a separate AWS account kept only for it, then uninstalls. One-time setup: a Dev Hub, that AWS account and its GitHub secrets.</div>
 <div class="lp-box"><h4>Cutover</h4>The <a href="MIGRATION-RUNBOOK.md">Migration runbook</a> moves to Prod in phases, each with a rollback.</div>
 <div class="lp-box"><h4>Why some steps stay manual</h4>Licences, terms and credentials only an admin may handle. See <a href="DEVELOPMENT.md#what-stays-manual-and-why">Development</a>.</div>
 </div>

@@ -51,7 +51,7 @@ resolve_ota_stack() {
 # that is a config change, not a code change.
 ota_config() {   # ota_config <env> <jq path>
   local value
-  value=$(jq -ce "$2" "$REPO_ROOT/config/$1.json" 2> /dev/null) || die "config/$1.json sets no $2."
+  value=$(jq -ce "$2" "$REPO_ROOT/$(config_file "$1")" 2> /dev/null) || die "$(config_file "$1") sets no $2."
   printf '%s' "$value"
 }
 

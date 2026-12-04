@@ -14,6 +14,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EXTRA } = require('../../scripts/lib/uninstall-manifest');
+const { chainOf } = require('../helpers/iam-policy');
 
 const ROOT = path.join(__dirname, '../..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -45,29 +46,7 @@ const UNDONE_BY = {
   'setup-sample-person.sh': 'uninstall-salesforce.sh steps 4 and 5 (role, portal login, accounts)',
 };
 
-/** The scripts a script runs: "$scripts/x.sh" anywhere, or scripts/x.sh at a command's start. */
-function runs(file) {
-  const found = new Set();
-  for (const line of code(`scripts/${file}`).split('\n')) {
-    for (const m of line.matchAll(/"\$scripts\/([a-z0-9-]+\.sh)"/g)) found.add(m[1]);
-    const start = line.match(/^\s*(?:[A-Z_]+=\S+\s+)*scripts\/([a-z0-9-]+\.sh)\b/);
-    if (start) found.add(start[1]);
-  }
-  found.delete(file);
-  return found;
-}
-
-function installChain() {
-  const seen = new Set();
-  const queue = [...runs('install.sh')];
-  while (queue.length) {
-    const s = queue.shift();
-    if (seen.has(s)) continue;
-    seen.add(s);
-    queue.push(...runs(s));
-  }
-  return seen;
-}
+const installChain = () => chainOf('install.sh');
 
 test('every script the install runs says where the uninstall undoes it', () => {
   const chain = installChain();
