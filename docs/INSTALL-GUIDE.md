@@ -779,6 +779,26 @@ It asks for the folder with the downloaded files, the Thing name, the endpoint a
 
 </details>
 
+<a id="change-wifi-later"></a>
+
+**Changing a board's Wi-Fi later.** A board keeps up to three networks in NVS (see **Why the hotspot goes in second** above and [DEVICE-IDENTITY.md](DEVICE-IDENTITY.md#what-the-3-slots-actually-do)). Salesforce sends a network to a board in exactly one case: someone **edits the SSID or the passphrase on a Wi-Fi Network record**. `WiFiNetworkTrigger` then starts `WiFiCredentialPushJob`, which finds every **Provisioned** Asset with a Serial Number on that network and sends each board a `WIFI_UPDATE` command through `AWS_IoT_Relay` and the `device-command` Lambda. The board only stores the network: a known SSID gets its new passphrase in its own slot, a new SSID goes into the next free slot, and once all three are full a new SSID replaces the third. The first two never change, and nothing is erased. The board stays on the network it is using and tries the stored ones in slot order (15 seconds each) the next time it reconnects. Four things this does not do on its own:
+
+1. **It needs View Encrypted Data.** The passphrase is an Encrypted Text field. The user who saves the record needs the **View Encrypted Data** permission, or the change goes unnoticed and nothing is sent, with no error. Neither the System Administrator profile nor any permission set the install assigns grants it, so give it by hand once: Setup → **Permission Sets** → **New**, Label `View Encrypted Data`, Save → **System Permissions** → **Edit** → tick **View Encrypted Data** → **Save** → **Manage Assignments** → **Add Assignment** → your user → **Assign**. `scripts/uninstall.sh` does not know this set; delete it by hand if you start again from nothing.
+2. **Moving a provisioned Asset to another network sends nothing.** Changing the Asset's **Wi-Fi Network** field only starts provisioning for an Asset that has none yet, and creating a Wi-Fi Network record sends nothing either. For a new network, create the record with the **SSID only**, set it on each Asset, then type the **Passphrase** and save: that edit is the change that sends it to every board on the record. For an open network (no passphrase), or a single board on your desk, use the USB cable instead (below).
+3. **An offline board misses it.** The command goes out once and is not kept for a board that isn't connected. Saving the record again with the same values sends nothing, so bring that board up to date over USB (below).
+4. **Change it before the old network goes away.** A board can only receive the command over the network it is on now. A wrong passphrase doesn't cut a board off at once, because it stays on its current network; but if that network goes and no stored one works, the board waits on USB for a network (Wi-Fi recovery mode).
+
+Over USB, close any serial monitor first. Fill in first:
+
+- `<SSID>`: the network's name, exactly as on the Wi-Fi Network record, for example `ClinicGuest`.
+- `<port>`: the board's serial port, for example `/dev/cu.usbserial-0001` (`ls /dev/cu.*` lists them).
+
+```bash
+./scripts/update-wifi.sh "<SSID>" <port>
+```
+
+It asks for the passphrase without showing it, sends the network the same way, and leaves the board's identity and certificate alone.
+
 **Scale and cost.** This is the one-device-at-a-time pattern, automated: it scales to hundreds, because nothing is manual except a USB cable. AWS allows about 10 new certificates a second, so a million boards would take 28 hours of calls; at that size, **fleet provisioning by claim** replaces the bundle, with the same Things, groups and over-the-air updates ([SCALING.md](SCALING.md#provisioning-a-million-boards)). After an outage, boards reconnect with a random backoff that doubles from 1 second to 5 minutes, which asks AWS for 57 times fewer connections than retrying every second ([SCALING.md, Reconnect storms](SCALING.md#reconnect-storms)). Later firmware goes over the air: `scripts/ota.sh try Dev patient-monitor`.
 
 [Quick Install Guide, step 12](INSTALL.md#step-12) · [← 11. MCP servers](#step-11) · [Step map](#step-map) · [13. Check that it works →](#step-13)
