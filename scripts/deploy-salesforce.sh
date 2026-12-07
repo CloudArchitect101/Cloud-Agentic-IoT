@@ -157,6 +157,28 @@ deploy_flags=(--manifest "$manifest_dir/package.xml"
   --post-destructive-changes manifest/destructiveChangesPost.xml --ignore-warnings
   --target-org "$org")
 
+# Follow a deploy that runs in the org until it ends. The CLI's wait can die on
+# a dropped connection ("Metadata API request failed: fetch failed", Nov 8 and
+# Dec 7) while the deploy goes on in the org, so a failed wait asks the org
+# how the deploy really stands: still running, wait again; succeeded, carry
+# on; failed, stop (the wait has already printed what failed).
+follow_deploy() {
+  local id="$1" try status
+  for try in 1 2 3; do
+    if sf project deploy resume --job-id "$id" --wait 30; then return 0; fi
+    status=$(sf project deploy report --job-id "$id" --target-org "$org" --json 2>/dev/null \
+      | jq -r '.result.status // empty' || true)
+    case "$status" in
+      Succeeded) note "Deploy $id succeeded in the org; only the CLI's wait was cut off."; return 0 ;;
+      Pending|InProgress|Canceling|"")
+        warn "Lost track of deploy $id (status: ${status:-unknown}). It goes on in the org; waiting again ($try of 3)."
+        sleep "${FOLLOW_DEPLOY_PAUSE:-10}" ;;
+      *) die "Deploy $id ended $status in $org. Fix what it names above, then run this again." ;;
+    esac
+  done
+  die "Still could not follow deploy $id. Check it with: sf project deploy report --job-id $id --target-org $org"
+}
+
 if [ "$RUN_TESTS" = "no" ]; then
   # Fast path for iterating: one deploy, no Apex tests. Compile and metadata
   # errors still stop it, before anything changes (the deploy is atomic).
@@ -170,7 +192,11 @@ if [ "$RUN_TESTS" = "no" ]; then
     exit 0
   fi
   step "Deploy to $org, no Apex tests"
-  sf project deploy start "${deploy_flags[@]}" --test-level NoTestRun --wait 30
+  started=$(sf project deploy start "${deploy_flags[@]}" --test-level NoTestRun --async --json || true)
+  deploy_id=$(jq -r '.result.id // empty' <<< "$started" 2>/dev/null || true)
+  [ -n "$deploy_id" ] || die "Salesforce did not start the deploy: $(jq -r '.message // empty' <<< "$started" 2>/dev/null || true)"
+  note "Deploy $deploy_id"
+  follow_deploy "$deploy_id"
   endstep
 else
 # Validate once, then quick-deploy that validation: Salesforce applies the
@@ -183,7 +209,7 @@ validation=$(sf project deploy validate "${deploy_flags[@]}" \
 [ -n "$validation" ] || die "Salesforce did not start the validation."
 note "Validation $validation"
 # Readable progress and, on a failure, every component and test that failed.
-sf project deploy resume --job-id "$validation" --wait 30
+follow_deploy "$validation"
 endstep
 
 if [ "$DRY_RUN" = true ]; then
