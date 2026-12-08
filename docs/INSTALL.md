@@ -571,6 +571,10 @@ HOTSPOT='<hotspot name>'
 
 <a href="images/servo-home-corp-gauge.svg"><img src="images/servo-home-corp-gauge.svg" alt="Corp ticket gauge, front view, bell on the left. At 0 degrees, the home position, the needle points at the green CLEAR mark at the lower right; with open Cases it sweeps over the top to 180 degrees, where its hammer hits the bell" width="1000" style="width:100%;height:auto"></a>
 
+**What it looks like when it worked:** the gauge's Asset is `Online`, and its Live Status card shows Wi-Fi signal, firmware and uptime (the gauge has no sensor, so no readings).
+
+<img src="images/screenshots/install/step-12b-gauge-online.png" alt="The corp ticket gauge's Asset: Connection Online, Live Status with Wi-Fi signal, firmware 1.0.0-try.1 and uptime" width="900" style="max-width:100%;height:auto">
+
 <a id="step-12c"></a>
 
 ### 12c. Both boards: Data Cloud

@@ -360,6 +360,10 @@ Close the Case afterwards, so the gauge stops.
 > [!TIP]
 > **Check before you go on.** The script printed `CRITICAL_VITALS`, one Case with Origin **Vital Alert** opened in Care_Team_Queue, and running it again opened no second Case.
 
+**What you should see:** the script prints `CRITICAL_VITALS`.
+
+<img src="images/screenshots/try-it/scenario-09-streams-test-critical.png" alt="Terminal: streams-test.sh routes the synthetic reading and the alert dispatcher decides CRITICAL_VITALS" width="900" style="max-width:100%;height:auto">
+
 **What you should see:** one Case in Care_Team_Queue.
 
 <img src="images/screenshots/try-it/scenario-09-vital-alert-case-in-queue.png" alt="Care Team Queue list view with the one Case the script opened, priority High" width="720" style="max-width:100%;height:auto">
