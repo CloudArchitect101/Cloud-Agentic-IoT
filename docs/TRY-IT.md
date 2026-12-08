@@ -295,6 +295,10 @@ And the assistant answers "What is my temperature?" from that device's newest re
 
 <img src="images/screenshots/try-it/scenario-07-portal-chat-answer.png" alt="Patient portal chat: the assistant answers What is my temperature? from the device's newest reading" width="900" style="max-width:100%;height:auto">
 
+After you confirm the nurse request, the assistant gives the Case number it opened on Care_Team_Queue.
+
+<img src="images/screenshots/try-it/scenario-07-portal-nurse-case.png" alt="Patient portal chat: after the patient confirms, the assistant gives the nurse request's Case number" width="360" style="max-width:100%;height:auto">
+
 **Value and cost.** The KPI is chats the agent handled without a nurse, each one a nurse visit that did not happen ([BUSINESS-VALUE.md](BUSINESS-VALUE.md)). A portal member is about $10 a month, and each agent action about $0.10 ([COST-MODEL.md §7](COST-MODEL.md#7-patient-portal-react-site-enhanced-chat-and-agentforce-voice)).
 
 <a id="developer"></a>
