@@ -291,6 +291,10 @@ The portal agent sees only the signed-in patient's own device, and uses Salesfor
 
 <img src="images/screenshots/try-it/scenario-07-portal-own-device.png" alt="Patient portal My monitor page: one device, Monitor connected, live temperature and humidity" width="900" style="max-width:100%;height:auto">
 
+And the assistant answers "What is my temperature?" from that device's newest reading.
+
+<img src="images/screenshots/try-it/scenario-07-portal-chat-answer.png" alt="Patient portal chat: the assistant answers What is my temperature? from the device's newest reading" width="900" style="max-width:100%;height:auto">
+
 **Value and cost.** The KPI is chats the agent handled without a nurse, each one a nurse visit that did not happen ([BUSINESS-VALUE.md](BUSINESS-VALUE.md)). A portal member is about $10 a month, and each agent action about $0.10 ([COST-MODEL.md §7](COST-MODEL.md#7-patient-portal-react-site-enhanced-chat-and-agentforce-voice)).
 
 <a id="developer"></a>
