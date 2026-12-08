@@ -49,3 +49,14 @@ test('My Room claims a request only with the Case number the action returned', (
   const room = block('subagent my_room:');
   assert.match(room, /Never say a request was sent, or that a nurse is coming, unless \{!@actions\.request_nurse\} ran and returned a Case number/);
 });
+
+// Dec 8: the patient answered the confirmation question with "yes" and the
+// agent replied "Someone will come to help you soon" with no Case number, and
+// no Case was made. Typing "Confirm" right after did make one. My Room must
+// treat any short yes as the confirmation and run the action in that turn.
+test('My Room treats any short yes as the confirmation and runs the action in that turn', () => {
+  const room = block('subagent my_room:');
+  assert.match(room, /Any short yes to that question is a confirmation: yes, yeah, yep, ok, okay, sure, confirm/);
+  assert.match(room, /On a confirmation, run \{!@actions\.request_nurse\} in that same turn, before you write any reply/);
+  assert.match(room, /do not answer a confirmation in words alone/);
+});
