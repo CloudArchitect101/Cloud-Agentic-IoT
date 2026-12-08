@@ -239,6 +239,10 @@ Slack sends no commands to a board: that is [scenario 4](#scenario-4). If Slack 
 > [!TIP]
 > **Check before you go on.** `/patient-status` answered in the channel, visible only to you, and the agent answered your DM.
 
+**What you should see:** the agent's DM answer gives the live reading and the last saved event.
+
+<img src="images/screenshots/try-it/scenario-06-slack-agent-dm.png" alt="Slack DM: the Patient Care Agent answers with the live reading and the last saved event" width="480" style="max-width:100%;height:auto">
+
 **Value and cost.** The answer goes where the team already works. Each `/patient-status` is well under a thousandth of a cent in AWS and one Salesforce API call; the free Slack plan is enough.
 
 <a id="patient-portal"></a>
@@ -283,6 +287,10 @@ The portal agent sees only the signed-in patient's own device, and uses Salesfor
 > [!TIP]
 > **Check before you go on.** The test person signed in to the portal, which showed only their own device; the assistant answered from its newest reading, and "I need a nurse" opened a Case on Care_Team_Queue that the gauge rang for.
 
+**What you should see:** the **My monitor** page shows only the signed-in patient's own device, with live readings.
+
+<img src="images/screenshots/try-it/scenario-07-portal-own-device.png" alt="Patient portal My monitor page: one device, Monitor connected, live temperature and humidity" width="900" style="max-width:100%;height:auto">
+
 **Value and cost.** The KPI is chats the agent handled without a nurse, each one a nurse visit that did not happen ([BUSINESS-VALUE.md](BUSINESS-VALUE.md)). A portal member is about $10 a month, and each agent action about $0.10 ([COST-MODEL.md §7](COST-MODEL.md#7-patient-portal-react-site-enhanced-chat-and-agentforce-voice)).
 
 <a id="developer"></a>
@@ -323,6 +331,10 @@ scripts/ota-saga.sh status Dev PatientExternalESP32
 
 > [!TIP]
 > **Check before you go on.** `ota.sh status` shows every board `running 1.0.0-try.<n>`, and the saga's `status` ends `ACTIVE` with that `otaVersion`.
+
+**What you should see:** `ota.sh status` lists the try build's job and each board's answer (the lower half of this terminal).
+
+<img src="images/screenshots/try-it/scenario-11-alarms-and-firmware.png" alt="Terminal: ota.sh status shows the try build job COMPLETED and the board SUCCEEDED" width="900" style="max-width:100%;height:auto">
 
 **Value and cost.** The KPI is boards on the current version: every update after the first USB flash arrives over the air. A try costs one upload and one job execution per board, a fraction of a cent.
 
@@ -433,6 +445,10 @@ Each symptom found while building this, with its cause and fix: [Troubleshooting
 **What you should see:** the unplugged gauge's Asset goes `Offline`.
 
 <img src="images/screenshots/try-it/scenario-11-gauge-offline.png" alt="The corp ticket gauge's Asset: Connection Offline, last disconnect MQTT_KEEP_ALIVE_TIMEOUT" width="900" style="max-width:100%;height:auto">
+
+**What you should see:** every alarm `OK`, and `ota.sh status` lists each board's firmware.
+
+<img src="images/screenshots/try-it/scenario-11-alarms-and-firmware.png" alt="Terminal: every cloud-agentic-iot alarm OK, and ota.sh status listing the boards' firmware" width="900" style="max-width:100%;height:auto">
 
 **Value and cost.** The KPI is coverage: a silent device is a gap in monitoring, and here it shows within a minute instead of at the next manual round. Reading alarms and logs costs nothing extra; the alarms email whoever `ALARM_EMAIL` named.
 

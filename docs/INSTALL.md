@@ -336,6 +336,10 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 > [!TIP]
 > **Check before you go on.** `/patient-status` answers in the channel, and the agent answers your DM. Both show the board's live reading once you add it in step 12.
 
+**What it looks like when it worked:** `/patient-status` answers only you, with the live reading and the last saved event.
+
+<img src="images/screenshots/install/step-08-slack-patient-status.png" alt="Slack: /patient-status PatientExternalESP32 answers only you with the live reading and the last saved event" width="720" style="max-width:100%;height:auto">
+
 [← 7. Let Salesforce call AWS](#step-7) · [Step map](#step-map) · [9. Data Cloud →](#step-9) · [Why: Detailed guide, step 8](INSTALL-GUIDE.md#step-8)
 
 <a id="step-9"></a>
