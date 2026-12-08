@@ -146,6 +146,10 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 > [!TIP]
 > **Check before you go on.** Each of these prints a version at least as new as the table: `node --version`, `sf --version`, `aws --version`, `jq --version`, `uv --version`, `gh --version`. `arduino-cli core list` shows `esp32:esp32`.
 
+**What it looks like when it worked:** every tool prints a version, and `esp32:esp32` is installed.
+
+<img src="images/screenshots/install/step-01-tool-versions.png" alt="Terminal: every tool prints its version, and arduino-cli lists the esp32 core" width="560" style="max-width:100%;height:auto">
+
 [← 0. Order the parts and print the cases](#step-0) · [Step map](#step-map) · [2. Create the AWS project and the Salesforce org →](#step-2) · [Why: Detailed guide, step 1](INSTALL-GUIDE.md#step-1)
 
 <a id="step-2"></a>
@@ -177,6 +181,12 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 
 > [!TIP]
 > **Check before you go on.** Reload each Setup page in the table: every switch stays on. In the Accounts tab, **New** offers the **Person Account** record type.
+
+**What it looks like when it worked:** Einstein on, Omni-Channel enabled, Messaging on (the channel in its list comes in step 10).
+
+<img src="images/screenshots/install/step-03-einstein-on.png" alt="Einstein Setup with Turn on Einstein switched on" width="720" style="max-width:100%;height:auto">
+<img src="images/screenshots/install/step-03-omni-channel-on.png" alt="Omni-Channel Settings with Enable Omni-Channel ticked" width="720" style="max-width:100%;height:auto">
+<img src="images/screenshots/install/step-03-messaging-on.png" alt="Messaging Settings with Messaging switched on" width="720" style="max-width:100%;height:auto">
 
 [← 2. Create the AWS project and the Salesforce org](#step-2) · [Step map](#step-map) · [4. Clone and sign in →](#step-4) · [Why: Detailed guide, step 3](INSTALL-GUIDE.md#step-3)
 
@@ -211,6 +221,10 @@ sf data query --target-org "$NAME" \
 
 > [!TIP]
 > **Check before you go on.** `aws sts get-caller-identity` prints your project's account, and `sf org display --target-org "$NAME"` shows **Connected Status** `Connected`. The licence query above lists at least one Customer Community licence.
+
+**What it looks like when it worked:** the org has Customer Community licences for the portal.
+
+<img src="images/screenshots/install/step-04-community-licences.png" alt="Terminal: the licence query lists the Customer Community licences" width="720" style="max-width:100%;height:auto">
 
 [← 3. Turn on the org's features](#step-3) · [Step map](#step-map) · [5. Make the Slack app →](#step-5) · [Why: Detailed guide, step 4](INSTALL-GUIDE.md#step-4)
 
@@ -253,6 +267,10 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 > [!TIP]
 > **Check before you go on.** `scripts/install.sh` ends by showing the Salesforce caller's key for step 7 (once) and printing the values for the next steps. The App Launcher shows **Cloud Agentic IoT**, and the last command prints the integration username `scripts/install.sh` printed.
 
+**What it looks like when it worked:** the queue takes Cases, and you are its member.
+
+<img src="images/screenshots/install/step-06-queue-members.png" alt="Setup: the Care Team Queue takes Cases, with one member" width="720" style="max-width:100%;height:auto">
+
 <a id="lost-setup-values"></a>
 
 > [!NOTE]
@@ -285,6 +303,10 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 
 > [!TIP]
 > **Check before you go on.** Open the app's **Home** tab: the cost card shows this month's AWS spend against your limit, as in the [picture on Start here](START-HERE.md#what-success-looks-like).
+
+**What it looks like when it worked:** the Home tab reads this month's AWS spend from AWS.
+
+<img src="images/screenshots/install/step-07-cost-card.png" alt="Home tab: Platform cost and limits card with this month's AWS spend against the budget" width="720" style="max-width:100%;height:auto">
 
 [← 6. Deploy everything in one run](#step-6) · [Step map](#step-map) · [8. Slack →](#step-8) · [Why: Detailed guide, step 7](INSTALL-GUIDE.md#step-7)
 
@@ -347,6 +369,10 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 
 > [!TIP]
 > **Check before you go on.** Data Cloud Setup Home shows the instance set up, the data stream is deployed, and its mapping to `Room_Readings` is saved.
+
+**What it looks like when it worked:** the data stream is active (its record count grows once the boards send readings in step 12).
+
+<img src="images/screenshots/install/step-09-data-stream-active.png" alt="Data Streams list: Room_Readings from Amazon S3, last run Success, status Active, with records" width="720" style="max-width:100%;height:auto">
 
 [← 8. Slack](#step-8) · [Step map](#step-map) · [10. Patient portal with Enhanced Chat →](#step-10) · [Why: Detailed guide, step 9](INSTALL-GUIDE.md#step-9)
 
@@ -426,6 +452,10 @@ claude mcp add cloud-agentic-iot -- uvx mcp-proxy-for-aws-cli@latest "$MCP_URL" 
 
 > [!TIP]
 > **Check before you go on.** `claude mcp list` shows `cloud-agentic-iot`, `node scripts/lib/mcp-probe.js` reports both servers answering, and in Agentforce Builder both ESP32 subagents list the five actions on the active version. To try them, see [use case 5](TRY-IT.md#scenario-5).
+
+**What it looks like when it worked:** both Espressif servers are registered, active and connected.
+
+<img src="images/screenshots/install/step-11-espressif-mcp-registry.png" alt="Agentforce Registry: ESPComponentRegistry and ESPPilot, both Active and Connected" width="720" style="max-width:100%;height:auto">
 
 [← 10. Patient portal with Enhanced Chat](#step-10) · [Step map](#step-map) · [12. Add the boards →](#step-12) · [Why: Detailed guide, step 11](INSTALL-GUIDE.md#step-11)
 
@@ -575,6 +605,10 @@ When it all works, warming the monitored device to its alert temperature opens a
 
 > [!TIP]
 > **Check before you go on.** Both boards' Assets show Connection `Online` with a reading every 2 s, and the Home tab shows this month's AWS spend and the org's limits. Warming the monitored device to its alert temperature opens a Case, and the corp ticket gauge sweeps and rings its bell.
+
+**What it looks like when it worked:** the monitored device's Asset is `Online`, and its Live Status card updates every 2 s.
+
+<img src="images/screenshots/install/step-12a-monitored-device-online.png" alt="The monitored device's Asset: Connection Online, and the Live Status card with a live reading every 2 seconds" width="900" style="max-width:100%;height:auto">
 
 <div align="center" class="cta" markdown="1">
 
