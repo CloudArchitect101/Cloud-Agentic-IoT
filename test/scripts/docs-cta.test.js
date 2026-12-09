@@ -40,3 +40,18 @@ test('the button image exists and the docs site styles it to fit a phone', () =>
   assert.match(svg, /<title id="t">Test every feature/);
   assert.match(read('docs/_includes/head-custom.html'), /\.markdown-body \.cta img\{[^}]*max-width:100%/);
 });
+
+test('red arrows point at every next-step button, still for readers who ask for less motion', () => {
+  const css = read('docs/_includes/head-custom.html');
+  assert.match(css, /\.markdown-body \.cta a::before,\.markdown-body \.cta a::after\{[^}]*content:""[^}]*%23dc2626/, 'red arrow on both sides of every .cta button');
+  assert.match(css, /@media \(max-width:760px\)\{[^\n]*\.cta a::before\{[^}]*top:-56px/, 'on a phone one arrow sits above the button, pointing down');
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.markdown-body \.cta a::before,\.markdown-body \.cta a::after\{animation:none\}/);
+  // Every big button on the docs site uses the .cta block, so it gets the arrows.
+  for (const f of ['docs/index.md', 'docs/INSTALL.md', 'docs/INSTALL-GUIDE.md']) {
+    const s = read(f);
+    for (const m of s.matchAll(/\[!\[[^\]]*\]\(images\/[a-z-]+-button\.svg\)\]/g)) {
+      const before = s.slice(0, m.index);
+      assert.match(before.slice(before.lastIndexOf('<div')), /^<div align="center" class="cta" markdown="1">\n\n$/, `${f}: ${m[0].slice(0, 40)} sits in a .cta block`);
+    }
+  }
+});
