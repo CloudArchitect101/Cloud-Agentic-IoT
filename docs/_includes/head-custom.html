@@ -83,6 +83,16 @@
   .markdown-body .sw-story p{margin:8px 0 0;line-height:1.5}
   @media (max-width:760px){.markdown-body .sw-grid{grid-template-columns:1fr}}
   .markdown-body .cta img{display:block;width:560px;max-width:100%;height:auto;border:0;background:none}
+  /* Red arrows point at every next-step button (.cta): red is the complement of the teal button, so the eye finds it first. They nudge toward the button, and stand still for readers who ask for less motion. */
+  .markdown-body .cta a{position:relative}
+  .markdown-body .cta a::before,.markdown-body .cta a::after{content:"";position:absolute;top:50%;width:52px;height:52px;margin-top:-30px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M4 18h22V6l20 18-20 18V30H4z' fill='%23dc2626' stroke='%23fff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25));pointer-events:none}
+  .markdown-body .cta a::before{left:-70px;animation:cta-nudge-r 1.4s ease-in-out infinite}
+  .markdown-body .cta a::after{right:-70px;transform:scaleX(-1);animation:cta-nudge-l 1.4s ease-in-out infinite}
+  @keyframes cta-nudge-r{0%,100%{transform:translateX(0)}50%{transform:translateX(10px)}}
+  @keyframes cta-nudge-l{0%,100%{transform:scaleX(-1) translateX(0)}50%{transform:scaleX(-1) translateX(10px)}}
+  @media (max-width:760px){.markdown-body .cta{padding-top:52px}.markdown-body .cta a::after{display:none}.markdown-body .cta a::before{left:50%;top:-56px;margin:0 0 0 -24px;width:48px;height:48px;animation:cta-nudge-d 1.4s ease-in-out infinite}}
+  @keyframes cta-nudge-d{0%,100%{transform:rotate(90deg) translateX(0)}50%{transform:rotate(90deg) translateX(8px)}}
+  @media (prefers-reduced-motion:reduce){.markdown-body .cta a::before,.markdown-body .cta a::after{animation:none}}
   .markdown-body .step-done{display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600;cursor:pointer}
   @media (prefers-color-scheme: dark){.step-rail,.step-rail a{background:#0d1117;color:#e6edf3}}
 </style>
