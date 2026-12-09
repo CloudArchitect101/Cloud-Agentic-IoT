@@ -94,13 +94,20 @@ test('the Quick install reads as one straight path: no optional steps, choices o
   // charger, soldering iron, metal bell) under one Optional heading, with its own total.
   const optionalParts = '### Optional: parts you may already have';
   const optionalTotal = /^\| \| \*\*Total, optional parts\*\* \|/;
-  const allowed = (l) => l.includes(lostValues) || l === optionalParts || optionalTotal.test(l);
+  // Vitaly, Dec 9: the Bedrock request in step 2 and all of step 14 are still in
+  // progress, each marked with this one notice until they are finished.
+  const inProgress = '> **Optional, still in progress: skip this';
+  const allowed = (l) => l.includes(lostValues) || l === optionalParts || optionalTotal.test(l) || l.includes(inProgress);
   const lines = text.split('\n');
   for (const re of banned) {
     const hit = lines.findIndex((l) => re.test(l) && !allowed(l));
     assert.equal(hit, -1, `docs/INSTALL.md:${hit + 1}: ${re} - ${lines[hit] || ''}`);
   }
-  assert.equal(lines.filter((l) => /\boptional\b/i.test(l)).length, 3, 'only step 6\'s lost-values note and step 0\'s optional parts heading and total may say Optional');
+  assert.equal(lines.filter((l) => /\boptional\b/i.test(l)).length, 5, 'only step 6\'s lost-values note, step 0\'s optional parts heading and total, and the two in-progress notices (step 2 Bedrock, step 14) may say Optional');
+  const notices = lines.map((l, i) => (l.includes(inProgress) ? i : -1)).filter((i) => i >= 0).map((i) => lines.slice(0, i).join('\n').length);
+  assert.equal(notices.length, 2, 'exactly two in-progress notices');
+  assert.ok(notices[0] > text.indexOf('<a id="step-2"></a>') && notices[0] < text.indexOf('<a id="step-3"></a>'), 'the Bedrock notice sits in step 2');
+  assert.ok(notices[1] > text.indexOf('<a id="step-14"></a>'), 'the pipelines notice sits in step 14');
   assert.ok(text.indexOf(optionalParts) > text.indexOf('<a id="step-0"></a>') && text.indexOf(optionalParts) < text.indexOf('<a id="step-1"></a>'),
     'the optional parts list sits in step 0');
   assert.ok(text.indexOf(lostValues) > text.indexOf('<a id="step-6"></a>') && text.indexOf(lostValues) < text.indexOf('<a id="step-7"></a>'),

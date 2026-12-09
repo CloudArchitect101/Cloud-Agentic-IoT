@@ -157,11 +157,16 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 ## 2. Create the AWS project and the Salesforce org
 
 1. Create an AWS **project** in [AWS Settings](https://settings.aws.com) on the paid plan, and set a monthly spend limit (the lowest is $20). Keep it a plain project with its advanced features off: that is what keeps the spend limit in place. Note its Region.
-2. **Ask AWS to enable Bedrock.** Signed in to the project: [Support Center](https://support.console.aws.amazon.com/support/home#/case/create) → **Account and billing** → **Account**. Ask: "Please enable Amazon Bedrock for Titan Text Embeddings V2 in my Region for this new account." Then carry on: the install does not wait for the answer. Only the agent's SOP answers ([use case scenario 2](TRY-IT.md#scenario-2)) need Bedrock, and step 6 names the one command that turns them on once AWS has enabled it.
+2. **Ask AWS to enable Bedrock.**
+
+   > [!NOTE]
+   > **Optional, still in progress: skip this for now.** The install finishes without Bedrock.
+
+   Signed in to the project: [Support Center](https://support.console.aws.amazon.com/support/home#/case/create) → **Account and billing** → **Account**. Ask: "Please enable Amazon Bedrock for Titan Text Embeddings V2 in my Region for this new account." Then carry on: the install does not wait for the answer. Only the agent's SOP answers ([use case scenario 2](TRY-IT.md#scenario-2)) need Bedrock, and step 6 names the one command that turns them on once AWS has enabled it.
 3. Sign up for a free **Developer Edition** org at [developer.salesforce.com/signup](https://developer.salesforce.com/signup). It comes with every Salesforce licence the install uses ([the list](INSTALL-GUIDE.md#org-licences)).
 
 > [!TIP]
-> **Check before you go on.** AWS Settings shows the project with its spend limit, the Bedrock Support case is open, and you can sign in to the new Developer Edition org.
+> **Check before you go on.** AWS Settings shows the project with its spend limit, and you can sign in to the new Developer Edition org.
 
 [← 1. Install the tools](#step-1) · [Step map](#step-map) · [3. Turn on the org's features →](#step-3) · [Why: Detailed guide, step 2](INSTALL-GUIDE.md#step-2)
 
@@ -631,6 +636,9 @@ Each feature end to end, one real situation at a time, with what you should see:
 <a id="step-14"></a>
 
 ## 14. Dev and Prod pipelines
+
+> [!NOTE]
+> **Optional, still in progress: skip this step for now.** Steps 1 to 13 install the whole working system. Go on to the [use case scenarios](TRY-IT.md).
 
 Two environments, Dev and Prod, each with its own branch, GitHub Environment, regular AWS account and paid Salesforce org. Do 1 to 5 for `Dev`, then again for `Prod` with the Prod account and org (replace `dev` with `prod` in the names).
 
