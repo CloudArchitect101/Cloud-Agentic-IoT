@@ -165,12 +165,12 @@ that have no metadata, in order. Each one is also in
    It builds the React app first (`npm ci && npm run build` in the bundle),
    then validates and deploys as usual.
 5. **Messaging channel and deployment.** Turn on Omni-Channel (Omni-Channel
-   Settings) and Messaging (Messaging Settings). Then Setup > Embedded Service
-   Deployments > New Deployment > **Enhanced Chat** > Web. Name it
-   `Patient_Portal_Chat`, set the domain to the site's domain
-   (`*.my.site.com`; add a custom domain here too when it exists, and publish
-   again), and let it create the Messaging channel. Open it, choose **Switch
-   to V2**, and publish. In Messaging Settings, turn on **Allow Agentforce
+   Settings) and Messaging (Messaging Settings). Then Messaging Settings >
+   New Channel > **Enhanced Chat**. Name it `Patient_Portal_Chat` and set the
+   domain to the site's domain (`*.my.site.com`; add a custom domain to the
+   deployment too when it exists, and publish again). The channel wizard makes
+   the Embedded Service deployment of the same name. Open the deployment, choose
+   **Switch to V2**, and publish. In Messaging Settings, turn on **Allow Agentforce
    Voice calls in Enhanced Chat**, but only in an org licensed for
    Agentforce Voice. A Developer Edition shows the toggle and then refuses
    with "Organization does not have access to Voice features", and the agent

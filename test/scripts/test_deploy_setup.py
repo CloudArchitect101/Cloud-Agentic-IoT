@@ -184,10 +184,31 @@ FAKE_SF = textwrap.dedent(r'''
                 out.write(f.read())
             if os.path.exists(os.path.join(state_dir, 'settings-refused')):
                 sys.exit(1)
-        print('Deployed.')
+        if '--async' in args:
+            print(json.dumps({'status': 0, 'result': {'id': '0AfDEPLOY', 'status': 'Queued'}}))
+        else:
+            print('Deployed.')
     elif args[:3] == ['project', 'deploy', 'validate']:
         print(json.dumps({'status': 0, 'result': {'id': '0AfVALIDATION'}}))
-    elif args[:3] in (['project', 'deploy', 'resume'], ['project', 'deploy', 'quick']):
+    elif args[:3] == ['project', 'deploy', 'resume']:
+        # 'resume-drops' holds how many waits lose the connection (Dec 7:
+        # "Metadata API request failed: fetch failed" while the deploy ran on).
+        drops = os.path.join(state_dir, 'resume-drops')
+        left = int(open(drops).read()) if os.path.exists(drops) else 0
+        if left > 0:
+            with open(drops, 'w') as f:
+                f.write(str(left - 1))
+            sys.stderr.write('Error (MetadataTransferError): Metadata API request failed: fetch failed\n')
+            sys.exit(1)
+        if os.path.exists(os.path.join(state_dir, 'deploy-fails')):
+            sys.stderr.write('Component Failures [1]\n')
+            sys.exit(1)
+        print('Done.')
+    elif args[:3] == ['project', 'deploy', 'report']:
+        report = os.path.join(state_dir, 'report-status')
+        status = open(report).read().strip() if os.path.exists(report) else 'InProgress'
+        print(json.dumps({'status': 0, 'result': {'id': args[args.index('--job-id') + 1], 'status': status}}))
+    elif args[:3] == ['project', 'deploy', 'quick']:
         print('Done.')
     elif args[:2] == ['data', 'query'] and 'FROM BotDefinition' in args[args.index('--query') + 1]:
         size = 1 if os.path.exists(os.path.join(state_dir, 'agent-exists')) else 0
@@ -428,7 +449,7 @@ class DeploySalesforceGuards(SetupFixture):
         code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
         self.assertEqual(code, 0, out)
         self.assertIn('Deployment Settings', out)
-        self.assertEqual(len(self.deploys()), 1)
+        self.assertEqual([d[2] for d in self.deploys()], ['start', 'resume'])
 
     def test_a_dry_run_leaves_the_setting_alone(self):
         code, out = self.run_script('deploy-salesforce.sh', 'Dev', '--dry-run', SF_TARGET_ORG='test-org')
@@ -546,11 +567,50 @@ class DeploySalesforceGuards(SetupFixture):
         code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
         self.assertEqual(code, 0, out)
         self.assertIn('Skipping Apex tests', out)
-        (start,) = self.deploys()
-        self.assertEqual(start[2], 'start')
+        start, resume = self.deploys()
+        self.assertEqual([start[2], resume[2]], ['start', 'resume'])
+        self.assertIn('--async', start)
+        self.assertEqual(resume[resume.index('--job-id') + 1], '0AfDEPLOY')
         self.assertEqual(start[start.index('--test-level') + 1], 'NoTestRun')
         self.assertEqual(start[start.index('--post-destructive-changes') + 1], 'manifest/destructiveChangesPost.xml')
         self.assertEqual(self.value('/cloud-agentic-iot/deployed-commit/salesforce'), self.head)
+
+    # Dec 7, new org: the CLI stopped at 325/334 components with "Metadata API
+    # request failed: fetch failed", Status In Progress. The deploy ran on.
+    def drop_waits(self, count, status):
+        with open(os.path.join(self.state_dir, 'resume-drops'), 'w') as f:
+            f.write(str(count))
+        with open(os.path.join(self.state_dir, 'report-status'), 'w') as f:
+            f.write(status)
+
+    def test_a_lost_connection_waits_again_while_the_deploy_runs_on(self):
+        self.drop_waits(1, 'InProgress')
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org', FOLLOW_DEPLOY_PAUSE='0')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Lost track of deploy 0AfDEPLOY', out)
+        self.assertEqual([d[2] for d in self.deploys()], ['start', 'resume', 'report', 'resume'])
+        self.assertEqual(self.value('/cloud-agentic-iot/deployed-commit/salesforce'), self.head)
+
+    def test_a_lost_connection_after_the_deploy_succeeded_carries_on(self):
+        self.drop_waits(1, 'Succeeded')
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org', FOLLOW_DEPLOY_PAUSE='0')
+        self.assertEqual(code, 0, out)
+        self.assertEqual([d[2] for d in self.deploys()], ['start', 'resume', 'report'])
+
+    def test_a_failed_deploy_stops_and_records_nothing(self):
+        self.drop_waits(0, 'Failed')
+        open(os.path.join(self.state_dir, 'deploy-fails'), 'w').close()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org', FOLLOW_DEPLOY_PAUSE='0')
+        self.assertNotEqual(code, 0)
+        self.assertIn('ended Failed', out)
+        self.assertNotIn('/cloud-agentic-iot/deployed-commit/salesforce', self.puts())
+
+    def test_a_connection_that_keeps_dropping_names_the_report_command(self):
+        self.drop_waits(5, 'InProgress')
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org', FOLLOW_DEPLOY_PAUSE='0')
+        self.assertNotEqual(code, 0)
+        self.assertIn('sf project deploy report --job-id 0AfDEPLOY --target-org test-org', out)
+        self.assertEqual([d[2] for d in self.deploys()].count('resume'), 3)
 
     def test_a_laptop_dry_run_without_tests_validates_only(self):
         code, out = self.run_script('deploy-salesforce.sh', 'Dev', '--dry-run', SF_TARGET_ORG='test-org')
