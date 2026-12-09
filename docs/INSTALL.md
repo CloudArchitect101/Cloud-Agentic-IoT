@@ -354,7 +354,7 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 
 ## 10. Patient portal with Enhanced Chat
 
-1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat`, Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue** → **Save**. Then Setup → **Embedded Service Deployments** → **New Deployment** → **Enhanced Chat** → Web. Name `Patient_Portal_Chat`, domain = the site's `*.my.site.com` domain, Messaging channel `Patient_Portal_Chat` → **Save**. Open it → **Embedded Service Deployments** → **Switch to V2** → **Publish**.
+1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat` and domain = the site's `*.my.site.com` domain, Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue** → **Save**. Open it → **Embedded Service Deployments** → **Switch to V2** → **Publish**.
 2. **User verification.** First the chat certificate: Setup → **Certificate and Key Management** → **Create Self-Signed Certificate**: Label and Unique Name `Patient_Portal_Chat`, key size 2048, **Exportable Private Key off**. Download the `.crt`, then:
 
    **Fill in first:**
