@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="88" viewBox="0 0 56 88" role="img" aria-labelledby="t">
+  <title id="t">Red arrow pointing left, at the button</title>
+  <!-- Same red arrow as the docs site's .cta buttons (head-custom.html), for github.com, which strips page CSS. -->
+  <g transform="translate(56 16) scale(-1 1)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0 0;8 0;0 0" dur="1.4s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/>
+      <path d="M4 20h24V8l22 20-22 20V36H4z" fill="#dc2626" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

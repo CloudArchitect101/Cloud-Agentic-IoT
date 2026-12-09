@@ -55,3 +55,13 @@ test('red arrows point at every next-step button, still for readers who ask for 
     }
   }
 });
+
+test('the README Start Here button has the same red arrows, as images since github.com strips CSS', () => {
+  const readme = read('README.md');
+  assert.match(readme, /<img src="docs\/images\/cta-arrow-right\.svg" alt="" [^>]*>&nbsp;&nbsp;<a href="https:\/\/cloudarchitect101\.github\.io\/Cloud-Agentic-IoT\/"><img src="docs\/images\/start-here-button\.svg"[^>]*><\/a>&nbsp;&nbsp;<img src="docs\/images\/cta-arrow-left\.svg" alt=""/);
+  for (const d of ['right', 'left']) {
+    const svg = read(`docs/images/cta-arrow-${d}.svg`);
+    assert.match(svg, /fill="#dc2626"/, `${d} arrow is the site's red`);
+    assert.match(svg, /<animateTransform /, `${d} arrow nudges toward the button`);
+  }
+});
