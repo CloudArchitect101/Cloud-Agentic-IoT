@@ -68,7 +68,7 @@ Two ESP32 boards in 3D-printed cases, AWS IoT, Salesforce with Agentforce and Da
 <sub>The animations are renders of the real 3D models, and the Home cards show sample data. Real footage and org screenshots will replace them under the same file names.</sub>
 
 <p align="center">
-  <a href="https://cloudarchitect101.github.io/Cloud-Agentic-IoT/"><img src="docs/images/start-here-button.svg" alt="Start Here: open the guide website" width="440" height="88"></a>
+  <img src="docs/images/cta-arrow-right.svg" alt="" width="56" height="88">&nbsp;&nbsp;<a href="https://cloudarchitect101.github.io/Cloud-Agentic-IoT/"><img src="docs/images/start-here-button.svg" alt="Start Here: open the guide website" width="440" height="88"></a>&nbsp;&nbsp;<img src="docs/images/cta-arrow-left.svg" alt="" width="56" height="88">
   <br>
   <sub>Opens the guide website: pick your path (Salesforce admin, device builder, developer or pipelines) and follow it step by step.</sub>
 </p>
