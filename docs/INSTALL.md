@@ -118,8 +118,6 @@ Photo credits: [part photos](images/parts/CREDITS.md).
 > [!TIP]
 > **Check before you go on.** The parts are ordered, and you have the printed cuff, sensor lid, hub, hub lid and wiper, and the dial plate, tub, needle, mast and hanger.
 
-[Step map](#step-map) · [1. Install the tools →](#step-1) · [Why: Detailed guide, step 0](INSTALL-GUIDE.md#step-0)
-
 <a id="step-1"></a>
 
 ## 1. Install the tools
@@ -150,8 +148,6 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 
 <img src="images/screenshots/install/step-01-tool-versions.png" alt="Terminal: every tool prints its version, and arduino-cli lists the esp32 core" width="560" style="max-width:100%;height:auto">
 
-[← 0. Order the parts and print the cases](#step-0) · [Step map](#step-map) · [2. Create the AWS project and the Salesforce org →](#step-2) · [Why: Detailed guide, step 1](INSTALL-GUIDE.md#step-1)
-
 <a id="step-2"></a>
 
 ## 2. Create the AWS project and the Salesforce org
@@ -167,8 +163,6 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 
 > [!TIP]
 > **Check before you go on.** AWS Settings shows the project with its spend limit, and you can sign in to the new Developer Edition org.
-
-[← 1. Install the tools](#step-1) · [Step map](#step-map) · [3. Turn on the org's features →](#step-3) · [Why: Detailed guide, step 2](INSTALL-GUIDE.md#step-2)
 
 <a id="step-3"></a>
 
@@ -192,8 +186,6 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 <img src="images/screenshots/install/step-03-einstein-on.png" alt="Einstein Setup with Turn on Einstein switched on" width="720" style="max-width:100%;height:auto">
 <img src="images/screenshots/install/step-03-omni-channel-on.png" alt="Omni-Channel Settings with Enable Omni-Channel ticked" width="720" style="max-width:100%;height:auto">
 <img src="images/screenshots/install/step-03-messaging-on.png" alt="Messaging Settings with Messaging switched on" width="720" style="max-width:100%;height:auto">
-
-[← 2. Create the AWS project and the Salesforce org](#step-2) · [Step map](#step-map) · [4. Clone and sign in →](#step-4) · [Why: Detailed guide, step 3](INSTALL-GUIDE.md#step-3)
 
 <a id="step-4"></a>
 
@@ -231,8 +223,6 @@ sf data query --target-org "$NAME" \
 
 <img src="images/screenshots/install/step-04-community-licences.png" alt="Terminal: the licence query lists the Customer Community licences" width="720" style="max-width:100%;height:auto">
 
-[← 3. Turn on the org's features](#step-3) · [Step map](#step-map) · [5. Make the Slack app →](#step-5) · [Why: Detailed guide, step 4](INSTALL-GUIDE.md#step-4)
-
 <a id="step-5"></a>
 
 ## 5. Make the Slack app
@@ -247,8 +237,6 @@ Then the app: at [api.slack.com/apps](https://api.slack.com/apps) → **Create N
 
 > [!TIP]
 > **Check before you go on.** You have the Slack app's **Signing Secret**.
-
-[← 4. Clone and sign in](#step-4) · [Step map](#step-map) · [6. Deploy everything in one run →](#step-6) · [Why: Detailed guide, step 5](INSTALL-GUIDE.md#step-5)
 
 <a id="step-6"></a>
 
@@ -295,8 +283,6 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 > NEW_KEY=yes scripts/create-salesforce-caller.sh Dev
 > ```
 
-[← 5. Make the Slack app](#step-5) · [Step map](#step-map) · [7. Let Salesforce call AWS →](#step-7) · [Why: Detailed guide, step 6](INSTALL-GUIDE.md#step-6)
-
 <a id="step-7"></a>
 
 ## 7. Let Salesforce call AWS
@@ -312,8 +298,6 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 **What it looks like when it worked:** the Home tab reads this month's AWS spend from AWS.
 
 <img src="images/screenshots/install/step-07-cost-card.png" alt="Home tab: Platform cost and limits card with this month's AWS spend against the budget" width="720" style="max-width:100%;height:auto">
-
-[← 6. Deploy everything in one run](#step-6) · [Step map](#step-map) · [8. Slack →](#step-8) · [Why: Detailed guide, step 7](INSTALL-GUIDE.md#step-7)
 
 <a id="step-8"></a>
 
@@ -344,8 +328,6 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 **What it looks like when it worked:** `/patient-status` answers only you, with the live reading and the last saved event.
 
 <img src="images/screenshots/install/step-08-slack-patient-status.png" alt="Slack: /patient-status PatientExternalESP32 answers only you with the live reading and the last saved event" width="720" style="max-width:100%;height:auto">
-
-[← 7. Let Salesforce call AWS](#step-7) · [Step map](#step-map) · [9. Data Cloud →](#step-9) · [Why: Detailed guide, step 8](INSTALL-GUIDE.md#step-8)
 
 <a id="step-9"></a>
 
@@ -382,8 +364,6 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 **What it looks like when it worked:** the data stream is active (its record count grows once the boards send readings in step 12).
 
 <img src="images/screenshots/install/step-09-data-stream-active.png" alt="Data Streams list: Room_Readings from Amazon S3, last run Success, status Active, with records" width="720" style="max-width:100%;height:auto">
-
-[← 8. Slack](#step-8) · [Step map](#step-map) · [10. Patient portal with Enhanced Chat →](#step-10) · [Why: Detailed guide, step 9](INSTALL-GUIDE.md#step-9)
 
 <a id="step-10"></a>
 
@@ -426,8 +406,6 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 > [!TIP]
 > **Check before you go on.** `check-portal-chat.sh` printed no MISSING line.
 
-[← 9. Data Cloud](#step-9) · [Step map](#step-map) · [11. MCP servers →](#step-11) · [Why: Detailed guide, step 10](INSTALL-GUIDE.md#step-10)
-
 <a id="step-11"></a>
 
 ## 11. MCP servers
@@ -465,8 +443,6 @@ claude mcp add cloud-agentic-iot -- uvx mcp-proxy-for-aws-cli@latest "$MCP_URL" 
 **What it looks like when it worked:** both Espressif servers are registered, active and connected.
 
 <img src="images/screenshots/install/step-11-espressif-mcp-registry.png" alt="Agentforce Registry: ESPComponentRegistry and ESPPilot, both Active and Connected" width="720" style="max-width:100%;height:auto">
-
-[← 10. Patient portal with Enhanced Chat](#step-10) · [Step map](#step-map) · [12. Add the boards →](#step-12) · [Why: Detailed guide, step 11](INSTALL-GUIDE.md#step-11)
 
 <a id="step-12"></a>
 
@@ -596,8 +572,6 @@ SF_TARGET_ORG="$NAME" scripts/data-cloud-insights.sh
 > [!TIP]
 > **Check before you go on.** Within a minute or two each board's Asset shows Connection `Online` and readings on the Live Status card. Data Cloud's data stream shows a record count above 0, and `scripts/data-cloud-insights.sh` reports both insights created. The Home page's **Data Cloud value** card fills in after their first run, within an hour; until then it says **Not set up yet** or **No rows yet**.
 
-[← 11. MCP servers](#step-11) · [Step map](#step-map) · [13. Check that it works →](#step-13) · [Why: Detailed guide, step 12](INSTALL-GUIDE.md#step-12)
-
 <a id="step-13"></a>
 
 ## 13. Check that it works
@@ -630,8 +604,6 @@ When it all works, warming the monitored device to its alert temperature opens a
 </div>
 
 Each feature end to end, one real situation at a time, with what you should see: the temperature alert and its Case, both boards, the agents (SOP answers, device history), Slack, the portal, over-the-air updates and the cost. The Detailed Install Guide's [step 13](INSTALL-GUIDE.md#step-13) explains what each check proves.
-
-[← 12. Add the boards](#step-12) · [Step map](#step-map) · [14. Dev and Prod pipelines →](#step-14) · [Why: Detailed guide, step 13](INSTALL-GUIDE.md#step-13)
 
 <a id="step-14"></a>
 
@@ -766,8 +738,6 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
 [![Test every feature: After install, use case scenarios](images/test-every-feature-button.svg)](TRY-IT.md)
 
 </div>
-
-[← 13. Check that it works](#step-13) · [Step map](#step-map) · [Docs home](index.md) · [Why: Detailed guide, step 14](INSTALL-GUIDE.md#step-14)
 
 ---
 
