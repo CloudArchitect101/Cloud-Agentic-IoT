@@ -6,3 +6,14 @@ plugins:
 relative_links:
   enabled: true
   collections: false
+
+# Visitor analytics and ad tags for the Pages site (docs/_includes/analytics.html).
+# Public IDs, not secrets. Empty = that tag never loads; all empty = no cookie bar.
+# Same Google Analytics property and stream as cloudarchitect101.com, so one
+# audience covers both sites and a visit that starts on the main site keeps its source.
+analytics:
+  ga4_id: G-NLD0EVEDYN        # Google Analytics 4 measurement ID
+  google_ads_id: ""            # e.g. AW-123456789, only when running Google Ads
+  linkedin_partner_id: ""      # LinkedIn Campaign Manager > Insight Tag
+  meta_pixel_id: ""            # Meta Events Manager > data source ID
+  privacy_url: https://cloudarchitect101.com/privacy

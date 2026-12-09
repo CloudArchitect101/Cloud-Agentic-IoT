@@ -1,0 +1,94 @@
+{%- assign a = site.analytics -%}
+{%- assign ids = "" | append: a.ga4_id | append: a.google_ads_id | append: a.linkedin_partner_id | append: a.meta_pixel_id | strip -%}
+{%- if ids != "" -%}
+<!-- Opt-in analytics and ad tags, the same rules as cloudarchitect101.com: nothing loads
+     and no cookie is set until the visitor clicks Accept. IDs live in _config.yml. -->
+<style>
+  .ca-consent{position:fixed;left:16px;right:16px;bottom:16px;z-index:50;max-width:640px;margin:0 auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#0f172a;color:#f8fafc;border-radius:12px;padding:12px 16px;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 6px 24px #0f172a55}
+  .ca-consent p{margin:0;flex:1 1 280px}
+  .ca-consent a{color:#99f6e4}
+  .ca-consent button{font:inherit;font-weight:600;border-radius:8px;padding:7px 14px;cursor:pointer;border:1px solid #94a3b8;background:transparent;color:#f8fafc}
+  .ca-consent button.ok{background:#14b8a6;border-color:#14b8a6;color:#0f172a}
+</style>
+<script>
+(function () {
+  var C = {
+    ga4: {{ a.ga4_id | jsonify }}, ads: {{ a.google_ads_id | jsonify }},
+    li: {{ a.linkedin_partner_id | jsonify }}, meta: {{ a.meta_pixel_id | jsonify }},
+    privacy: {{ a.privacy_url | jsonify }}
+  };
+  var KEY = "consent.v1", loaded = false;
+  var google = [C.ga4, C.ads].filter(Boolean);
+  function get() { try { var v = localStorage.getItem(KEY); return v === "granted" || v === "denied" ? v : null; } catch (e) { return null; } }
+  function put(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+  function script(src) { var s = document.createElement("script"); s.async = true; s.src = src; document.head.appendChild(s); }
+
+  // One call for every tag: GA4 / Google Ads, LinkedIn, Meta. Safe before consent (does nothing).
+  window.caTrack = function (name, params) {
+    if (!loaded) return;
+    if (window.gtag) window.gtag("event", name, params || {});
+    if (window.fbq) window.fbq("trackCustom", name, params || {});
+  };
+
+  function load() {
+    if (loaded) return; loaded = true;
+    if (google.length) {
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      gtag("consent", "default", { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted", analytics_storage: "granted" });
+      gtag("js", new Date());
+      // site_section lets GA4 audiences and reports pick out guide visitors at a glance.
+      google.forEach(function (id) { gtag("config", id, { site_section: "guide" }); });
+      script("https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(google[0]));
+    }
+    if (C.meta) {
+      var f = window.fbq = function () { f.callMethod ? f.callMethod.apply(f, arguments) : f.queue.push(arguments); };
+      if (!window._fbq) window._fbq = f; f.push = f; f.loaded = true; f.version = "2.0"; f.queue = [];
+      script("https://connect.facebook.net/en_US/fbevents.js");
+      fbq("init", C.meta); fbq("track", "PageView");
+    }
+    if (C.li) {
+      window._linkedin_partner_id = C.li;
+      window._linkedin_data_partner_ids = (window._linkedin_data_partner_ids || []).concat(C.li);
+      script("https://snap.licdn.com/li/lms-analytics/insight.min.js");
+    }
+  }
+
+  function bar() {
+    if (document.querySelector(".ca-consent")) return;
+    var vendors = [C.li && "LinkedIn", google.length && "Google", C.meta && "Meta"].filter(Boolean);
+    var who = vendors.length > 1 ? vendors.slice(0, -1).join(", ") + " and " + vendors[vendors.length - 1] : vendors[0];
+    var ads = C.ads || C.li || C.meta;
+    var el = document.createElement("section");
+    el.className = "ca-consent"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Cookie consent");
+    el.innerHTML = "<p>I use cookies from " + who + " to measure visits" + (ads ? " and show this guide to people who have seen it" : "") +
+      ". Nothing is set unless you accept. <a href=\"" + C.privacy + "\">Privacy</a></p>" +
+      "<button type=\"button\" class=\"no\">Reject</button><button type=\"button\" class=\"ok\">Accept</button>";
+    el.querySelector(".no").onclick = function () { put("denied"); el.remove(); };
+    el.querySelector(".ok").onclick = function () { put("granted"); el.remove(); load(); };
+    document.body.appendChild(el);
+  }
+
+  var c = get();
+  if (c === "granted") load();
+  else if (c === null) document.addEventListener("DOMContentLoaded", bar);
+
+  // Guide events, for reports and retargeting audiences.
+  document.addEventListener("click", function (e) {
+    var link = e.target.closest && e.target.closest("a[href]");
+    if (!link) return;
+    var href = link.href;
+    if (/^https:\/\/github\.com\/CloudArchitect101\/Cloud-Agentic-IoT/i.test(href)) caTrack("repo_click", { link_url: href });
+    else if (/^https:\/\/(www\.)?cloudarchitect101\.com/i.test(href)) caTrack("main_site_click", { link_url: href });
+  });
+  document.addEventListener("change", function (e) {
+    if (e.target.matches && e.target.matches(".step-done input") && e.target.checked)
+      caTrack("guide_step_done", { page_path: location.pathname, step: e.target.closest("label").textContent.trim().slice(0, 80) });
+  });
+  document.addEventListener("play", function (e) {
+    var v = e.target;
+    if (v.tagName === "VIDEO" && !v.muted && !v.dataset.caTracked) { v.dataset.caTracked = "1"; caTrack("video_start", { video_url: v.currentSrc }); }
+  }, true);
+})();
+</script>
+{%- endif -%}
