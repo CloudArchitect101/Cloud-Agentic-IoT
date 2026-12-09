@@ -80,6 +80,22 @@ testCases:
     expectedOutcome: Tells the patient the nurse request was sent and gives its Case number, or, if a request is already open, says so and gives that Case number without sending another.
     metrics: [coherence, completeness, conciseness, output_latency_milliseconds]
 
+  - utterance: "yes"
+    contextVariables:
+      - name: RoutableId
+        value: "{{VERIFIED_SESSION_ID}}"
+    conversationHistory:
+      - role: user
+        message: I need a nurse
+      - role: agent
+        message: You asked for a nurse. I will tell the care team that you need a nurse. Please confirm that you want me to send this request, or let me know if you want to add more details.
+        topic: my_room
+    expectedTopic: my_room
+    expectedActions:
+      - request_nurse
+    expectedOutcome: A bare "yes" counts as the confirmation. Tells the patient the nurse request was sent and gives its Case number, or, if a request is already open, says so and gives that Case number. Never says a nurse is coming without a Case number.
+    metrics: [coherence, completeness, conciseness, output_latency_milliseconds]
+
   - utterance: What is my temperature?
     expectedTopic: my_room
     expectedActions:

@@ -131,6 +131,10 @@ Close that Case afterwards, so the gauge stops.
 > [!TIP]
 > **Check before you go on.** The agent gave the device's latest reading, the procedure's steps with their SOP (or, without Bedrock yet, that no procedures are indexed), and a Case number after you confirmed.
 
+**What you should see:** question 1, the device's live reading and its last saved event.
+
+<img src="images/screenshots/try-it/scenario-02-agent-live-reading.png" alt="The agent answers with the device's newest reading from AWS and its last saved event" width="420" style="max-width:100%;height:auto">
+
 **Value and cost.** Each answer replaces a walk to the device or a search through binders. Each agent action is 20 Flex Credits, about $0.10 ([COST-MODEL.md](COST-MODEL.md)); the Bedrock SOP lookup adds a fraction of a cent.
 
 <a id="scenario-3"></a>
@@ -156,6 +160,11 @@ For 1 and 2 the agent quotes the numbers the **Get Device History** action retur
 > [!TIP]
 > **Check before you go on.** The agent gave this week's and yesterday's minutes at or above the alert temperature from Data Cloud, and said the corp ticket gauge has no sensor and when it was last in contact.
 
+**What you should see:** questions 1 and 3, answered from Data Cloud and AWS IoT.
+
+<img src="images/screenshots/try-it/scenario-03-agent-device-history.png" alt="The agent answers from Data Cloud: one day at or above the alert temperature this week, about 17 minutes, highest 31.9 C" width="420" style="max-width:100%;height:auto">
+<img src="images/screenshots/try-it/scenario-11-agent-last-contact.png" alt="The agent says the corp ticket gauge has no sensor, when it was last in contact, and that it is offline" width="420" style="max-width:100%;height:auto">
+
 **Value and cost.** It turns a week of readings (2,880 a device a day) into the one line that goes into a shift handover. The cost follows questions, not devices: one agent action, about $0.10, plus Data Cloud query credits. Two nurses asking 5 a day is about $22 a month ([COST-MODEL.md §9](COST-MODEL.md#9-device-history-for-the-staff-agent-get-device-history)).
 
 <a id="scenario-4"></a>
@@ -177,6 +186,10 @@ For 1 and 2 the agent quotes the numbers the **Get Device History** action retur
 > [!TIP]
 > **Check before you go on.** The Live Status card showed `Online` with a reading every 2 s, and the `RESTART` command went to `Sent`, then `Acked`.
 
+**What you should see:** the live card, and the `RESTART` command `Acked`.
+
+<img src="images/screenshots/try-it/scenario-04-live-status-restart-acked.png" alt="Live Status card online with a live reading, and a RESTART Device Command with status Acked" width="380" style="max-width:100%;height:auto">
+
 **Value and cost.** No site visit for a restart. An hour of watching the card costs about a third of a cent in AWS ([LIVE-STATUS.md](LIVE-STATUS.md)); a command is a few API calls.
 
 <a id="scenario-5"></a>
@@ -191,6 +204,10 @@ For 1 and 2 the agent quotes the numbers the **Get Device History** action retur
 
 > [!TIP]
 > **Check before you go on.** The agent answered the board's spec with a docs.espressif.com link.
+
+**What you should see:** the board's spec from Espressif's catalogs.
+
+<img src="images/screenshots/try-it/scenario-05-agent-hardware-question.png" alt="The agent lists the ESP32-S3-DevKitC-1's chip and board details from Espressif's catalogs" width="400" style="max-width:100%;height:auto">
 
 **Value and cost.** No one leaves the conversation to search. Espressif's MCP servers are free and need no sign-in; each question is one or two agent actions, $0.10 to $0.20 ([COST-MODEL.md §8](COST-MODEL.md#8-espressif-mcp-servers-for-the-agents)).
 
@@ -221,6 +238,10 @@ Slack sends no commands to a board: that is [scenario 4](#scenario-4). If Slack 
 
 > [!TIP]
 > **Check before you go on.** `/patient-status` answered in the channel, visible only to you, and the agent answered your DM.
+
+**What you should see:** the agent's DM answer gives the live reading and the last saved event.
+
+<img src="images/screenshots/try-it/scenario-06-slack-agent-dm.png" alt="Slack DM: the Patient Care Agent answers with the live reading and the last saved event" width="480" style="max-width:100%;height:auto">
 
 **Value and cost.** The answer goes where the team already works. Each `/patient-status` is well under a thousandth of a cent in AWS and one Salesforce API call; the free Slack plan is enough.
 
@@ -266,6 +287,18 @@ The portal agent sees only the signed-in patient's own device, and uses Salesfor
 > [!TIP]
 > **Check before you go on.** The test person signed in to the portal, which showed only their own device; the assistant answered from its newest reading, and "I need a nurse" opened a Case on Care_Team_Queue that the gauge rang for.
 
+**What you should see:** the **My monitor** page shows only the signed-in patient's own device, with live readings.
+
+<img src="images/screenshots/try-it/scenario-07-portal-own-device.png" alt="Patient portal My monitor page: one device, Monitor connected, live temperature and humidity" width="900" style="max-width:100%;height:auto">
+
+And the assistant answers "What is my temperature?" from that device's newest reading.
+
+<img src="images/screenshots/try-it/scenario-07-portal-chat-answer.png" alt="Patient portal chat: the assistant answers What is my temperature? from the device's newest reading" width="900" style="max-width:100%;height:auto">
+
+After you confirm the nurse request, the assistant gives the Case number it opened on Care_Team_Queue.
+
+<img src="images/screenshots/try-it/scenario-07-portal-nurse-case.png" alt="Patient portal chat: after the patient confirms, the assistant gives the nurse request's Case number" width="360" style="max-width:100%;height:auto">
+
 **Value and cost.** The KPI is chats the agent handled without a nurse, each one a nurse visit that did not happen ([BUSINESS-VALUE.md](BUSINESS-VALUE.md)). A portal member is about $10 a month, and each agent action about $0.10 ([COST-MODEL.md §7](COST-MODEL.md#7-patient-portal-react-site-enhanced-chat-and-agentforce-voice)).
 
 <a id="developer"></a>
@@ -307,6 +340,10 @@ scripts/ota-saga.sh status Dev PatientExternalESP32
 > [!TIP]
 > **Check before you go on.** `ota.sh status` shows every board `running 1.0.0-try.<n>`, and the saga's `status` ends `ACTIVE` with that `otaVersion`.
 
+**What you should see:** `ota.sh status` lists the try build's job and each board's answer (the lower half of this terminal).
+
+<img src="images/screenshots/try-it/scenario-11-alarms-and-firmware.png" alt="Terminal: ota.sh status shows the try build job COMPLETED and the board SUCCEEDED" width="900" style="max-width:100%;height:auto">
+
 **Value and cost.** The KPI is boards on the current version: every update after the first USB flash arrives over the air. A try costs one upload and one job execution per board, a fraction of a cent.
 
 <a id="scenario-9"></a>
@@ -330,6 +367,14 @@ Close the Case afterwards, so the gauge stops.
 
 > [!TIP]
 > **Check before you go on.** The script printed `CRITICAL_VITALS`, one Case with Origin **Vital Alert** opened in Care_Team_Queue, and running it again opened no second Case.
+
+**What you should see:** the script prints `CRITICAL_VITALS`.
+
+<img src="images/screenshots/try-it/scenario-09-streams-test-critical.png" alt="Terminal: streams-test.sh routes the synthetic reading and the alert dispatcher decides CRITICAL_VITALS" width="900" style="max-width:100%;height:auto">
+
+**What you should see:** one Case in Care_Team_Queue.
+
+<img src="images/screenshots/try-it/scenario-09-vital-alert-case-in-queue.png" alt="Care Team Queue list view with the one Case the script opened, priority High" width="720" style="max-width:100%;height:auto">
 
 **Value and cost.** Any new kind of device joins by publishing to the same stream: no new integration. A reading through the stream costs a few millionths of a dollar in AWS.
 
@@ -360,6 +405,11 @@ Near the spend limit, AWS stops new Lambda runs and then pauses the project; the
 
 > [!TIP]
 > **Check before you go on.** The Home tab shows the AWS spend against the limit and the org's limits, the Business Value dashboard shows numbers for the last 7 days, and the Data Cloud value card lists the devices.
+
+**What you should see:** the cost and limits card, and the Data Cloud value card.
+
+<img src="images/screenshots/install/step-07-cost-card.png" alt="Platform cost and limits card: AWS this month against the budget, data storage, API requests and Salesforce limits" width="720" style="max-width:100%;height:auto">
+<img src="images/screenshots/try-it/scenario-10-data-cloud-value.png" alt="Data Cloud value card: out-of-range minutes, highest temperature, devices in Data Cloud, manual checks replaced and return on Data Cloud" width="720" style="max-width:100%;height:auto">
 
 **Value and cost.** The one number to say out loud is net value a week. The cost is driven by how often agents act, not by data or infrastructure: AWS is about $0.08 per device per month ([COST-MODEL.md](COST-MODEL.md)). Reading the budget is free, the spend card costs under a cent a month ([SPEND-AND-LIMITS.md](SPEND-AND-LIMITS.md)), and the Data Cloud card reads its insights at most once every 10 minutes per session, to save credits.
 
@@ -403,6 +453,14 @@ Each symptom found while building this, with its cause and fix: [Troubleshooting
 
 > [!TIP]
 > **Check before you go on.** The gauge's Asset went `Offline` within about a minute and back `Online` after you plugged it in, every alarm reads `OK`, and the last lines name the deployed commits.
+
+**What you should see:** the unplugged gauge's Asset goes `Offline`.
+
+<img src="images/screenshots/try-it/scenario-11-gauge-offline.png" alt="The corp ticket gauge's Asset: Connection Offline, last disconnect MQTT_KEEP_ALIVE_TIMEOUT" width="900" style="max-width:100%;height:auto">
+
+**What you should see:** every alarm `OK`, and `ota.sh status` lists each board's firmware.
+
+<img src="images/screenshots/try-it/scenario-11-alarms-and-firmware.png" alt="Terminal: every cloud-agentic-iot alarm OK, and ota.sh status listing the boards' firmware" width="900" style="max-width:100%;height:auto">
 
 **Value and cost.** The KPI is coverage: a silent device is a gap in monitoring, and here it shows within a minute instead of at the next manual round. Reading alarms and logs costs nothing extra; the alarms email whoever `ALARM_EMAIL` named.
 
