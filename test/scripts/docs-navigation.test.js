@@ -69,7 +69,9 @@ test('every docs page links back to the docs home', () => {
   assert.deepEqual(missing, []);
 });
 
-test('every Quick install step has its anchor, a step map row and Previous / Next links', () => {
+// Dec 9 (Vitaly): the per-step lines "Step map · 1. Install the tools → · Why: Detailed guide, step 0"
+// are gone from the Quick Install Guide; the step rail and the step map table move between steps.
+test('every Quick install step has its anchor and a step map row, and no per-step nav line', () => {
   const s = read('docs/INSTALL.md');
   const steps = [...s.matchAll(/^## (\d+)\. /gm)].map((m) => Number(m[1]));
   assert.ok(steps.length >= 10, 'the Quick install has its numbered steps');
@@ -77,8 +79,9 @@ test('every Quick install step has its anchor, a step map row and Previous / Nex
   for (const n of steps) {
     assert.match(s, new RegExp(`<a id="step-${n}"></a>\\s*\\n## ${n}\\. `), `step ${n} anchor sits right above its heading`);
     assert.match(s, new RegExp(`^\\| \\[${n}\\]\\(#step-${n}\\) \\|`, 'm'), `step ${n} has a step map row`);
-    if (n < Math.max(...steps)) assert.ok(s.includes(`](#step-${n + 1})`), `step ${n} links on to step ${n + 1}`);
   }
+  assert.doesNotMatch(s, /\[Step map\]\(#step-map\) ·/, 'a per-step nav line is back in the Quick Install Guide');
+  assert.doesNotMatch(s, /\[Why: Detailed guide, step \d+\]/, 'a per-step "Why: Detailed guide" link is back in the Quick Install Guide');
 });
 
 test('every audience path is linked from Start here and the docs home', () => {

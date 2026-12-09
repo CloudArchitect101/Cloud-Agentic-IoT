@@ -125,6 +125,20 @@
     if (!/^[a-z]+:/i.test(h) && /\.md(#|$)/.test(h)) a.setAttribute("href", h.replace(/\.md(#|$)/, "$1"));
   }
 
+  // Links that leave this site (Amazon parts, AWS and Salesforce docs, GitHub) open in a
+  // new tab, so the reader keeps their place in the guide. Links within the site stay in
+  // the same tab. Our own cloudarchitect101.com keeps the referrer, so its analytics see
+  // the visit came from these docs; every other site gets none.
+  const linkTarget = (href, here) => {
+    let u; try { u = new URL(href, here); } catch (e) { return null; }
+    if (!/^https?:$/.test(u.protocol) || u.hostname === new URL(here).hostname) return null;
+    return /(^|\.)cloudarchitect101\.com$/.test(u.hostname) ? "noopener" : "noopener noreferrer";
+  };
+  for (const a of document.querySelectorAll("a[href]")) {
+    const rel = linkTarget(a.getAttribute("href"), location.href);
+    if (rel) { a.target = "_blank"; a.rel = rel; }
+  }
+
   // GitHub callouts: > [!NOTE] and > [!WARNING].
   for (const q of body.querySelectorAll("blockquote")) {
     const p = q.querySelector("p");
