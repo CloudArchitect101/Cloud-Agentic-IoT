@@ -1,23 +1,24 @@
 /*
  * PiiMaskingService.cls
  *
- * Masks personally identifiable information before text is sent to an LLM, and
- * restores it in the response.
+ * Masks personally identifiable information in free text before an agent
+ * action hands it to the agent.
  *
- * The restore half is what makes this usable. Masking alone produces an agent
- * that answers "Please contact [PERSON_1] at [EMAIL_1]", which is safe and
- * useless. Holding the mapping in memory for the duration of the request lets
- * the user see real values while the model never does.
+ * This runs at the action boundary, not at the model. The Einstein Trust Layer
+ * masks a prompt on its way to the LLM and puts the real values back in the
+ * answer, so the person, the transcript and the logs still see them. Masking
+ * here means the agent never holds the value at all, whatever the org's Trust
+ * Layer settings are. There is no restore: nothing here sends text to a model
+ * itself, and the Trust Layer already restores for the agent.
  *
- * Demonstrates: PII handling, data governance, audit trail, compliance in a
- * regulated industry.
+ * Demonstrates: PII handling, data governance, compliance in a regulated
+ * industry.
  */
 public with sharing class PiiMaskingService {
 
     public class MaskResult {
         public String maskedText;
-        public Map<String, String> tokenToOriginal;
-        public Integer maskedCount { get { return tokenToOriginal.size(); } }
+        public Integer maskedCount = 0;
     }
 
     // Ordering matters: email must run before phone, or the digits inside an
@@ -40,8 +41,6 @@ public with sharing class PiiMaskingService {
      */
     public static MaskResult mask(String input) {
         MaskResult result = new MaskResult();
-        result.tokenToOriginal = new Map<String, String>();
-
         if (String.isBlank(input)) {
             result.maskedText = input;
             return result;
@@ -63,7 +62,6 @@ public with sharing class PiiMaskingService {
                     token = '[' + LABELS[i] + '_' + counter + ']';
                     counter++;
                     originalToToken.put(found, token);
-                    result.tokenToOriginal.put(token, found);
                 }
                 rebuilt.add(working.substring(last, m.start()));
                 rebuilt.add(token);
@@ -74,22 +72,7 @@ public with sharing class PiiMaskingService {
         }
 
         result.maskedText = working;
+        result.maskedCount = originalToToken.size();
         return result;
-    }
-
-    /**
-     * Restores original values in an LLM response. Only tokens issued during
-     * this request are restored — a model that hallucinates [EMAIL_9] gets
-     * nothing back rather than someone else's address.
-     */
-    public static String unmask(String modelOutput, Map<String, String> tokenToOriginal) {
-        if (String.isBlank(modelOutput) || tokenToOriginal == null) {
-            return modelOutput;
-        }
-        String restored = modelOutput;
-        for (String token : tokenToOriginal.keySet()) {
-            restored = restored.replace(token, tokenToOriginal.get(token));
-        }
-        return restored;
     }
 }

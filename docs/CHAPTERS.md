@@ -241,19 +241,18 @@ A saga that is still waiting when its attempts run out (20 looks, one a minute) 
 
 ## 10 · Einstein Trust Layer — PII Masking & Audit
 
-Masking personally identifiable information before text reaches an LLM, and restoring it in the response — so the user sees real values and the model never does.
+Masking personally identifiable information at the agent's action boundary, so an email or phone number someone typed never enters the agent's conversation at all.
 
-**The restore half is the point.** Masking alone is easy and produces an agent that says *"Please contact [PERSON_1] at [EMAIL_1]"* — perfectly safe, completely useless. The token→original map is held in memory for the life of the request, so the response is rehydrated before the user sees it. The model is never in the loop for the real values.
+**Why this exists next to the Einstein Trust Layer.** The Trust Layer masks a prompt on its way to the LLM and restores the real values in the answer. That protects the model, but the person, the transcript and the logs still see the values. Masking in the actions means the agent never holds them, so it can't show, log or repeat them, which matters most on the patient portal. It also works the same in every org, whatever the Trust Layer's masking settings are, and unit tests cover the rules. There is no restore step here on purpose: nothing in this project sends text to a model from Apex, and for the agent the Trust Layer already restores.
 
-Three details that matter:
+Two details that matter:
 
 - **A repeated value gets the same token.** If `a@b.com` appears twice, both become `[EMAIL_1]`. The model can still reason that these are the same person without knowing who. Issuing two tokens would break coreference and degrade the answer.
-- **Only tokens actually issued get restored.** A model that hallucinates `[EMAIL_9]` gets nothing back. Blindly restoring anything token-shaped is how one patient's address ends up in another patient's summary — the failure mode worth designing against, and there is a test for it.
 - **Pattern order is load-bearing.** Email runs before phone, because the digits inside an address like `a1234@x.com` would otherwise be partly consumed by the phone pattern.
 
-**Key files:** `classes/PiiMaskingService.cls` (+ test — six cases including the hallucinated-token one), `classes/DeviceReadingsAgentAction.cls`, `classes/ProcedureSearchAgentAction.cls`
+**Key files:** `classes/PiiMaskingService.cls` (+ test), `classes/DeviceReadingsAgentAction.cls`, `classes/ProcedureSearchAgentAction.cls`, `classes/PatientDeviceService.cls`
 
-**Where it is wired:** on the way into the model, in the agent's actions. Every free-text value an action hands the Patient Care Agent goes through `mask` first: the device's name and last disconnect reason in Get Device Readings (people type the name, and an email or phone number typed there reaches the model as `[EMAIL_1]` or `[PHONE_1]`), and every SOP passage in Find Procedure, after AWS has masked it with the same patterns. The rest of what the actions return is numbers, times and fixed wording. What the nurse types to the agent is not masked by this code: the conversation itself goes through the platform's own Einstein Trust Layer. `unmask` is there for a caller that sends text to a model itself and shows the answer to a person; none does yet.
+**Where it is wired:** in the agents' actions. Every free-text value an action hands an agent goes through `mask` first: the device's name and last disconnect reason in Get Device Readings, the device name in the patient's device answers and the portal (`PatientDeviceService`), and every SOP passage in Find Procedure, after AWS has masked it with the same patterns. The rest of what the actions return is numbers, times and fixed wording. What the nurse types to the agent is not masked by this code: the conversation itself goes through the platform's own Einstein Trust Layer.
 
 ## 11 · Agentforce Guardrails
 
