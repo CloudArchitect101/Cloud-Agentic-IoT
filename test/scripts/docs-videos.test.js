@@ -72,6 +72,7 @@ test('the docs home shows the project video right before the Start the install b
   const v = s.indexOf('/embed/0R4VqK1_ddo"');
   const b = s.indexOf('images/start-install-button.svg');
   assert.ok(v > 0 && b > v, 'video above the button');
+  assert.match(s, /<div class="yt-video yt-wide"><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/0R4VqK1_ddo"/, 'the home video spans the text width');
   assert.match(s.slice(v, b), /<\/div>\n\n<div align="center" class="cta" markdown="1">\n\n\[!\[Start the install/);
 });
 
@@ -79,4 +80,5 @@ test('the docs site sizes the videos 16:9 and to fit a phone', () => {
   const css = read('docs/_includes/head-custom.html');
   assert.match(css, /\.yt-video\{width:100%;max-width:720px;aspect-ratio:16\/9/);
   assert.match(css, /\.yt-video iframe\{width:100%;height:100%/);
+  assert.match(css, /\.yt-video\.yt-wide\{max-width:none\}/);
 });
