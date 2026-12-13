@@ -92,7 +92,11 @@ Where a store does not sell the same listing, its link goes to the closest match
 
 Photo credits: [part photos](images/parts/CREDITS.md).
 
+<a id="print-the-cases"></a>
+
 ### Print the cases
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/Y2WRp0v3C2Q" title="Video: 3D printing the corp ticket gauge" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 <img src="images/parts/printed-cuff.jpg" alt="Printed monitored device: arm cuff with the hub" width="240"> <img src="images/parts/printed-gauge.jpg" alt="Printed corp ticket gauge with the bell" width="240">
 

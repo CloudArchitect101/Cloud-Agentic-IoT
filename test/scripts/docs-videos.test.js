@@ -18,6 +18,7 @@ const embed = (id) => new RegExp(`^<div class="yt-video"><iframe src="https://ww
 
 const VIDEOS = [
   ['INSTALL#step-0', '4pQy2ARIRy0'],
+  ['INSTALL#print-the-cases', 'Y2WRp0v3C2Q'],
   ['INSTALL#step-1', 'Si_RDJNxHgk'],
   ['INSTALL#step-2', '4E9d1aGfHG8'],
   ['INSTALL#step-3', 'T_1KZQuNBJY'],
