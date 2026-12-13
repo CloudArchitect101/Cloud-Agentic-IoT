@@ -118,7 +118,10 @@ test('every plain HTML page in docs has the same top menu as the Markdown pages'
   }
 });
 
-test('the theme footer "This site is open source. Improve this page" stays hidden', () => {
-  assert.match(read('docs/_includes/head-custom.html'), /\.markdown-body > \.footer\{display:none !important\}/);
-  assert.ok(!/Improve this page/.test(read('docs/process/index.html')));
+test('every page ends with "This site is open source. Improve this page"', () => {
+  // Markdown pages get it from the Primer theme; nothing may hide it.
+  assert.doesNotMatch(read('docs/_includes/head-custom.html'), /\.footer\{[^}]*display:\s*none/);
+  // Plain HTML pages carry it themselves, with an edit link to their own file.
+  const html = read('docs/process/index.html');
+  assert.match(html, /This site is open source\. <a href="https:\/\/github\.com\/CloudArchitect101\/Cloud-Agentic-IoT\/edit\/Dev\/docs\/process\/index\.html"[^>]*>Improve this page<\/a>\./);
 });

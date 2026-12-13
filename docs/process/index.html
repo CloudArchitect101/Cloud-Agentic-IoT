@@ -55,6 +55,8 @@ a{color:var(--accent)}
 .site-nav .gh svg{width:16px;height:16px;fill:currentColor;display:inline}
 .site-nav .hire{margin-left:auto;background:#0f766e;color:#fff;border-radius:999px;padding:6px 14px;font-weight:600}
 .site-nav .hire:hover{background:#115e59;text-decoration:none}
+.site-footer{margin-top:40px;padding-top:12px;border-top:1px solid var(--line);text-align:right;color:var(--muted);font-size:14px}
+.site-footer a{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -79,6 +81,8 @@ a{color:var(--accent)}
 <path class="edge" d="M270 253.0 H238" marker-end="url(#arrow)"/><path class="eh e6" d="M270 253.0 H238" marker-end="url(#arrowon)"/></svg>
 <div class="panel" aria-live="polite"><div><span class="k" id="num"></span></div><p id="cap"></p><div>In the repo: <code><a id="where" target="_blank" rel="noopener"></a></code></div></div>
 <div class="bar"><button id="prev">&larr; Prev</button><button id="next">Next &rarr;</button><button id="play">&#9654; Play</button><div class="dots" id="dots"></div></div>
+<!-- The same footer the Primer theme puts on every Markdown page. -->
+<div class="site-footer">This site is open source. <a href="https://github.com/CloudArchitect101/Cloud-Agentic-IoT/edit/Dev/docs/process/index.html" target="_blank" rel="noopener noreferrer">Improve this page</a>.</div>
 </main>
 <script>
 const STEPS = [{"title": "ESP32 board", "caption": "The board reads 41 C. Its own motor starts turning within about 5 s, decided on the board, so it works offline too.", "where": "firmware/patient-monitor/"}, {"title": "AWS IoT Core", "caption": "The reading goes to AWS IoT Core over mutual TLS, with a certificate that lives only on the board.", "where": "firmware/libraries/CloudAgenticDevice/"}, {"title": "patient-vitals", "caption": "The patient-vitals Lambda stores every reading in DynamoDB and S3, and flags the one that crossed 40 C.", "where": "lambda/patient-vitals/"}, {"title": "Salesforce Case", "caption": "Salesforce saves the flagged reading and opens one Case for the device in the care team's queue.", "where": "force-app/main/default/classes/RoomTemperatureCaseService.cls"}, {"title": "Ward board", "caption": "The queue depth goes back to AWS over a SigV4-signed call, and the ward board starts spinning.", "where": "lambda/queue-relay/"}, {"title": "Patient Care Agent", "caption": "A nurse asks the Patient Care Agent what the device reports. It reads the device through its actions.", "where": "force-app/main/default/aiAuthoringBundles/"}, {"title": "SOP search", "caption": "Asked what to do, the agent finds the ward procedure with Bedrock embeddings and cites its SOP ID.", "where": "lambda/procedure-search/"}, {"title": "Escalate + measure", "caption": "After the nurse confirms, the agent escalates. The Business Value dashboard measures response time and cost.", "where": "force-app/main/default/dashboards/"}];
