@@ -96,3 +96,24 @@ test('every audience path is linked from Start here; the docs home explains each
 test('Start here is linked from the README', () => {
   assert.ok(read('README.md').includes('](docs/START-HERE.md)'));
 });
+
+test('every plain HTML page in docs has the same top menu as the Markdown pages', () => {
+  const head = read('docs/_includes/head-custom.html');
+  const list = head.match(/nav\.innerHTML = (\[\[.*?\]\])/)[1];
+  const entries = [...list.matchAll(/\["([^"]+)", "([^"]*)"\]/g)].map(([, t, h]) => `<a href="/Cloud-Agentic-IoT/${h}">${t}</a>`);
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) return e.name.startsWith('_') ? [] : walk(p);
+    return e.name.endsWith('.html') ? [p] : [];
+  });
+  const pages = walk(path.join(ROOT, 'docs')).filter((p) => /<html/i.test(fs.readFileSync(p, 'utf8')));
+  assert.ok(pages.length > 0, 'no plain HTML pages found');
+  for (const p of pages) {
+    const s = fs.readFileSync(p, 'utf8');
+    const nav = (s.match(/<nav class="site-nav">([\s\S]*?)<\/nav>/) || [])[1];
+    assert.ok(nav, `${path.relative(ROOT, p)} has no top menu`);
+    const links = nav.match(/<a href="\/Cloud-Agentic-IoT\/[^"]*">[^<]+<\/a>/g) || [];
+    assert.deepEqual(links, entries, `${path.relative(ROOT, p)} menu differs from head-custom.html`);
+    assert.ok(nav.includes('class="gh"') && nav.includes('class="hire"'), `${path.relative(ROOT, p)} menu lacks GitHub or Hire Me Now`);
+  }
+});
