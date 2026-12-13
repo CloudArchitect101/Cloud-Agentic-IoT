@@ -117,3 +117,8 @@ test('every plain HTML page in docs has the same top menu as the Markdown pages'
     assert.ok(nav.includes('class="gh"') && nav.includes('class="hire"'), `${path.relative(ROOT, p)} menu lacks GitHub or Hire Me Now`);
   }
 });
+
+test('the theme footer "This site is open source. Improve this page" stays hidden', () => {
+  assert.match(read('docs/_includes/head-custom.html'), /\.markdown-body > \.footer\{display:none !important\}/);
+  assert.ok(!/Improve this page/.test(read('docs/process/index.html')));
+});
