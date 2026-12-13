@@ -2,7 +2,7 @@
 
 // Dec 13 (Vitaly): every Quick Install step (0 to 13) and every use case scenario (1 to 11)
 // has its YouTube video embedded right under its heading, and the docs home shows the project
-// video as its walkthrough, where the coming-soon note was. Each video's YouTube description links
+// video right before the Start the install button. Each video's YouTube description links
 // back to the same anchor (INSTALL#step-N, TRY-IT#scenario-N), so an anchor that moves or a
 // video that is swapped must change here too.
 
@@ -65,13 +65,13 @@ test('each video is embedded once across the docs', () => {
   for (const [, id] of VIDEOS) assert.equal(all.split(`/embed/${id}"`).length - 1, 1, id);
 });
 
-test('the docs home shows the project video as its walkthrough, between the paths and What you get', () => {
+test('the docs home shows the project video right before the Start the install button', () => {
   const s = read('docs/index.md');
   assert.doesNotMatch(s, /coming soon/i);
   const v = s.indexOf('/embed/0R4VqK1_ddo"');
-  const paths = s.indexOf('Step through the process');
-  const next = s.indexOf('## What you get at the end');
-  assert.ok(paths > 0 && v > paths && next > v, 'video between Pick your path and What you get');
+  const b = s.indexOf('images/start-install-button.svg');
+  assert.ok(v > 0 && b > v, 'video above the button');
+  assert.match(s.slice(v, b), /<\/div>\n\n<div align="center" class="cta" markdown="1">\n\n\[!\[Start the install/);
 });
 
 test('the docs site sizes the videos 16:9 and to fit a phone', () => {
