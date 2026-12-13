@@ -17,16 +17,6 @@
 
 @keyframes cap{0%,12.49%{opacity:1}12.50%,100%{opacity:0}}
 .c,.hi,.eh{animation:cap 24s linear infinite}
-
-@media (prefers-color-scheme: dark){
-.bg{fill:#0d1117;stroke:#30363d}
-.node rect{fill:#161b22;stroke:#6e7681}
-.node text,.cap{fill:#e6edf3}
-.node .s,.node .num,.title{fill:#9198a1}
-.edge{stroke:#6e7681}#arrow path{fill:#6e7681}
-.node .hi{fill:#4493f8;fill-opacity:.18;stroke:#4493f8}.cap .k{fill:#4493f8}
-.eh{stroke:#4493f8}#arrowon path{fill:#4493f8}
-}
 .n0 .hi,.c0{animation-delay:-24s}
 .e0{animation-delay:-21s}
 .n1 .hi,.c1{animation-delay:-21s}
