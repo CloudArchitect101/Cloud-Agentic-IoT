@@ -62,8 +62,7 @@ Two ESP32 boards in 3D-printed cases, AWS IoT, Salesforce with Agentforce and Da
 
 Not sure? **[Start here](START-HERE.md)** compares the paths. Only want to see it work first? **[Step through the process](process/)**, no install needed.
 
-> [!NOTE]
-> **Video walkthrough: coming soon.** A short video showing the end result and where each part lives in the repository.
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/0R4VqK1_ddo" title="Video: Salesforce and AWS IoT integration project with ESP32" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 ## What you get at the end
 
