@@ -84,15 +84,15 @@ test('every Quick install step has its anchor and a step map row, and no per-ste
   assert.doesNotMatch(s, /\[Why: Detailed guide, step \d+\]/, 'a per-step "Why: Detailed guide" link is back in the Quick Install Guide');
 });
 
-test('every audience path is linked from Start here and the docs home', () => {
+test('every audience path is linked from Start here; the docs home explains each role without separate paths', () => {
   for (const p of ['ADMIN', 'DEVICE', 'DEVELOPER', 'PIPELINES']) {
     assert.ok(fs.existsSync(path.join(ROOT, `docs/PATH-${p}.md`)), `docs/PATH-${p}.md exists`);
     assert.ok(read('docs/START-HERE.md').includes(`href="PATH-${p}.md"`), `Start here links PATH-${p}`);
-    assert.ok(read('docs/index.md').includes(`href="PATH-${p}.md"`), `the docs home links PATH-${p}`);
+    assert.ok(!read('docs/index.md').includes(`PATH-${p}.md`), `the docs home links PATH-${p}, but everyone follows the same install`);
   }
+  assert.ok(read('docs/index.md').includes('](INSTALL.md)'), 'the docs home points every role to the Quick Install Guide');
 });
 
-test('Start here is linked from the README and the docs home', () => {
+test('Start here is linked from the README', () => {
   assert.ok(read('README.md').includes('](docs/START-HERE.md)'));
-  assert.ok(read('docs/index.md').includes('](START-HERE.md)'));
 });
