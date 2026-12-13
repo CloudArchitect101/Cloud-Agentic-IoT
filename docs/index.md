@@ -53,16 +53,18 @@ Two ESP32 boards in 3D-printed cases, AWS IoT, Salesforce with Agentforce and Da
 
 </div>
 
-## Who are you? Pick your path
+## Who is it for? What each person gets
+
+Everyone follows the same [Quick Install Guide](INSTALL.md), in the same order. Here is what each role takes away from it.
 
 <div class="lp-cards">
-<div class="lp-card"><img src="images/icons/admin.svg" alt=""><h3>Clinic Salesforce admin</h3><p>Turn it on in a free org: Setup clicks you know, copy-paste for the rest, and a check after every step.</p><a class="lp-go" href="PATH-ADMIN.md">Admin path →</a><p class="lp-meta">About 2 hours · no code to write</p></div>
-<div class="lp-card"><img src="images/icons/hardware.svg" alt=""><h3>Device builder</h3><p>Parts, wiring, firmware, the device's own certificate, and printable cases for your own board.</p><a class="lp-go" href="PATH-DEVICE.md">Device path →</a><p class="lp-meta">About 20 minutes per board</p></div>
-<div class="lp-card"><img src="images/icons/developer.svg" alt=""><h3>Developer</h3><p>Deploy AWS and Salesforce in one run from your laptop, then read the code behind each part.</p><a class="lp-go" href="PATH-DEVELOPER.md">Developer path →</a><p class="lp-meta">About 2 hours</p></div>
-<div class="lp-card"><img src="images/icons/pipelines.svg" alt=""><h3>Pipelines team</h3><p>Separate Dev and Prod accounts and orgs, deployed by GitHub Actions with an approval for Prod.</p><a class="lp-go" href="PATH-PIPELINES.md">Pipelines path →</a><p class="lp-meta">About a day</p></div>
+<div class="lp-card"><img src="images/icons/admin.svg" alt=""><h3>Clinic Salesforce admin</h3><p>A working alert flow in your own org: a temperature alert becomes a Case in the care team queue, and the agent answers staff in Salesforce, Slack and the portal. You build it with Setup clicks you know and copy-paste commands, with a check after every step.</p><p class="lp-meta">No code to write</p></div>
+<div class="lp-card"><img src="images/icons/hardware.svg" alt=""><h3>Device builder</h3><p>Your own ESP32 board reporting live to Salesforce: a status card, remote commands and over-the-air updates, each board with its own certificate. Parts list, wiring and printable cases are included.</p><p class="lp-meta">About 20 minutes per board</p></div>
+<div class="lp-card"><img src="images/icons/developer.svg" alt=""><h3>Developer</h3><p>One run deploys AWS and Salesforce from your laptop, with tests. Then you read and reuse the code behind each part: IoT rules, Lambdas, Apex, Agentforce agents and the portal.</p><p class="lp-meta">Code you can reuse</p></div>
+<div class="lp-card"><img src="images/icons/pipelines.svg" alt=""><h3>Pipelines team</h3><p>Separate Dev and Prod, deployed by GitHub Actions with an approval before Prod, and AWS spend and org limits on the Home tab, so every release is measured by cost and limits.</p><p class="lp-meta">Ready for real use</p></div>
 </div>
 
-Not sure? **[Start here](START-HERE.md)** compares the paths. Only want to see it work first? **[Step through the process](process/)**, no install needed.
+Only want to see it work first? **[Step through the process](process/)**, no install needed.
 
 ## What you get at the end
 

@@ -70,7 +70,7 @@ Two ESP32 boards in 3D-printed cases, AWS IoT, Salesforce with Agentforce and Da
 <p align="center">
   <img src="docs/images/cta-arrow-right.svg" alt="" width="56" height="88">&nbsp;&nbsp;<a href="https://cloudarchitect101.github.io/Cloud-Agentic-IoT/"><img src="docs/images/start-here-button.svg" alt="Start Here: open the guide website" width="440" height="88"></a>&nbsp;&nbsp;<img src="docs/images/cta-arrow-left.svg" alt="" width="56" height="88">
   <br>
-  <sub>Opens the guide website: pick your path (Salesforce admin, device builder, developer or pipelines) and follow it step by step.</sub>
+  <sub>Opens the guide website: see what each role gets (Salesforce admin, device builder, developer, pipelines team), then follow the one Quick Install Guide step by step.</sub>
 </p>
 
 ## What it does
