@@ -45,6 +45,8 @@ Two ESP32 boards in 3D-printed cases, AWS IoT, Salesforce with Agentforce and Da
 
 <p class="sw-note">The animations are renders of the real 3D models, and the Home cards show sample data. Real footage and org screenshots will replace them under the same file names.</p>
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/0R4VqK1_ddo" title="Video: Salesforce and AWS IoT integration project with ESP32" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 <div align="center" class="cta" markdown="1">
 
 [![Start the install: open the Quick Install Guide](images/start-install-button.svg)](INSTALL.md)

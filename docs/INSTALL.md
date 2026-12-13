@@ -57,6 +57,8 @@ Every feature, from a fresh clone to a working system, in order: copy each block
 
 ## 0. Order the parts and print the cases
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/4pQy2ARIRy0" title="Video: 0. Order the parts and print the cases" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 Do this first: the parts take a few days to arrive, and step 12 puts them in the cases.
 
 ### Parts for both devices
@@ -122,6 +124,8 @@ Photo credits: [part photos](images/parts/CREDITS.md).
 
 ## 1. Install the tools
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/Si_RDJNxHgk" title="Video: 1. Install the tools" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 | Tool | Version | Install (macOS) | For |
 |---|---|---|---|
 | Node.js | 22+ | `brew install node` | everything |
@@ -152,6 +156,8 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 
 ## 2. Create the AWS project and the Salesforce org
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/4E9d1aGfHG8" title="Video: 2. Create the AWS project and the Salesforce org" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 1. Create an AWS **project** in [AWS Settings](https://settings.aws.com) on the paid plan, and set a monthly spend limit (the lowest is $20). Keep it a plain project with its advanced features off: that is what keeps the spend limit in place. Note its Region.
 2. **Ask AWS to enable Bedrock.**
 
@@ -167,6 +173,8 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 <a id="step-3"></a>
 
 ## 3. Turn on the org's features
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/T_1KZQuNBJY" title="Video: 3. Turn on the org's features" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 | Setup page | Do |
 |---|---|
@@ -190,6 +198,8 @@ On Linux or Windows, the same tools: [SETUP.md §0](SETUP.md#0-prerequisites--in
 <a id="step-4"></a>
 
 ## 4. Clone and sign in
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/UZy03ByRako" title="Video: 4. Clone and sign in" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 This guide calls your AWS profile and org alias `test-cloud-agentic-iot`, for simplicity, so every block pastes as it is. Any name works (letters, digits and `-`): change it here and in the [resume lines](#resume).
 
@@ -227,6 +237,8 @@ sf data query --target-org "$NAME" \
 
 ## 5. Make the Slack app
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/NfwSMtH2Ibw" title="Video: 5. Make the Slack app" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 First a free Slack workspace of your own:
 
 1. Go to [slack.com/get-started#/createnew](https://slack.com/get-started#/createnew), enter your email, and type the code Slack emails you.
@@ -241,6 +253,8 @@ Then the app: at [api.slack.com/apps](https://api.slack.com/apps) → **Create N
 <a id="step-6"></a>
 
 ## 6. Deploy everything in one run
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/DjQiZxcGnj4" title="Video: 6. Deploy everything in one run" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 **Paste into your terminal.** Once per org. It makes the integration certificate, user and External Client App, deploys AWS and Salesforce, and asks for two values as it goes (typing is hidden).
 
@@ -287,6 +301,8 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 
 ## 7. Let Salesforce call AWS
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/fzVSDVH6Kr4" title="Video: 7. Let Salesforce call AWS" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 **Type the key and the role into the external credential.** Setup → **Named Credentials** → **External Credentials** → `AWS_IoT_Relay_Credential`:
 
 1. **Edit**: type the **STS Access Key** and **STS Access Secret** that step 6 showed under **Step 7b: type these into Salesforce now**, then **Save**.
@@ -302,6 +318,8 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 <a id="step-8"></a>
 
 ## 8. Slack
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/W0BWjobKbYk" title="Video: 8. Slack" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 `PatientExternalESP32` is the name you give the monitored device in step 12.
 
@@ -332,6 +350,8 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 <a id="step-9"></a>
 
 ## 9. Data Cloud
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/xbKlKILhB3A" title="Video: 9. Data Cloud" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 1. **Data Cloud instance.** Setup → Quick Find **Data Cloud Setup** → **Data Cloud Setup Home** → **Set Up Your Data Cloud Instance** → **Get Started**. Wait until every automated step on that page shows done; do 2 meanwhile.
 2. **Its key**, typed into the connection in step 3 and nowhere else.
@@ -368,6 +388,8 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 <a id="step-10"></a>
 
 ## 10. Patient portal with Enhanced Chat
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/RMd9iYyNDhk" title="Video: 10. Patient portal with Enhanced Chat" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 1. **Chat deployment.** First the channel: Setup → **Messaging Settings** → **New Channel** → **Enhanced Chat**. Name `Patient_Portal_Chat` and domain = the site's `*.my.site.com` domain, Routing Type **Omni-Flow**, Flow `Route_Patient_Portal_Chat`, Fallback Queue **Care Team Queue** → **Save**. Open it → **Embedded Service Deployments** → **Switch to V2** → **Publish**.
 2. **User verification.** First the chat certificate: Setup → **Certificate and Key Management** → **Create Self-Signed Certificate**: Label and Unique Name `Patient_Portal_Chat`, key size 2048, **Exportable Private Key off**. Download the `.crt`, then:
@@ -410,6 +432,8 @@ aws lambda get-function-configuration --function-name cloud-agentic-iot-salesfor
 
 ## 11. MCP servers
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/JcTRw2BV62k" title="Video: 11. MCP servers" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 **a. Our MCP server in Claude Code**
 
 **Fill in first:**
@@ -447,6 +471,8 @@ claude mcp add cloud-agentic-iot -- uvx mcp-proxy-for-aws-cli@latest "$MCP_URL" 
 <a id="step-12"></a>
 
 ## 12. Add the boards
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/SxiB8siqmh0" title="Video: 12. Add the boards" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 Two different devices, each with its own ESP32: first the monitored device, then the corp ticket gauge, then 12c once for both.
 
@@ -575,6 +601,8 @@ SF_TARGET_ORG="$NAME" scripts/data-cloud-insights.sh
 <a id="step-13"></a>
 
 ## 13. Check that it works
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/w-FoKuumpkI" title="Video: 13. Check that it works" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 When it all works, warming the monitored device to its alert temperature opens a Case (40 C by default; the [use case scenarios](TRY-IT.md#demo-alert-temperature) set 30 C for the arm with one command), and the corp ticket gauge sweeps and rings its bell:
 

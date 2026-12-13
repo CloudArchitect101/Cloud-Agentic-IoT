@@ -64,6 +64,8 @@ Anyone near the monitored device or the corp ticket gauge.
 
 ### 1. A monitored device runs hot and the team is alerted
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/gX1avzLdugs" title="Video: 1. A monitored device runs hot and the team is alerted" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 **Situation.** Whatever the device measures gets warm: a patient's arm, a fridge whose door was left open. The people near the device and the care team both need to know, without anyone watching a screen.
 
 **Do.**
@@ -109,6 +111,8 @@ A nurse or technician in the Cloud Agentic IoT app and the Patient Care Agent.
 
 ### 2. A nurse asks the agent about a device
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/jaAHIQniaug" title="Video: 2. A nurse asks the agent about a device" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 **Situation.** A nurse wants to know what a monitored device reports, and what the ward's procedure says to do, without opening any records.
 
 **Do.** Open the **Patient Care Agent** from the Lightning header (the install published it and gave you `Patient_Care_Agent`). Ask, one at a time:
@@ -141,6 +145,8 @@ Close that Case afterwards, so the gauge stops.
 
 ### 3. A nurse asks whether a device ran hot this week
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/GbrlBiRJgsM" title="Video: 3. A nurse asks whether a device ran hot this week" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 **Situation.** A device is hot today. Is that a one-off, or has it been running hot all week? The answer decides between escalating now and rechecking the device first.
 
 **Do.** In the Patient Care Agent, ask:
@@ -171,6 +177,8 @@ For 1 and 2 the agent quotes the numbers the **Get Device History** action retur
 
 ### 4. A technician restarts a board from Salesforce
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/YE9M22w7B5E" title="Video: 4. A technician restarts a board from Salesforce" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 **Situation.** A device looks stuck. A technician checks it live and restarts it, without going to it.
 
 **Do.**
@@ -195,6 +203,8 @@ For 1 and 2 the agent quotes the numbers the **Get Device History** action retur
 <a id="scenario-5"></a>
 
 ### 5. A technician asks a hardware question
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/JK5H84zZXlc" title="Video: 5. A technician asks a hardware question" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 **Situation.** A technician needs a fact about the hardware, for example to choose a replacement board.
 
@@ -221,6 +231,8 @@ Anyone on the team, from the Slack workspace.
 <a id="ask-the-ward-from-slack"></a>
 
 ### 6. The team asks from Slack
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/1bA5S9cghJ8" title="Video: 6. The team asks from Slack" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 **Situation.** Someone on the team is in Slack, not Salesforce, and wants a device's status.
 
@@ -254,6 +266,8 @@ The test patient, signed in to the patient portal.
 <a id="scenario-7"></a>
 
 ### 7. A patient checks their own device in the portal
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/XLpujzMANMM" title="Video: 7. A patient checks their own device in the portal" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 **Situation.** A patient wants to know what their device reads, and to call a nurse, from home.
 
@@ -312,6 +326,8 @@ Whoever changes the firmware or adds a new kind of device, from the terminal.
 
 ### 8. A new firmware build reaches the boards over the air
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/-GlBjgrrbAw" title="Video: 8. A new firmware build reaches the boards over the air" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 **Situation.** A developer changes the firmware. Every board must get it without a USB cable, and a failed update must undo itself.
 
 **Do.** First the build from your working copy to every board, then one board through the saga, which undoes each step if a later one fails.
@@ -351,6 +367,8 @@ scripts/ota-saga.sh status Dev PatientExternalESP32
 
 ### 9. A wearable reports critical readings
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/jujfQb1GVw0" title="Video: 9. A wearable reports critical readings" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 **Situation.** A wearable that sends heart rate and oxygen saturation reports a critical combination. The boards here send only temperature and humidity, so this sends one synthetic reading down the same event stream a wearable would use (chapter 02: EventBridge to Salesforce Platform Events).
 
 **Do.**
@@ -389,6 +407,8 @@ Whoever pays for the platform and answers for its value, reading the dashboards 
 
 ### 10. The business owner reads what it is worth and what it costs
 
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/z8Ti36LKbXQ" title="Video: 10. The business owner reads what it is worth and what it costs" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+
 **Situation.** The owner wants to know what the platform costs this month, how close it is to its limits, and whether it pays for itself.
 
 **Do.** Open the Cloud Agentic IoT app's **Home** tab and reload it. The install gave you `Business_Value_Viewer` and scheduled the nightly snapshot (01:00), so the dashboard shows the newest one.
@@ -422,6 +442,8 @@ Whoever keeps it running and finds out why something behaves oddly, in the app a
 <a id="scenario-11"></a>
 
 ### 11. A device goes quiet and the sysadmin finds out why
+
+<div class="yt-video"><iframe src="https://www.youtube-nocookie.com/embed/HDnw-FWdjUQ" title="Video: 11. A device goes quiet and the sysadmin finds out why" loading="lazy" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
 
 **Situation.** A device stops reporting. Is it the device, its Wi-Fi, AWS or Salesforce? The sysadmin works outward from the device to the first hop that went quiet.
 
