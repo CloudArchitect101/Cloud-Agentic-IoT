@@ -125,3 +125,13 @@ test('every page ends with "This site is open source. Improve this page"', () =>
   const html = read('docs/process/index.html');
   assert.match(html, /This site is open source\. <a href="https:\/\/github\.com\/CloudArchitect101\/Cloud-Agentic-IoT\/edit\/Dev\/docs\/process\/index\.html"[^>]*>Improve this page<\/a>\./);
 });
+
+test('the docs site is light only: no dark-mode styles on any page or picture', () => {
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(d, e.name);
+    return e.isDirectory() ? walk(p) : /\.(html|md|css|svg)$/.test(e.name) ? [p] : [];
+  });
+  for (const p of [...walk(path.join(ROOT, 'docs')), path.join(ROOT, 'scripts/render-process-flow.py')]) {
+    assert.doesNotMatch(fs.readFileSync(p, 'utf8'), /prefers-color-scheme:\s*dark|color-scheme:\s*light dark/, `${path.relative(ROOT, p)} has dark-mode styles`);
+  }
+});
