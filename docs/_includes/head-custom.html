@@ -24,7 +24,9 @@
   .step-rail a.done{background:#1a7f37;border-color:#1a7f37;color:#fff}
   .step-rail a.cur{border-color:#0969da;box-shadow:0 0 0 3px #0969da40}
   .step-rail .count{margin-left:auto;color:#59636e}
-  .markdown-body a[id^="step-"],.markdown-body a#resume{display:block;scroll-margin-top:110px}
+  /* The site script sets the page scroll offset to the sticky menu's height, so a jump to any
+     step, scenario or heading lands just below the menu. kramdown wraps a lone <a id> in a <p>. */
+  .markdown-body a[id^="step-"],.markdown-body a[id^="scenario-"],.markdown-body a#resume{display:block}
   /* Landing and audience pages (index, Start here, PATH-*). On github.com these
      classes are stripped and the same HTML reads as plain headings and links. */
   .markdown-body .lp-hero{background:linear-gradient(180deg,#f0fdfa,#fff);border-radius:16px;padding:28px 28px 8px;margin:0 0 8px}
@@ -228,6 +230,14 @@
       if (nav) top.append(nav);
     }
     top.append(rail);
+    // Every jump on this page (a dot, a step map row, a heading link, or a link from another
+    // page) stops with its title just below the sticky menu, however tall the menu wraps.
+    const pad = () => { document.documentElement.style.scrollPaddingTop = (top.offsetHeight + 12) + "px"; };
+    pad();
+    if (window.ResizeObserver) new ResizeObserver(pad).observe(top); else addEventListener("resize", pad);
+    // Opened with a #anchor: the browser jumped before the menu was built, so jump again.
+    const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target) target.scrollIntoView();
     const dots = [...rail.querySelectorAll("a")];
     const paint = () => {
       for (const d of dots) d.classList.toggle("done", done.has(d.dataset.n));
