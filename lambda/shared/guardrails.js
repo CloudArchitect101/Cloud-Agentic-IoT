@@ -186,7 +186,7 @@ const PII_PATTERNS = [
 
 /**
  * Replaces each PII match with a token, [EMAIL_1] and so on; one value seen
- * twice gets one token. Unlike PiiMaskingService there is no restore: what
+ * twice gets one token. Like PiiMaskingService there is no restore: what
  * this masks is on its way out of AWS to an agent, and nothing on the way
  * back needs the real value.
  *
