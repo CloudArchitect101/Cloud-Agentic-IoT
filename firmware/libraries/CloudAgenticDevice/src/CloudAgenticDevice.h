@@ -22,6 +22,7 @@
 #include <Update.h>
 #include "DeviceTiming.h"
 #include "DeviceCommands.h"
+#include "OtaHealth.h"
 
 // Telemetry goes to AWS IoT Basic Ingest: straight into this rule, past the
 // message broker, so AWS does not charge for it as messaging. At a million
@@ -102,6 +103,11 @@ public:
   const String& thingName() const { return _thingName; }
   bool connected() { return _mqtt.connected(); }
 
+  /** True while a build just installed over the air has not yet shown that
+   *  it works (OtaHealth.h). It takes no new OTA then, and any restart,
+   *  crash or hang goes back to the build before it. */
+  bool verifyingUpdate() const { return _health.verifying(); }
+
 private:
   const char* _sketch;
   const char* _version;
@@ -130,6 +136,13 @@ private:
   // The commands carried out lately, so that one arriving twice is answered
   // again rather than carried out again. RAM only: see DeviceCommands.h.
   cad::RecentCommands _recent;
+
+  // A new OTA build on probation, and the job to answer once it is kept.
+  cad::OtaHealth _health;
+  String _verifyJobId;
+  void startOtaVerification();
+  void checkOtaHealth();
+  void keepBuild();
 
   bool loadIdentity();
   void loadSettings();
