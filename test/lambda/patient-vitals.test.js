@@ -29,6 +29,9 @@ const ENV = {
   ROOM_TEMP_ALERT: 'false',
   ROOM_TEMP_ALERT_CELSIUS: '30',
   ROOM_TEMP_REALERT_MINUTES: '720',
+  // Off, so every test below sees STATE exactly as before the silent-device
+  // watch; the watch has its own tests at the end.
+  SILENT_DEVICE_MINUTES: '0',
 };
 
 // What the IoT rule puts on the telemetry queue: exactly what the patient
@@ -68,15 +71,17 @@ function load(t, {
     return {};
   });
   const ssm = fakeSsm({ [THRESHOLDS_PARAMETER]: JSON.stringify(thresholds) });
-  const { handler } = loadWithFakes(HANDLER, {
+  const loaded = loadWithFakes(HANDLER, {
     '@aws-sdk/client-dynamodb': { DynamoDBClient: class {} },
     '@aws-sdk/lib-dynamodb': dynamo.sdk,
     '@aws-sdk/client-sqs': sqs.sdk,
     '@aws-sdk/client-s3': s3.sdk,
     '@aws-sdk/client-ssm': ssm.sdk,
   });
+  const { handler } = loaded;
   return {
     handler,
+    module: loaded,
     dynamo,
     sqs,
     s3,
@@ -855,4 +860,96 @@ test('the fake DynamoDB refuses an update whose placeholder has no value', async
     })),
     /attribute value: :hot/,
   );
+});
+
+/* --------------------------------------------------------- silent devices */
+
+// SILENT_DEVICE_MINUTES 10: a stored LastReadingAt is refreshed once it is a
+// third of that (200 s) old, and SilentAt allows for that step.
+const SILENT = { SILENT_DEVICE_MINUTES: '10' };
+const WINDOW_MS = 10 * 60_000;
+const STEP_MS = 200_000;
+const watched = (lastReadingMs, extra = {}) => ({
+  ...stateItem('pm-1', 'STABLE', HALF_A_MINUTE_EARLIER),
+  LastReadingAt: new Date(lastReadingMs).toISOString(),
+  SilentAt: lastReadingMs + WINDOW_MS + STEP_MS,
+  ...extra,
+});
+
+test('silent devices: a first reading starts the watch, from when AWS IoT received it', async (t) => {
+  captureConsole(t);
+  const { handler, state } = load(t, { env: SILENT });
+
+  await handler(queueBatch(dht11Message()));
+
+  assert.equal(state().LastReadingAt, RECEIVED_ISO);
+  // Never early: the stored time can be up to a step behind the true last reading.
+  assert.equal(state().SilentAt, RECEIVED_AT + WINDOW_MS + STEP_MS);
+  assert.equal(state().SilentWatch, 'pm-1', 'in the sparse index device-silence scans');
+  assert.equal(state().SilentAlertedAt, undefined);
+});
+
+test('silent devices: a reading within the step writes nothing, so the watch costs no write per reading', async (t) => {
+  captureConsole(t);
+  const { handler, dynamo, state } = load(t, { env: SILENT, items: [watched(RECEIVED_AT - STEP_MS + 1)] });
+
+  await handler(queueBatch(dht11Message()));
+
+  assert.equal(dynamo.count('UpdateCommand'), 0);
+  assert.equal(state().LastReadingAt, new Date(RECEIVED_AT - STEP_MS + 1).toISOString());
+});
+
+test('silent devices: a reading a step newer moves the watch on, and nothing else changes', async (t) => {
+  captureConsole(t);
+  const { handler, dynamo, state, syncs } = load(t, { env: SILENT, items: [watched(RECEIVED_AT - STEP_MS)] });
+
+  await handler(queueBatch(dht11Message()));
+
+  assert.equal(dynamo.count('UpdateCommand'), 1);
+  assert.equal(state().LastReadingAt, RECEIVED_ISO);
+  assert.equal(state().SilentAt, RECEIVED_AT + WINDOW_MS + STEP_MS);
+  assert.equal(state().PatientState, 'STABLE');
+  assert.equal(syncs().length, 0, 'a heartbeat is not news for Salesforce');
+});
+
+test('silent devices: readings after an alert clear the mark at once, so the next silence is reported again', async (t) => {
+  const lines = captureConsole(t);
+  const { handler, state } = load(t, {
+    env: SILENT,
+    items: [watched(RECEIVED_AT - 1_000, { SilentAlertedAt: '2025-10-27T15:59:59.500Z' })],
+  });
+
+  await handler(queueBatch(dht11Message()));
+
+  assert.equal(state().SilentAlertedAt, undefined);
+  assert.equal(state().SilentWatch, 'pm-1', 'back in the index');
+  assert.equal(state().LastReadingAt, RECEIVED_ISO);
+  assert.ok(lines.some((line) => line.startsWith('Readings resumed after a silent-device alert')), lines.join('\n'));
+});
+
+test('silent devices: a late reading never moves the watch back', async (t) => {
+  captureConsole(t);
+  const later = RECEIVED_AT + 60 * 60_000;
+  const { handler, state } = load(t, { env: SILENT, items: [watched(later)] });
+
+  await handler(queueBatch(dht11Message({ timestamp: '2025-10-27T17:00:00.000Z' })));
+
+  assert.equal(state().LastReadingAt, new Date(later).toISOString());
+});
+
+test('silent devices: with SILENT_DEVICE_MINUTES 0 the STATE item is exactly as before', async (t) => {
+  captureConsole(t);
+  const { handler, state } = load(t);
+
+  await handler(queueBatch(dht11Message()));
+
+  assert.equal(state().LastReadingAt, undefined);
+  assert.equal(state().SilentAt, undefined);
+  assert.equal(state().SilentWatch, undefined);
+});
+
+test('silent devices: the step is a third of the window, and at least a minute', (t) => {
+  const { silenceStepMs } = load(t).module._internal;
+  assert.equal(silenceStepMs(30 * 60_000), 10 * 60_000);
+  assert.equal(silenceStepMs(2 * 60_000), 60_000);
 });

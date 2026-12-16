@@ -209,6 +209,10 @@ async function simulate({ devices = 1_000_000, env = 'Prod', atRisk = 0.02, crit
     // The room-temperature demo rule stays off: every simulated body
     // temperature is above 30 C, so with it on every board would be "hot".
     ROOM_TEMP_ALERT: 'false',
+    // As deployed. A board's LastReadingAt is refreshed once per third of
+    // the window, not per reading, so the steady round (one interval on)
+    // writes nothing for it; docs/LIVE-STATUS.md#silent-devices counts those writes.
+    SILENT_DEVICE_MINUTES: String(stack.SilentDeviceMinutes ?? 0),
   });
 
   const { count, syncQueue, fakes } = counters();
