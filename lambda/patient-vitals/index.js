@@ -46,6 +46,19 @@
  *     write itself happens in salesforce-sync, at a concurrency Salesforce
  *     can take, so a Salesforce outage backs up the sync queue instead of
  *     telemetry.
+ *   - Silent devices: with SILENT_DEVICE_MINUTES above 0, each STATE item
+ *     also says when AWS IoT last received a reading from the device
+ *     (LastReadingAt) and when it counts as silent (SilentAt). Writing that
+ *     on every reading would be one write per reading, so it is refreshed
+ *     only once a reading is a third of the window newer than the stored
+ *     one (silenceStepMs): at 30 s readings and a 30 minute window, one
+ *     write in 20 readings. SilentAt allows for that step, so a device is
+ *     never called silent early. SilentWatch puts the item in a sparse
+ *     index (SilentIndex), so lambda/device-silence reads only watched
+ *     STATE items, never the readings, finds the devices past their
+ *     SilentAt and has Salesforce open one Case for each. This function
+ *     clears the mark (SilentAlertedAt) and puts the device back in the
+ *     index when readings come back, so the next silence is reported again.
  *   - Every number here (batch sizes, retention, re-alert interval, the
  *     clinical thresholds) comes from config/<env>.json through the template,
  *     or from SSM, not from this file.
@@ -128,6 +141,8 @@ function settings() {
     roomTempRealertMs: roomTempAlert ? minutesOrZero('ROOM_TEMP_REALERT_MINUTES') * 60_000 : null,
     // Empty or unset: no Data Cloud copy, and the archive is all there is.
     dataCloudPrefix: process.env.DATA_CLOUD_EXPORT_PREFIX || '',
+    // 0: no silent-device watch, and STATE is written exactly as before.
+    silentMs: minutesOrZero('SILENT_DEVICE_MINUTES') * 60_000,
   };
 }
 
@@ -320,9 +335,11 @@ function planDevice(deviceId, readings, state, config) {
     latest = vitals;
   }
 
+  const watch = latest !== null ? silenceWatch(latest, state, config.silentMs) : null;
   const stateChanged = latest !== null
     && (!state || state.PatientState !== latest.patientState || syncs.length > 0
-      || hot !== wasHotAtStart || (state && state.RoomTempHot === true && !ruleOn));
+      || hot !== wasHotAtStart || (state && state.RoomTempHot === true && !ruleOn)
+      || watch !== null);
   return {
     deviceId, readings, syncs, failed: false, stateChanged,
     next: latest && {
@@ -331,7 +348,46 @@ function planDevice(deviceId, readings, state, config) {
       UpdatedAt: updatedAt,
       LastSyncedAt: lastSyncedAt,
       RoomTempHot: hot,
+      ...(watch || {}),
     },
+  };
+}
+
+/**
+ * How far a stored LastReadingAt may fall behind the newest reading before
+ * it is written again: a third of the silent window, and at least a minute.
+ * Smaller means more writes; larger means a later alert.
+ */
+function silenceStepMs(silentMs) {
+  return Math.max(60_000, Math.round(silentMs / 3));
+}
+
+/**
+ * The silent-device fields to write with this batch, or null when the stored
+ * ones still do. LastReadingAt is when AWS IoT received the newest reading
+ * (the rule's timestamp(), the same on every retry; the reading's own time
+ * when it has none). It is written when there is none yet, when it is a step
+ * old, or when the device had been reported silent: then the watch starts
+ * again (Resumed) and the mark is removed.
+ *
+ * The stored value can be up to one step older than the true last reading,
+ * so SilentAt adds the step to the window: a device is reported only after
+ * at least SILENT_DEVICE_MINUTES without a reading, and at most one step
+ * (plus device-silence's schedule) later.
+ */
+function silenceWatch(latest, state, silentMs) {
+  if (!(silentMs > 0)) return null;
+  const seenMs = Date.parse(latest.receivedAt || latest.timestamp);
+  if (!Number.isFinite(seenMs)) return null;
+  const storedMs = state && typeof state.LastReadingAt === 'string' ? Date.parse(state.LastReadingAt) : NaN;
+  if (Number.isFinite(storedMs) && seenMs <= storedMs) return null;   // a late or repeated reading
+  const wasSilent = Boolean(state && state.SilentAlertedAt);
+  const stepMs = silenceStepMs(silentMs);
+  if (Number.isFinite(storedMs) && seenMs - storedMs < stepMs && !wasSilent) return null;
+  return {
+    LastReadingAt: new Date(seenMs).toISOString(),
+    SilentAt: seenMs + silentMs + stepMs,
+    Resumed: wasSilent,
   };
 }
 
@@ -535,22 +591,39 @@ function rearmPending(state) {
  * can hold readings of the same device, and the older one must not win.
  */
 async function saveState(plan, table) {
+  const values = {
+    ':state': plan.next.PatientState,
+    ':score': plan.next.RiskScore,
+    ':at': plan.next.UpdatedAt,
+    ':synced': plan.next.LastSyncedAt,
+    // Never undefined: removeUndefinedValues would drop it and DynamoDB
+    // would reject the expression.
+    ':hot': plan.next.RoomTempHot === true,
+  };
+  let expression = 'SET PatientState = :state, RiskScore = :score, UpdatedAt = :at, LastSyncedAt = :synced, RoomTempHot = :hot';
+  const watching = typeof plan.next.LastReadingAt === 'string';
+  if (watching) {
+    // SilentWatch puts the item in the sparse SilentIndex that
+    // device-silence scans. Its value never changes, so a refresh is one
+    // index write, not two.
+    expression += ', LastReadingAt = :seen, SilentAt = :silentAt, SilentWatch = :device';
+    values[':seen'] = plan.next.LastReadingAt;
+    values[':silentAt'] = plan.next.SilentAt;
+    values[':device'] = plan.deviceId;
+    // Readings again: the next silence is a new one, and is reported.
+    if (plan.next.Resumed) expression += ' REMOVE SilentAlertedAt';
+  }
   try {
     await dynamodb.send(new UpdateCommand({
       TableName: table,
       Key: { PK: `PATIENT#${plan.deviceId}`, SK: 'STATE' },
-      UpdateExpression: 'SET PatientState = :state, RiskScore = :score, UpdatedAt = :at, LastSyncedAt = :synced, RoomTempHot = :hot',
+      UpdateExpression: expression,
       ConditionExpression: 'attribute_not_exists(UpdatedAt) OR UpdatedAt < :at',
-      ExpressionAttributeValues: {
-        ':state': plan.next.PatientState,
-        ':score': plan.next.RiskScore,
-        ':at': plan.next.UpdatedAt,
-        ':synced': plan.next.LastSyncedAt,
-        // Never undefined: removeUndefinedValues would drop it and DynamoDB
-        // would reject the expression.
-        ':hot': plan.next.RoomTempHot === true,
-      },
+      ExpressionAttributeValues: values,
     }));
+    if (watching && plan.next.Resumed) {
+      console.log('Readings resumed after a silent-device alert', { deviceId: plan.deviceId, at: plan.next.LastReadingAt });
+    }
   } catch (err) {
     if (err.name === 'ConditionalCheckFailedException') return;   // a newer reading got there first
     console.error('STATE update failed', { deviceId: plan.deviceId, error: err.message });
@@ -705,4 +778,5 @@ function createResponse(statusCode, body) {
 // Exposed for direct unit tests; nothing imports it today.
 exports._internal = {
   parseVitals, planDevice, toSalesforceRecord, roomReadingsCsv, ROOM_READING_COLUMNS,
+  silenceWatch, silenceStepMs,
 };

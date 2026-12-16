@@ -4,9 +4,10 @@ Description: >-
   (scores, archives to S3, keeps per-device state in DynamoDB) -> sync queue ->
   salesforce-sync (Patient_Vitals__c, 200 records per call); presence: AWS IoT
   connect and disconnect events -> presence queue -> device-presence (the Asset's
-  connection fields, 200 boards per call); and command answers: device/<thing>/ack
+  connection fields, 200 boards per call); command answers: device/<thing>/ack
   -> answer queue -> device-command-ack (each Device Command's Status, at most 10
-  answers per call). Sized by config/<env>.json.
+  answers per call); and silent devices: a schedule -> device-silence (one Case per
+  device with no reading for SilentDeviceMinutes). Sized by config/<env>.json.
 
 # Every number below comes from config/<env>.json: scripts/deploy-aws.sh
 # passes the "patient-vitals" section as parameter overrides, and a test fails
@@ -157,6 +158,40 @@ Parameters:
       Patient_Vitals__c record, so this sets records per hot device per day
       (720: 2; the old 15: 96).
 
+  SilentDeviceMinutes:
+    Type: Number
+    Default: 30
+    MinValue: 0
+    MaxValue: 10080
+    Description: >-
+      A monitored device that sends no reading for this many minutes gets one
+      Case in Salesforce (Origin Silent Device Rule), whether its board went
+      offline or stayed connected with a sensor that stopped reading. 0 turns
+      the check off. Keep it several telemetry intervals long (the board
+      sends every 30 s by default), or a slow device looks silent. A device
+      is reported between this and a third more, plus SilentDeviceCheckMinutes.
+  SilentDeviceCheckMinutes:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 60
+    Description: How often device-silence looks for silent devices. Each run is one Scan of the small SilentIndex.
+  SilentDeviceScanSegments:
+    Type: Number
+    Default: 1
+    MinValue: 1
+    MaxValue: 64
+    Description: Parallel Scan segments per run. 1 for a small fleet; 16 at a million devices, so a run stays well under its 55 s timeout.
+  SilentDeviceMaxAlertsPerRun:
+    Type: Number
+    Default: 1000
+    MinValue: 1
+    MaxValue: 100000
+    Description: >-
+      Most silent devices sent to Salesforce per run (200 per call), oldest
+      silence first. A site-wide outage then reaches the org over several
+      runs instead of in one burst; the rest wait for the next run.
+
   IngestBatchSize:
     Type: Number
     Default: 100
@@ -259,6 +294,8 @@ Conditions:
     - !Not [!Equals [!Ref DataCloudOidcProviderArn, '']]
     - !Not [!Equals [!Ref DataCloudExternalId, '']]
   HasDataCloudReaderUser: !Not [!Equals [!Ref DataCloudReaderUserName, '']]
+  SilentCheckOn: !Not [!Equals [!Ref SilentDeviceMinutes, 0]]
+  SilentCheckEveryMinute: !Equals [!Ref SilentDeviceCheckMinutes, 1]
 
 Resources:
   # ------------------------------------------------------------------ storage
@@ -278,11 +315,25 @@ Resources:
           AttributeType: S
         - AttributeName: SK
           AttributeType: S
+        - AttributeName: SilentWatch
+          AttributeType: S
       KeySchema:
         - AttributeName: PK
           KeyType: HASH
         - AttributeName: SK
           KeyType: RANGE
+      # Sparse: only the STATE items of devices watched for silence and not
+      # yet reported carry SilentWatch (their Thing name), so device-silence
+      # scans about 100 bytes a device and never the readings. The key never
+      # changes on a refresh, so each refresh is one index write, not two.
+      GlobalSecondaryIndexes:
+        - IndexName: SilentIndex
+          KeySchema:
+            - AttributeName: SilentWatch
+              KeyType: HASH
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [SilentAt, LastReadingAt]
       TimeToLiveSpecification:
         AttributeName: ExpiresAt
         Enabled: true
@@ -605,6 +656,8 @@ Resources:
           ROOM_TEMP_ALERT: !Ref RoomTempAlert
           ROOM_TEMP_ALERT_CELSIUS: !Ref RoomTempAlertCelsius
           ROOM_TEMP_REALERT_MINUTES: !Ref RoomTempRealertMinutes
+          # 0: no LastReadingAt or SilentAt on STATE, as before the check.
+          SILENT_DEVICE_MINUTES: !Ref SilentDeviceMinutes
           KEEP_READINGS_IN_DYNAMODB: !Ref KeepReadingsInDynamoDB
           READING_RETENTION_DAYS: !Ref ReadingRetentionDays
           CONFIG_CACHE_SECONDS: !Ref ConfigCacheSeconds
@@ -1061,6 +1114,137 @@ Resources:
       Period: 60
       EvaluationPeriods: 5
       Threshold: !Ref IngestMaxAgeSeconds
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], !Ref AWS::NoValue]
+
+  # ------------------------------------------------------------------ silent devices
+
+  # A monitored device that stops sending readings gets one Case: a sensor
+  # that stopped answering (the board stays connected and Online, it just
+  # publishes nothing), a board that lost power or Wi-Fi, or firmware that
+  # hangs. patient-vitals keeps LastReadingAt and SilentAt on each STATE item;
+  # every SilentDeviceCheckMinutes this function finds the devices past their
+  # SilentAt and DeviceSilenceService opens one Case for each, unless one is
+  # open already (docs/LIVE-STATUS.md#silent-devices). The function always exists, so a
+  # deploy can push its code; with SilentDeviceMinutes 0 its schedule is off.
+  DeviceSilenceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: SilentDevices
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Scan reads the sparse index only; UpdateItem marks a device
+              # reported. Nothing else on the table, and no reading.
+              - Effect: Allow
+                Action: dynamodb:Scan
+                Resource: !Sub '${PatientVitalsTable.Arn}/index/SilentIndex'
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !GetAtt PatientVitalsTable.Arn
+              # Only the backlog alarm: a backlog is not silence.
+              - Effect: Allow
+                Action: cloudwatch:DescribeAlarms
+                Resource: !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:cloud-agentic-iot-telemetry-falling-behind'
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SalesforceJwtKeyParameterName}'
+              # As for salesforce-sync: SSM decrypts the key with KMS on the
+              # function's behalf, and only on SSM's behalf.
+              - Effect: Allow
+                Action: kms:Decrypt
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub 'ssm.${AWS::Region}.amazonaws.com'
+
+  DeviceSilenceFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: cloud-agentic-iot-device-silence
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Code:
+        ZipFile: |
+          exports.handler = async () => {
+            throw new Error('Placeholder - the deploy pipeline replaces this with the real bundle');
+          };
+      Role: !GetAtt DeviceSilenceRole.Arn
+      # Under the shortest schedule's gap, so runs do not overlap. No reserved
+      # concurrency: a new account's limit of 10 has none to spare, and an
+      # overlap is harmless (the mark is conditional, Salesforce opens no
+      # second Case).
+      Timeout: 55
+      MemorySize: 256
+      Environment:
+        Variables:
+          DYNAMODB_TABLE: !Ref PatientVitalsTable
+          SILENT_INDEX: SilentIndex
+          SILENT_DEVICE_MINUTES: !Ref SilentDeviceMinutes
+          SILENT_SCAN_SEGMENTS: !Ref SilentDeviceScanSegments
+          SILENT_DEVICE_MAX_ALERTS_PER_RUN: !Ref SilentDeviceMaxAlertsPerRun
+          INGEST_BEHIND_ALARM: cloud-agentic-iot-telemetry-falling-behind
+          # The invocable Apex class that opens the Cases.
+          DEVICE_SILENCE_ACTION: DeviceSilenceService
+          SALESFORCE_CLIENT_ID: !Ref SfConsumerKeyParam
+          SALESFORCE_USERNAME: !Ref SfUsernameParam
+          SALESFORCE_LOGIN_URL: !Ref SfLoginUrlParam
+          SALESFORCE_JWT_KEY_PARAMETER: !Ref SalesforceJwtKeyParameterName
+          SALESFORCE_API_VERSION: !Ref SalesforceApiVersion
+          SALESFORCE_TOKEN_CACHE_MINUTES: !Ref SalesforceTokenCacheMinutes
+          CONFIG_CACHE_SECONDS: !Ref ConfigCacheSeconds
+
+  DeviceSilenceSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: cloud-agentic-iot-device-silence-check
+      Description: Looks for monitored devices that stopped sending readings (device-silence).
+      ScheduleExpression: !If
+        - SilentCheckEveryMinute
+        - 'rate(1 minute)'
+        - !Sub 'rate(${SilentDeviceCheckMinutes} minutes)'
+      State: !If [SilentCheckOn, ENABLED, DISABLED]
+      Targets:
+        - Arn: !GetAtt DeviceSilenceFunction.Arn
+          Id: DeviceSilence
+          # A missed run is not retried: the next one comes within minutes.
+          RetryPolicy:
+            MaximumRetryAttempts: 0
+
+  # Rules do not implicitly get permission to invoke their targets.
+  DeviceSilenceInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt DeviceSilenceFunction.Arn
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt DeviceSilenceSchedule.Arn
+
+  # A check that fails without a word is a silent failure of its own.
+  DeviceSilenceErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: cloud-agentic-iot-device-silence-errors
+      AlarmDescription: The silent-device check failed on three runs in a row, so a device that stopped sending readings may not get a Case. See the device-silence logs.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref DeviceSilenceFunction
+      Statistic: Sum
+      Period: !If [SilentCheckEveryMinute, 60, 300]
+      EvaluationPeriods: 3
+      Threshold: 0
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching
       AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], !Ref AWS::NoValue]

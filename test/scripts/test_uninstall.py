@@ -411,7 +411,7 @@ class UninstallSalesforceTest(UninstallBase):
 
     def test_a_query_the_org_refuses_stops_the_plan(self):
         state = sf_state()
-        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'"]
+        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal','Silent Device Rule') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'"]
         self.write('sf.json', state)
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
         self.assertNotEqual(code, 0)
@@ -423,7 +423,7 @@ class UninstallSalesforceTest(UninstallBase):
         # refuses any query that names it (second real run, Dec 3).
         state = sf_state()
         state['record_types'] = False
-        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'",
+        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal','Silent Device Rule') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'",
                            "SELECT Id FROM Asset WHERE RecordType.DeveloperName IN ('Internal_Device','Patient_Device')"]
         self.write('sf.json', state)
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')

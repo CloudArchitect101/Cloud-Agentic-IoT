@@ -16,6 +16,7 @@ in AWS.
 - [Setting it up](#setting-it-up)
 - [When something looks wrong](#when-something-looks-wrong)
 - [Why it is built this way](#why-it-is-built-this-way)
+- [Silent devices: no readings for X minutes](#silent-devices)
 - [Where the code is](#where-the-code-is)
 
 ## What you see
@@ -251,6 +252,114 @@ them.
   board that is connected but not sensing still shows Online, and the card's
   sensor line says what is wrong.
 
+<a id="silent-devices"></a>
+
+## Silent devices: no readings for X minutes
+
+Online is not the same as working. A monitored device whose sensor stops
+answering stays connected and `Online`: the board is fine, it just has nothing
+to send, so it sends no stored reading. And a board that loses power goes
+`Offline`, which shows on the Asset but asks nobody to act. Either way, what
+the device watches is no longer watched, and a quiet device looks like a calm
+one. So a monitored device that sends no reading for a set number of minutes
+gets **one Case**, `No readings for <N> min from <device>`, Origin
+`Silent Device Rule`, in the same queue as the temperature alert (so the ward
+board counts it).
+
+**What the Case says first** is what to check, from the Asset's connection:
+
+| Connection | Likely cause | The Case says |
+|---|---|---|
+| `Offline` | Power, Wi-Fi or the network | Offline since when, and AWS IoT's reason (`CONNECTION_LOST`, `MQTT_KEEP_ALIVE_TIMEOUT`): check its power, Wi-Fi and cable |
+| `Online` | The sensor or its wiring | The board is up but sends no readings: check the sensor and its wiring, then restart it from Device Commands |
+
+**Noise.** One Case per silent episode, never a reminder: while a device's
+Case from this rule is open, no second one opens, so a device that comes and
+goes adds nothing to the queue. Close the Case once the device reads again;
+the next silence after that opens a new one. An Internal Device (the ward
+board) sends no readings and is never watched. A device that has never sent a
+reading is not watched until its first one. When readings back up in AWS
+(the `cloud-agentic-iot-telemetry-falling-behind` alarm), every device would
+look silent, so the check reports nobody until the backlog clears. A
+site-wide outage reaches the org over several runs, oldest silence first
+(`SilentDeviceMaxAlertsPerRun`), not as one burst.
+
+**Set the minutes** in `config/<env>.json`, `stacks.patient-vitals`, then
+deploy AWS. Nothing changes in Salesforce or on the board.
+
+| Setting | Dev | Prod | Meaning |
+|---|---|---|---|
+| `SilentDeviceMinutes` | 10 | 30 | No reading for this long opens a Case. `0` turns the check off. Keep it many readings long (the board sends every 30 s) |
+| `SilentDeviceCheckMinutes` | 2 | 5 | How often the check runs |
+| `SilentDeviceScanSegments` | 1 | 16 | Parallel reads per run, for a large fleet |
+| `SilentDeviceMaxAlertsPerRun` | 200 | 2000 | Most devices sent to Salesforce per run |
+
+**How soon.** A device is reported no earlier than `SilentDeviceMinutes`
+after its last reading, and at most a third of that plus one check interval
+later: 10 to about 15 minutes in Dev, 30 to about 45 in Prod.
+
+**How it works.**
+
+1. `patient-vitals` keeps, on each device's STATE item in DynamoDB, when AWS
+   IoT last received a reading (`LastReadingAt`) and when the device counts as
+   silent (`SilentAt`). It rewrites them only once the stored time is a third
+   of the window old, not on every reading: at 30 s readings and a 30 minute
+   window, one write in 20 readings. `SilentAt` allows for that step, so a
+   device is never reported early.
+2. `SilentWatch` puts the item in a sparse index, `SilentIndex`, which holds
+   only devices that are watched and not yet reported (about 100 bytes each),
+   never the readings Dev keeps in the same table.
+3. Every `SilentDeviceCheckMinutes`, `device-silence` reads that index for
+   devices past their `SilentAt` and calls `DeviceSilenceService` (invocable
+   Apex) once per 200 of them. Salesforce opens the Case unless one is open.
+4. The device is then marked reported (`SilentAlertedAt`) and leaves the
+   index, but only if no reading arrived in the meantime. A call Salesforce
+   refuses leaves its devices unmarked, so the next run sends them again.
+5. When readings come back, `patient-vitals` puts the device back in the
+   index and logs `Readings resumed after a silent-device alert`.
+
+**Try it.** In Dev, unplug the DHT11 from the monitored device, or its
+power. Within 10 to 15 minutes a Case `No readings for 10 min from
+PatientExternalESP32` opens in Care_Team_Queue, and the ticket gauge counts
+it. Plug it back, close the Case. In the terminal:
+
+```bash
+aws logs tail /aws/lambda/cloud-agentic-iot-device-silence --since 30m
+```
+
+**Measured by.** Each run logs `Silent-device check done` with its counts and
+sends three CloudWatch metrics in the `CloudAgenticIoT` namespace:
+`SilentDevices`, `SilentCasesOpened`, `SilentAlertsFailed`. The Business
+Value dashboard counts these Cases as alerts, with their time to close. The
+alarm `cloud-agentic-iot-device-silence-errors` fires when the check itself
+fails three runs in a row, since a check that fails quietly is a silent
+failure of its own.
+
+**What it costs.**
+
+| | 1 device (Dev) | 10,000 devices | 1,000,000 devices (Prod settings) |
+|---|---|---|---|
+| Watch writes (table + index, $0.625 per million) | about $0.02 a month | about $54 a month | about $5,400 a month |
+| Index reads (every run) | under $0.01 a month | under $1 a month | about $16 a month |
+| `device-silence` runs (Lambda) | free tier | free tier | under $1 a month |
+| Salesforce | one API call per 200 silent devices, none when all read | same | same |
+
+Per device that is about half a cent a month at Prod settings, against six
+to nine cents for the readings it watches (AWS IoT messaging). It scales with the
+fleet and with how often the watch is refreshed, so a longer
+`SilentDeviceMinutes` costs less: 60 minutes halves it. Prices are
+US East on-demand DynamoDB ([pricing](https://aws.amazon.com/dynamodb/pricing/on-demand/)).
+
+**Why not the other ways.** The Data Cloud insight `Room_Device_Silence__cio`
+already gives each device's last reading, but it refreshes hourly, spends
+Data Cloud credits and opens nothing. Writing the time on every reading would
+be one DynamoDB write per reading (33,000 a second at a million devices).
+Scanning the table would read Dev's stored readings on every run. AWS IoT
+Device Defender's `messages-sent` metric could watch traffic instead, at
+about $0.002 a device a month ([pricing](https://aws.amazon.com/iot-device-defender/pricing/)),
+but it counts every message, live readings and command answers too, so a
+board with a dead sensor that is being watched live would not count as silent.
+
 ## Where the code is
 
 | Piece | Files |
@@ -259,7 +368,8 @@ them.
 | Presence | `lambda/device-presence/`, the presence section of `lambda/patient-vitals/cloudformation.yaml`, `force-app/main/default/classes/DeviceConnectionService.cls` |
 | Live link | `lambda/device-live/`, `LiveViewerRole` and the device policy in `lambda/queue-relay/cloudformation.yaml`, `force-app/main/default/classes/DeviceLiveController.cls` |
 | Card | `force-app/main/default/lwc/deviceLiveCard/` (`mqtt.js` is a small MQTT 3.1.1 client for the browser) |
-| Checks that keep them in step | `test/firmware/contract.test.js` (topics, limits, the `live-` prefix), `test/lambda/device-presence.test.js`, `test/lambda/device-live.test.js`, `test/lambda/live-viewer-role.test.js`, `test/lwc/device-live-mqtt.test.js` |
+| Silent devices | `lambda/patient-vitals/index.js` (`silenceWatch`), `lambda/device-silence/`, the silent devices section of `lambda/patient-vitals/cloudformation.yaml`, `force-app/main/default/classes/DeviceSilenceService.cls` |
+| Checks that keep them in step | `test/firmware/contract.test.js` (topics, limits, the `live-` prefix), `test/lambda/device-presence.test.js`, `test/lambda/device-live.test.js`, `test/lambda/live-viewer-role.test.js`, `test/lwc/device-live-mqtt.test.js`, `test/lambda/device-silence.test.js`, `DeviceSilenceServiceTest.cls` |
 
 ---
 

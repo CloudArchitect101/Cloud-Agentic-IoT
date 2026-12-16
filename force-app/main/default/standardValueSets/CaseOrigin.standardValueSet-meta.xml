@@ -7,7 +7,9 @@
       Care agent's Cases) and Room Temperature Rule (Room_Temp_Case_Origin__c, labelled
       Temperature Alert Rule: the value keeps its first name for now), and Vital Alert
       (VitalAlertCaseService, from the chapter 02 stream), and Patient Portal
-      (Nurse_Request_Origin__c, a patient's nurse request from the portal chat).
+      (Nurse_Request_Origin__c, a patient's nurse request from the portal chat),
+      and Silent Device Rule (DeviceSilenceService, a device that stopped
+      sending readings).
       An org that added its own Origin values by hand must add them here too,
       or the next deploy may take them off the list.
     -->
@@ -46,5 +48,10 @@
         <fullName>Patient Portal</fullName>
         <default>false</default>
         <label>Patient Portal</label>
+    </standardValue>
+    <standardValue>
+        <fullName>Silent Device Rule</fullName>
+        <default>false</default>
+        <label>Silent Device Rule</label>
     </standardValue>
 </StandardValueSet>
