@@ -118,6 +118,16 @@ void applyDemand() {
 #endif
 }
 
+// Just before an OTA download: the arm goes home and stays there, so the
+// board restarts from rest, not mid-sweep. Nothing drives it again until the
+// restart, and the new build starts parked anyway.
+void quiesceForUpdate() {
+  uint32_t now = millis();
+  if (sweep.active()) sweep.set(false, now);
+  park();
+  Serial.println("OTA: motor parked for the update");
+}
+
 // A good reading of this board's DHT11: the motor turns from the alert
 // temperature and stops a degree below it. Said only when it changes.
 // An internal board, one sent QUEUE_DEPTH, ignores it.
@@ -277,6 +287,7 @@ void setup() {
   loadAlertTemperature();
 
   device.onCommand(onCommand);
+  device.onUpdateStarting(quiesceForUpdate);
   if (!device.begin()) return;   // provisioning mode; begin() reboots on success
 }
 

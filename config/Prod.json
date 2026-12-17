@@ -77,7 +77,7 @@
         "maximumPerMinute": 20
       },
       "timeout": {
-        "inProgressTimeoutInMinutes": 15
+        "inProgressTimeoutInMinutes": 20
       },
       "abort": {
         "criteriaList": [

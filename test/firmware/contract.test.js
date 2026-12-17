@@ -383,7 +383,7 @@ test('a new OTA build is kept only once it works, inside every job timeout', () 
   assert.match(library, /strcmp\(lastDetail, "verifying"\) == 0/);
   // No OTA and no RESTART while on probation.
   assert.match(library, /if \(_health\.verifying\(\)\) \{\n\s+\/\/ ESP-IDF refuses/);
-  assert.match(library, /"new firmware still verifying, try again in 5 minutes"/);
+  assert.match(library, /"new firmware still verifying, try again in 10 minutes"/);
 
   const deadlineMs = Number(health.match(/OTA_VERIFY_DEADLINE_MS = (\d+);/)[1]);
   for (const env of ['Dev', 'Prod']) {
@@ -396,4 +396,16 @@ test('a new OTA build is kept only once it works, inside every job timeout', () 
         `${env} ota.${ring}: a ${minutes}-minute job timeout leaves too little room for a ${deadlineMs / 60000}-minute verification`);
     }
   }
+});
+
+// A board quiets down before an OTA download: the sketch parks its motor and
+// live mode ends, so it restarts from rest (OtaHealth.h, applyFirmware()).
+test('an OTA download starts only after the sketch has quieted the board', () => {
+  const library = read('firmware/libraries/CloudAgenticDevice/src/CloudAgenticDevice.cpp');
+  const sketch = read('firmware/patient-monitor/patient-monitor.ino');
+  const apply = library.slice(library.indexOf('void CloudAgenticDevice::applyFirmware('));
+  assert.ok(apply.indexOf('_updateStartingHandler()') > 0);
+  assert.ok(apply.indexOf('_updateStartingHandler()') < apply.indexOf('http.GET()'));
+  assert.match(sketch, /device\.onUpdateStarting\(quiesceForUpdate\);/);
+  assert.match(sketch, /void quiesceForUpdate\(\) \{[^}]*park\(\);/);
 });

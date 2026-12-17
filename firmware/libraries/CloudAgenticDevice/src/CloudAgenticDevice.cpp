@@ -282,6 +282,12 @@ void CloudAgenticDevice::applyFirmware(const String& jobId, const String& url) {
   int query = url.indexOf('?');
   Serial.printf("OTA: downloading %s\n", (query < 0 ? url : url.substring(0, query)).c_str());
   reportJobStatus(jobId, "IN_PROGRESS", "downloading");
+  // Quiet first: the sketch stops what it drives (the servo parks), and live
+  // mode ends, so the board is not half-way through something when it
+  // restarts, and the new build starts from rest, not from a state the old
+  // one left. Nothing else runs until the restart: no commands, no readings.
+  _live.start(millis(), 0, 0);
+  if (_updateStartingHandler) _updateStartingHandler();
 
   WiFiClientSecure otaClient;
   otaClient.setCACert(AWS_ROOT_CA);
@@ -475,7 +481,7 @@ void CloudAgenticDevice::handleMessage(char* topic, byte* payload, unsigned int 
     // A restart of a build on probation would roll it back.
     if (_health.verifying()) {
       finishCommand(commandId, "RESTART", cad::CommandResult::Refused,
-                    "new firmware still verifying, try again in 5 minutes");
+                    "new firmware still verifying, try again in 10 minutes");
       return;
     }
     restart(commandId);
@@ -670,6 +676,8 @@ bool CloudAgenticDevice::publishLive(JsonDocument& doc) {
 }
 
 void CloudAgenticDevice::onCommand(bool (*handler)(JsonDocument&)) { _commandHandler = handler; }
+
+void CloudAgenticDevice::onUpdateStarting(void (*handler)()) { _updateStartingHandler = handler; }
 
 /* ---------------------------------------------- keeping an OTA build */
 

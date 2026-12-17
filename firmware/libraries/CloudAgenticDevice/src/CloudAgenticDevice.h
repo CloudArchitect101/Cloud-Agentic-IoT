@@ -100,6 +100,11 @@ public:
    *  MQTT client's buffer, which a publish reuses. */
   void onCommand(bool (*handler)(JsonDocument& doc));
 
+  /** Register what the sketch does just before an OTA download starts: stop
+   *  its motors and anything else in motion, so the board restarts from rest
+   *  and the new build does not inherit a half-finished state. */
+  void onUpdateStarting(void (*handler)());
+
   const String& thingName() const { return _thingName; }
   bool connected() { return _mqtt.connected(); }
 
@@ -132,6 +137,7 @@ private:
   WiFiClientSecure _net;
   PubSubClient _mqtt;
   bool (*_commandHandler)(JsonDocument&) = nullptr;
+  void (*_updateStartingHandler)() = nullptr;
 
   // The commands carried out lately, so that one arriving twice is answered
   // again rather than carried out again. RAM only: see DeviceCommands.h.

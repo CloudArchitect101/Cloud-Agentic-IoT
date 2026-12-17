@@ -14,14 +14,22 @@
  *
  *   1. it is connected to AWS IoT (MQTT over TLS with this build's code),
  *   2. AWS IoT Jobs answered it, so it can hear the next OTA job,
- *   3. it stayed connected for OTA_STABLE_MS, the sketch's loop() running,
- *   4. the sketch's stored-reading schedule came due readingsNeeded() times.
+ *   3. it stayed connected for OTA_STABLE_MS, five minutes, the sketch's
+ *      loop() running: long enough for the states a build reaches only
+ *      after a while (a DHCP renewal, a reconnect, a full sweep, a live
+ *      window) to come round, not just the first pass of loop(),
+ *   4. the sketch's stored-reading schedule came due readingsNeeded() times
+ *      in that time, so the sensor path ran over and over.
+ *
+ * There is no glory in racing to SUCCEEDED: a board that keeps a bad build
+ * after one minute needs a ladder and a USB cable. (Advice from a reader on
+ * r/esp32, who marks builds valid at about five minutes of real work.)
  *
  * Until then it does not take another OTA: ESP-IDF refuses to write a new
  * build while the running one is unconfirmed, and a board that could not take
  * the next update could not be fixed over the air either.
  *
- * If that has not happened OTA_VERIFY_DEADLINE_MS after boot, the board goes
+ * If that has not happened OTA_VERIFY_DEADLINE_MS (ten minutes) after boot, the board goes
  * back to the previous build. A crash or a hang before then goes back too: a
  * restart of an unconfirmed build is a rollback, and the deadline runs on a
  * hardware timer, not in loop().
@@ -37,25 +45,28 @@
 namespace cad {
 
 // How long the new build must stay connected, loop() running, before it is
-// kept. A minute covers a full MQTT keepalive (PubSubClient's 15 s) several
-// times over, so a build that connects and then drops is not kept.
-const uint32_t OTA_STABLE_MS = 60000;
+// kept: five minutes, twenty MQTT keepalives (PubSubClient's 15 s), ten
+// stored readings at the usual interval. A drop starts it over.
+const uint32_t OTA_STABLE_MS = 300000;
 
-// How long the new build has, from boot, to show it works. Well inside the
-// OTA job's in-progress timeout (10 minutes on Dev tries, 15 on the fleet,
-// config/<env>.json), so the job hears the answer from one build or the
-// other, not a timeout.
-const uint32_t OTA_VERIFY_DEADLINE_MS = 300000;   // 5 minutes
+// How long the new build has, from boot, to show it works: the stable five
+// minutes, plus five for Wi-Fi and AWS to come up. Half the OTA job's
+// in-progress timeout at most (20 minutes or more, config/<env>.json;
+// contract.test.js checks), so the job hears the answer from one build or
+// the other, not a timeout.
+const uint32_t OTA_VERIFY_DEADLINE_MS = 600000;   // 10 minutes
 
-// The stored readings must come due inside this part of the deadline window.
-const uint32_t OTA_READING_WINDOW_SECONDS = 120;
+// The stored readings must come due inside this part of the stable window
+// (the first comes up to one interval after connecting).
+const uint32_t OTA_READING_WINDOW_SECONDS = 240;
+const uint32_t OTA_MAX_READINGS = 5;
 
-// Two reading slots at the usual 30 s interval; fewer at a long interval, so
+// Five reading slots at the usual 30 s interval; fewer at a long interval, so
 // a fleet that reads every 10 minutes is not rolled back for waiting.
 inline uint32_t readingsNeeded(uint32_t telemetrySeconds) {
-  if (telemetrySeconds == 0) return 2;
+  if (telemetrySeconds == 0) return OTA_MAX_READINGS;
   uint32_t fit = OTA_READING_WINDOW_SECONDS / telemetrySeconds;
-  return fit < 2 ? fit : 2;
+  return fit < OTA_MAX_READINGS ? fit : OTA_MAX_READINGS;
 }
 
 class OtaHealth {

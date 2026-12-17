@@ -118,33 +118,34 @@ static void it_holds_across_the_millis_wrap() {
 }
 
 static void readings_needed_fit_the_window() {
-  CHECK(cad::readingsNeeded(5) == 2);
-  CHECK(cad::readingsNeeded(30) == 2);    // the default interval
-  CHECK(cad::readingsNeeded(60) == 2);
-  CHECK(cad::readingsNeeded(61) == 1);
-  CHECK(cad::readingsNeeded(120) == 1);
-  CHECK(cad::readingsNeeded(121) == 0);   // a long interval never holds up a good build
+  CHECK(cad::readingsNeeded(5) == 5);
+  CHECK(cad::readingsNeeded(30) == 5);    // the default interval
+  CHECK(cad::readingsNeeded(48) == 5);
+  CHECK(cad::readingsNeeded(49) == 4);
+  CHECK(cad::readingsNeeded(60) == 4);
+  CHECK(cad::readingsNeeded(120) == 2);
+  CHECK(cad::readingsNeeded(240) == 1);
+  CHECK(cad::readingsNeeded(241) == 0);   // a long interval never holds up a good build
   CHECK(cad::readingsNeeded(86400) == 0);
-  CHECK(cad::readingsNeeded(0) == 2);
+  CHECK(cad::readingsNeeded(0) == 5);
   OtaHealth slow;
   slow.start(0, cad::readingsNeeded(600));
   slow.update(1000, true);
   slow.jobsAnswered();
   CHECK(slow.healthy(1000 + OTA_STABLE_MS));
-  // Whatever the interval, a working build is kept before the deadline.
+  // Whatever the interval, the readings fit inside the stable window, so a
+  // working build that connects within five minutes is kept before the deadline.
   for (uint32_t s = 5; s <= 86400; s += 5) {
-    uint32_t needed = cad::readingsNeeded(s);
-    // The first slot comes at most one interval after connecting, the rest one interval apart.
-    uint64_t latest = 10000ull + (uint64_t)needed * s * 1000ull;
-    uint64_t keptBy = latest > 10000ull + OTA_STABLE_MS ? latest : 10000ull + OTA_STABLE_MS;
-    if (keptBy >= OTA_VERIFY_DEADLINE_MS) { CHECK(keptBy < OTA_VERIFY_DEADLINE_MS); break; }
+    uint64_t lastSlot = (uint64_t)cad::readingsNeeded(s) * s * 1000ull;
+    CHECK(lastSlot <= OTA_STABLE_MS);
+    if (lastSlot > OTA_STABLE_MS) break;
   }
 }
 
 static void the_deadline_leaves_room() {
-  // A minute stable plus two 30 s readings fit several times over.
-  CHECK(OTA_STABLE_MS + 2 * 30000 < OTA_VERIFY_DEADLINE_MS / 2);
-  CHECK(cad::OTA_READING_WINDOW_SECONDS * 1000 + 30000 < OTA_VERIFY_DEADLINE_MS);
+  // Five minutes for Wi-Fi and AWS to come up, then the stable five.
+  CHECK(OTA_STABLE_MS == 300000);
+  CHECK(OTA_VERIFY_DEADLINE_MS >= OTA_STABLE_MS + 300000);
 }
 
 int main() {
