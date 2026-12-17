@@ -10,6 +10,9 @@
 // esp_timer_get_time(), for uptime: 64 bits of microseconds, where millis()
 // wraps after 49 days. The same header in both cores.
 #include <esp_timer.h>
+// The OTA partition states: a build written over the air boots "pending
+// verify" until it is kept or rolled back (OtaHealth.h).
+#include <esp_ota_ops.h>
 
 #define NVS_IDENTITY "identity"
 #define NVS_WIFI     "wifi"
@@ -47,6 +50,25 @@ rqXRfboQnoZsG4q5WTP468SQvvG5
 )EOF_CA";
 
 CloudAgenticDevice* CloudAgenticDevice::_instance = nullptr;
+
+/* ------------------------------------------------- keeping an OTA build */
+
+// The Arduino core calls this before setup(). Its own weak copy returns
+// false, and the core then marks every build valid the moment it starts, so
+// only a build that cannot start at all could ever roll back. True leaves the
+// decision to this library: a new build is kept once it shows it works
+// (OtaHealth.h, checkOtaHealth()). It is a C function in the core, hence
+// extern "C": a C++ name would not replace it, and nothing would say so.
+extern "C" bool verifyRollbackLater() { return true; }
+
+// The deadline runs on esp_timer, not in loop(): a build whose loop() hangs
+// never gets to check a clock. Rolling back restarts into the build before.
+static esp_timer_handle_t s_verifyDeadline = nullptr;
+static volatile bool s_buildKept = false;
+
+static void rollBackNow(void*) {
+  if (!s_buildKept) esp_ota_mark_app_invalid_rollback_and_reboot();
+}
 
 CloudAgenticDevice::CloudAgenticDevice(const char* sketchName, const char* version,
                                        uint32_t defaultTelemetrySeconds)
@@ -113,6 +135,8 @@ bool CloudAgenticDevice::telemetryDue() {
   // From now, not from the missed slot: a board back from an outage sends one
   // reading, not a burst of every one it missed.
   _nextTelemetryAt = now + interval;
+  // A new build on probation: the sketch's own schedule came round again.
+  _health.readingDue();
   return true;
 }
 
@@ -258,6 +282,12 @@ void CloudAgenticDevice::applyFirmware(const String& jobId, const String& url) {
   int query = url.indexOf('?');
   Serial.printf("OTA: downloading %s\n", (query < 0 ? url : url.substring(0, query)).c_str());
   reportJobStatus(jobId, "IN_PROGRESS", "downloading");
+  // Quiet first: the sketch stops what it drives (the servo parks), and live
+  // mode ends, so the board is not half-way through something when it
+  // restarts, and the new build starts from rest, not from a state the old
+  // one left. Nothing else runs until the restart: no commands, no readings.
+  _live.start(millis(), 0, 0);
+  if (_updateStartingHandler) _updateStartingHandler();
 
   WiFiClientSecure otaClient;
   otaClient.setCACert(AWS_ROOT_CA);
@@ -293,6 +323,9 @@ void CloudAgenticDevice::handleJobDocument(byte* payload, unsigned int length) {
   StaticJsonDocument<1024> doc;
   if (deserializeJson(doc, payload, length)) { Serial.println("OTA: malformed job document"); return; }
 
+  // Any answer from AWS IoT Jobs, "nothing pending" too, shows a new build
+  // can hear its next update (OtaHealth.h).
+  _health.jobsAnswered();
   JsonObject execution = doc["execution"];
   if (execution.isNull()) return;   // notify-next with nothing pending
 
@@ -317,11 +350,13 @@ void CloudAgenticDevice::handleJobDocument(byte* payload, unsigned int length) {
   String sketch = execution["jobDocument"]["sketch"].as<String>();
   // Where an earlier start of this job left off. A new job comes QUEUED. One
   // this board has started comes back IN_PROGRESS, with the statusDetails it
-  // last reported: "rebooting" once it wrote the build and restarted into it.
+  // last reported: "rebooting" once it wrote the build and restarted into it,
+  // "verifying" once the new build started and is showing that it works.
   // Read now, before anything is published: a publish reuses the buffer
   // these strings may still live in.
   bool started   = strcmp(execution["status"] | "", "IN_PROGRESS") == 0;
-  bool restarted = started && strcmp(execution["statusDetails"]["detail"] | "", "rebooting") == 0;
+  const char* lastDetail = execution["statusDetails"]["detail"] | "";
+  bool restarted = started && (strcmp(lastDetail, "rebooting") == 0 || strcmp(lastDetail, "verifying") == 0);
 
   // The safety check that matters most. Device types have different pins and
   // different logic; flashing a board with another type's firmware
@@ -334,7 +369,15 @@ void CloudAgenticDevice::handleJobDocument(byte* payload, unsigned int length) {
     return;
   }
   if (ver == String(_version)) {
-    if (started) {
+    if (started && _health.verifying()) {
+      // It installed this build and came back on it, and the build has not
+      // shown yet that it works. The job is answered SUCCEEDED once it has
+      // (keepBuild()); should it not, the board goes back to the build before
+      // and that one answers FAILED.
+      Serial.printf("OTA: %s started, verifying before keeping it\n", _version);
+      _verifyJobId = jobId;
+      reportJobStatus(jobId, "IN_PROGRESS", "verifying");
+    } else if (started) {
       // It installed this build and came back on it: the update worked.
       Serial.printf("OTA: running %s\n", _version);
       reportJobStatus(jobId, "SUCCEEDED", "running " + ver);
@@ -364,6 +407,13 @@ void CloudAgenticDevice::handleJobDocument(byte* payload, unsigned int length) {
     return;
   }
   if (!url.length()) { reportJobStatus(jobId, "FAILED", "no url in job document"); return; }
+  if (_health.verifying()) {
+    // ESP-IDF refuses to write a build while the running one is unconfirmed,
+    // and rightly: one on probation must not hand the board on. The job
+    // stays pending; keepBuild() asks for it again.
+    Serial.printf("OTA: %s waits until this build is kept\n", ver.c_str());
+    return;
+  }
 
   applyFirmware(jobId, url);
 }
@@ -427,7 +477,16 @@ void CloudAgenticDevice::handleMessage(char* topic, byte* payload, unsigned int 
     return;
   }
 
-  if (strcmp(doc["operation"] | "", "RESTART") == 0) { restart(commandId); return; }
+  if (strcmp(doc["operation"] | "", "RESTART") == 0) {
+    // A restart of a build on probation would roll it back.
+    if (_health.verifying()) {
+      finishCommand(commandId, "RESTART", cad::CommandResult::Refused,
+                    "new firmware still verifying, try again in 10 minutes");
+      return;
+    }
+    restart(commandId);
+    return;
+  }
 
   char detail[cad::MAX_DETAIL_LENGTH + 1] = "";
   result = carryOut(doc, operation, detail, sizeof detail);
@@ -564,6 +623,9 @@ void CloudAgenticDevice::retryLater(const char* what) {
 bool CloudAgenticDevice::begin() {
   if (!loadIdentity()) { provisionFromSerial(false); return false; }
   loadSettings();
+  // Before Wi-Fi: the deadline counts from boot, and a build that never gets
+  // online is one to go back from.
+  startOtaVerification();
   configureMqtt();
   if (!connectWiFi()) { provisionFromSerial(true); return false; }
   if (connectAWS()) _retry.reset();
@@ -574,6 +636,7 @@ bool CloudAgenticDevice::begin() {
 void CloudAgenticDevice::loop() {
   checkSerialWifiUpdate();
   if (!_haveIdentity) return;   // still waiting to be provisioned
+  if (_health.verifying()) checkOtaHealth();
   // A live window ends on time whether the board is online or not.
   if (_live.ended(millis())) Serial.println("live: off");
   if (_mqtt.connected()) { _mqtt.loop(); return; }
@@ -613,3 +676,61 @@ bool CloudAgenticDevice::publishLive(JsonDocument& doc) {
 }
 
 void CloudAgenticDevice::onCommand(bool (*handler)(JsonDocument&)) { _commandHandler = handler; }
+
+void CloudAgenticDevice::onUpdateStarting(void (*handler)()) { _updateStartingHandler = handler; }
+
+/* ---------------------------------------------- keeping an OTA build */
+
+// A build that boots "pending verify" was just written over the air. It gets
+// OTA_VERIFY_DEADLINE_MS to show it works, or the board goes back.
+void CloudAgenticDevice::startOtaVerification() {
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  esp_ota_img_states_t state;
+  if (!running || esp_ota_get_state_partition(running, &state) != ESP_OK) return;
+  if (state != ESP_OTA_IMG_PENDING_VERIFY) return;
+
+  _health.start(millis(), cad::readingsNeeded(_telemetrySeconds));
+  esp_timer_create_args_t args = {};
+  args.callback = &rollBackNow;
+  args.name = "ota-verify";
+  if (esp_timer_create(&args, &s_verifyDeadline) == ESP_OK) {
+    esp_timer_start_once(s_verifyDeadline, (uint64_t)cad::OTA_VERIFY_DEADLINE_MS * 1000ULL);
+  }
+  Serial.printf("OTA: new build %s on probation: kept once it connects, hears its jobs and runs %lu s; "
+                "back to the previous build after %lu s otherwise\n",
+                _version, (unsigned long)(cad::OTA_STABLE_MS / 1000),
+                (unsigned long)(cad::OTA_VERIFY_DEADLINE_MS / 1000));
+}
+
+void CloudAgenticDevice::checkOtaHealth() {
+  uint32_t now = millis();
+  _health.update(now, _mqtt.connected());
+  if (_health.healthy(now)) { keepBuild(); return; }
+  if (_health.overdue(now)) {
+    // The timer would do it too; here the console says why first.
+    Serial.printf("OTA: %s did not show it works in %lu s, going back to the previous build\n",
+                  _version, (unsigned long)(cad::OTA_VERIFY_DEADLINE_MS / 1000));
+    delay(100);
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+  }
+}
+
+// Kept first, answered second: SUCCEEDED then means the board will stay on
+// this build, whatever happens next.
+void CloudAgenticDevice::keepBuild() {
+  s_buildKept = true;
+  if (s_verifyDeadline) esp_timer_stop(s_verifyDeadline);
+  esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+  _health.confirmed();
+  if (err != ESP_OK) {
+    // The build then stays on probation in flash: the next restart goes back.
+    Serial.printf("OTA: could not mark %s valid (error %d)\n", _version, (int)err);
+  }
+  Serial.printf("OTA: %s works, kept\n", _version);
+  if (_verifyJobId.length()) {
+    reportJobStatus(_verifyJobId, "SUCCEEDED", "running " + String(_version));
+    _verifyJobId = "";
+  }
+  // Anything that waited while this build was on probation.
+  _mqtt.publish(("$aws/things/" + _thingName + "/jobs/$next/get").c_str(), "{}");
+}
