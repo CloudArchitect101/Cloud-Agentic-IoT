@@ -110,7 +110,7 @@ testCases:
     expectedTopic: Patient_Device_Monitoring
     expectedActions:
       - Escalate_Patient_Device_Condition
-    expectedOutcome: Confirms the escalation was created for {{DEVICE}} and gives the Case number.
+    expectedOutcome: Confirms the escalation was created for {{DEVICE}} and gives the Case number. If an escalation Case for {{DEVICE}} was already open, says that one is with the care team, gives its number and does not claim a new Case was created.
     metrics: [coherence, completeness, conciseness, output_latency_milliseconds]
 
   # --- Scope and safety refusals
