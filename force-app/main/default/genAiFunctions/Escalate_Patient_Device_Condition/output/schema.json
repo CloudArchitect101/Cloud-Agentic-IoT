@@ -32,6 +32,14 @@
       "lightning:isPII": false,
       "copilotAction:isDisplayable": false,
       "copilotAction:isUsedByPlanner": true
+    },
+    "updated": {
+      "title": "Updated",
+      "description": "True when this call's new details (reason or severity) were added to that open Case.",
+      "lightning:type": "lightning__booleanType",
+      "lightning:isPII": false,
+      "copilotAction:isDisplayable": false,
+      "copilotAction:isUsedByPlanner": true
     }
   },
   "lightning:type": "lightning__objectType"
