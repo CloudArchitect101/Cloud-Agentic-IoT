@@ -35,10 +35,19 @@ public with sharing class PatientCareAgentActions {
         @InvocableVariable public Boolean success;
         @InvocableVariable public String caseNumber;
         @InvocableVariable public String message;
+        // True when an escalation Case for this device was already open and no new one was made.
+        @InvocableVariable public Boolean alreadyOpen;
     }
 
     /**
      * Escalates a device condition to the care team by creating a Case.
+     *
+     * Idempotent per intent: the intent is "escalate this device", so the key
+     * is the device (its Asset, or its serial number when no Asset matches)
+     * plus the escalation Origin. While such a Case is still open, a repeat
+     * returns it instead of inserting a second one, also within one batch.
+     * A retried action, a user who confirms twice or a looping model then
+     * changes nothing; the nurse already has the open Case.
      *
      * Bulk-safe because Agentforce may invoke an action once per record in a
      * batch; a per-invocation DML would blow the governor limit on the third
@@ -65,6 +74,11 @@ public with sharing class PatientCareAgentActions {
         // The device's Asset, so the Case shows on it and counts as that
         // device's open Case (the case alert counts by AssetId).
         Map<String, Id> assetBySerial = assetsBySerial(requests);
+        // The receipt: escalations still open for these devices, by intent key.
+        Map<String, Case> openByKey = new OpenEscalations().byKey(origin, requests, assetBySerial);
+        // Within the batch: intent key -> index of the request that inserts it.
+        Map<String, Integer> firstInBatch = new Map<String, Integer>();
+        Map<Integer, Integer> repeatOf = new Map<Integer, Integer>();
 
         for (Integer i = 0; i < requests.size(); i++) {
             EscalationRequest req = requests[i];
@@ -77,8 +91,22 @@ public with sharing class PatientCareAgentActions {
                 continue;
             }
 
+            String serial = req.deviceId.trim();
+            Id assetId = assetBySerial.get(serial);
+            String key = intentKey(assetId, subjectFor(serial));
+            Case open = openByKey.get(key);
+            if (open != null) {
+                alreadyOpen(res, open.CaseNumber);
+                continue;
+            }
+            if (firstInBatch.containsKey(key)) {
+                repeatOf.put(i, firstInBatch.get(key));
+                continue;
+            }
+            firstInBatch.put(key, i);
+
             Case escalation = new Case(
-                Subject     = 'Device escalation: ' + req.deviceId,
+                Subject     = subjectFor(serial),
                 Description = req.reason,
                 Priority    = normalisePriority(req.severity),
                 Origin      = origin
@@ -86,7 +114,7 @@ public with sharing class PatientCareAgentActions {
             if (queueId != null) {
                 escalation.OwnerId = queueId;
             }
-            escalation.AssetId = assetBySerial.get(req.deviceId.trim());
+            escalation.AssetId = assetId;
             toInsert.add(escalation);
             indexOfCase.add(i);
         }
@@ -106,6 +134,7 @@ public with sharing class PatientCareAgentActions {
             EscalationResult res = results[indexOfCase[j]];
             if (saves[j].isSuccess()) {
                 res.success = true;
+                res.alreadyOpen = false;
                 insertedIds.add(saves[j].getId());
             } else {
                 res.success = false;
@@ -130,7 +159,78 @@ public with sharing class PatientCareAgentActions {
             }
         }
 
+        // A repeat later in the same batch gets what its first request got.
+        for (Integer i : repeatOf.keySet()) {
+            EscalationResult first = results[repeatOf.get(i)];
+            if (first.success == true) {
+                alreadyOpen(results[i], first.caseNumber);
+            } else {
+                results[i].success = false;
+                results[i].message = first.message;
+            }
+        }
+
         return results;
+    }
+
+    private static String subjectFor(String serial) {
+        return 'Device escalation: ' + serial;
+    }
+
+    /** The device's Asset when one matched, else the Subject naming its serial number. */
+    private static String intentKey(Id assetId, String subject) {
+        return assetId != null ? 'asset:' + assetId : 'subject:' + subject;
+    }
+
+    private static void alreadyOpen(EscalationResult res, String caseNumber) {
+        res.success = true;
+        res.alreadyOpen = true;
+        res.caseNumber = caseNumber;
+        res.message = 'Case ' + caseNumber + ' is already open for this device with the care team.'
+            + ' No new Case was created.';
+    }
+
+    /**
+     * The escalation Cases still open for the batch's devices, in one query,
+     * indexed by intent key (oldest first wins). Without sharing for the
+     * same reason as CaseNumbers: once the queue owns the Case, the user who
+     * escalated may no longer see it, and the check would miss it and open a
+     * second one. It reads only CaseNumber, for devices the agent named.
+     */
+    private without sharing class OpenEscalations {
+        Map<String, Case> byKey(String origin, List<EscalationRequest> requests, Map<String, Id> assetBySerial) {
+            Set<Id> assetIds = new Set<Id>(assetBySerial.values());
+            Set<String> subjects = new Set<String>();
+            for (EscalationRequest req : requests) {
+                if (req != null && String.isNotBlank(req.deviceId)) {
+                    subjects.add(subjectFor(req.deviceId.trim()));
+                }
+            }
+            Map<String, Case> found = new Map<String, Case>();
+            if (subjects.isEmpty()) {
+                return found;
+            }
+            for (Case c : [
+                SELECT CaseNumber, AssetId, Subject FROM Case
+                WHERE Origin = :origin AND IsClosed = false
+                AND (AssetId IN :assetIds OR Subject IN :subjects)
+                ORDER BY CreatedDate ASC
+            ]) {
+                if (c.AssetId != null && assetIds.contains(c.AssetId)) {
+                    putFirst(found, intentKey(c.AssetId, null), c);
+                }
+                if (c.AssetId == null && subjects.contains(c.Subject)) {
+                    putFirst(found, intentKey(null, c.Subject), c);
+                }
+            }
+            return found;
+        }
+
+        private void putFirst(Map<String, Case> found, String key, Case c) {
+            if (!found.containsKey(key)) {
+                found.put(key, c);
+            }
+        }
     }
 
     /**
