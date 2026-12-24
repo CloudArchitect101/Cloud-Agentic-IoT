@@ -17,6 +17,11 @@ for what you submit: read it, run the checks, and be ready to explain it.
 
 - **Report a bug** or **suggest an improvement**: open an
   [issue](../../issues/new/choose) with one of the templates.
+- **Start with a small one**: issues labelled
+  [good first issue](https://github.com/CloudArchitect101/Cloud-Agentic-IoT/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  say where the change goes and when it is done.
+- **Suggest something anywhere**: ideas from Reddit or LinkedIn comments become
+  issues labelled `community-suggestion`, each linked to where it came from.
 - **Fix something**: comment on the issue first for anything larger than a
   typo, so we agree on the approach before you spend time on it.
 - **Security problems**: do not open a public issue. Follow

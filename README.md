@@ -1,7 +1,7 @@
 # Cloud-Agentic-IoT
 
 [![Checks](https://github.com/CloudArchitect101/Cloud-Agentic-IoT/actions/workflows/checks.yml/badge.svg?branch=Dev)](https://github.com/CloudArchitect101/Cloud-Agentic-IoT/actions/workflows/checks.yml)
-![Tests](https://img.shields.io/badge/tests-561%20Node%20%C2%B7%20118%20Python%20%C2%B7%20Apex-brightgreen)
+![Tests](https://img.shields.io/badge/tests-Node%20%C2%B7%20Python%20%C2%B7%20Apex-brightgreen)
 ![AWS cost](https://img.shields.io/badge/AWS-%E2%89%88%240.08%20per%20device%2Fmonth-orange)
 ![Salesforce](https://img.shields.io/badge/Salesforce-Agentforce%20%C2%B7%20Data%20Cloud-00A1E0)
 ![AWS](https://img.shields.io/badge/AWS-IoT%20Core%20%C2%B7%20Lambda%20%C2%B7%20Bedrock-FF9900)
@@ -204,7 +204,7 @@ Grouped by what you came to do, after the [Diátaxis](https://diataxis.fr/) fram
 
 ## Quality
 
-- **Tests:** 561 Node tests cover all 18 Lambda functions, the guardrails, the MCP server, the Espressif MCP setup (servers, agent routing, Trusted URLs), the SOP index and the firmware's logic compiled for the host. 118 Python tests run the board, OTA, install, deploy and setup scripts against a simulated board, AWS and org. Every Salesforce deploy to CI and Prod runs the org's Apex tests (38 test classes).
+- **Tests:** Node tests cover all 18 Lambda functions, the guardrails, the MCP server, the Espressif MCP setup (servers, agent routing, Trusted URLs), the SOP index and the firmware's logic compiled for the host. Python tests run the board, OTA, install, deploy and setup scripts against a simulated board, AWS and org. Every Salesforce deploy to CI and Prod runs the org's Apex tests.
 - **On every pull request:** the tests, a CloudFormation lint, shellcheck, a Salesforce metadata check, the portal's React build and an ESP32 compile ([`checks.yml`](.github/workflows/checks.yml)).
 - **Security:** mutual TLS per device, least-privilege IAM, SigV4 on every Salesforce-to-AWS call, no private key ever stored in Salesforce, guardrails and PII masking outside the model.
 
@@ -241,10 +241,16 @@ The Dev and Prod pipelines in [DEVELOPMENT.md](docs/DEVELOPMENT.md) are the next
 
 ## Contributing
 
-Issues and pull requests are welcome. This project was built with AI coding
-assistants and every change is reviewed by the maintainer before it merges.
-See [CONTRIBUTING.md](CONTRIBUTING.md), and report security problems privately
-as described in [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome, and several changes already came from
+readers' comments.
+
+- **Start small:** pick a [good first issue](https://github.com/CloudArchitect101/Cloud-Agentic-IoT/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+- **See what the community asked for:** issues labelled [community-suggestion](https://github.com/CloudArchitect101/Cloud-Agentic-IoT/issues?q=label%3Acommunity-suggestion) each link the comment that started them.
+- **Built it?** Open an issue with a photo of your boards. A star helps other builders find the project.
+
+This project was built with AI coding assistants and every change is reviewed
+by the maintainer before it merges. See [CONTRIBUTING.md](CONTRIBUTING.md), and
+report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
