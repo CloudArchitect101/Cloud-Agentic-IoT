@@ -152,6 +152,7 @@ public with sharing class DeviceCommandService {
 
     // Device ID becomes the Thing name of the command's Asset, unless it
     // already names another board.
+    @TestVisible
     private static void sendToItsThing(Device_Command__c command, Asset device) {
         if (device == null) {
             command.Asset__c.addError('This device was not found, or you cannot see it. '
