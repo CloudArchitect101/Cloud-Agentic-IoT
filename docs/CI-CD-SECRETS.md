@@ -75,12 +75,17 @@ These are not style preferences — break one and the build fails loudly (which 
 Once the repository is public, anyone can fork it and open a pull request into
 `Dev`. Their code never sees the project's credentials:
 
-- `checks.yml` is the only workflow a pull request triggers. It runs on
-  `pull_request` (never `pull_request_target`), with `contents: read`, no
-  secrets and no OIDC. GitHub also withholds secrets from fork pull requests.
-- Every workflow that uses AWS OIDC or Salesforce secrets runs only on a push
-  to `Dev` or `Prod`, or when the maintainer starts it by hand. A push to
-  those branches only happens through a merged pull request.
+- `checks.yml` runs on every pull request, on `pull_request` (never
+  `pull_request_target`), with `contents: read`, no secrets and no OIDC.
+  GitHub also withholds secrets from fork pull requests.
+- The deploy workflow, which uses AWS OIDC and Salesforce secrets, runs only
+  on a push to `Dev` or `Prod`, or when the maintainer starts it by hand. A
+  push to those branches only happens through a merged pull request.
+- `install-test.yml` is the one workflow with credentials that a pull request
+  starts, and only the `Test` environment's: a throwaway AWS account and the
+  Dev Hub. Its first job holds no credentials and decides; a fork's pull
+  request is turned away there, and again on the install job itself. From a
+  fork GitHub would give the run no secrets and no OIDC token anyway.
 - `test/config/contribution-safety.test.js` fails the checks if a workflow
   change breaks either rule, so a pull request cannot quietly widen them.
 - `.github/CODEOWNERS` names the maintainer for every path.
@@ -91,9 +96,10 @@ These repository settings complete it. They live in GitHub, not in the repo:
 |---|---|---|
 | Fork pull request workflows | Settings > Actions > General | "Require approval for all external contributors" |
 | Workflow permissions | Settings > Actions > General | "Read repository contents and packages permissions" |
-| Branch protection for `Dev` and `Prod` | Settings > Rules > Rulesets | Require a pull request, 1 approval, review from Code Owners, dismiss stale approvals, all `Checks` jobs passing; block force pushes and deletion. Add the Repository admin role to the bypass list: GitHub never lets you approve your own pull request, so a solo maintainer needs it to merge their own changes |
+| Branch protection for `Dev` and `Prod` | Settings > Rules > Rulesets | Require a pull request, 1 approval, review from Code Owners, dismiss stale approvals, all `Checks` jobs and `Install test result` passing; block force pushes and deletion. Add the Repository admin role to the bypass list: GitHub never lets you approve your own pull request, so a solo maintainer needs it to merge their own changes |
 | `Prod` environment | Settings > Environments > Prod | Required reviewer: the maintainer; deployment branch `Prod` only |
 | `Dev` environment | Settings > Environments > Dev | Deployment branch `Dev` only |
+| `Test` environment | Settings > Environments > Test | Deployment branches `Dev` and `refs/pull/*/merge` (`scripts/setup-github-secrets.sh` sets both) |
 | Private vulnerability reporting | Settings > Security | Enabled (used by [SECURITY.md](../SECURITY.md)) |
 | Secret scanning and push protection | Settings > Security | Enabled (free on public repositories) |
 

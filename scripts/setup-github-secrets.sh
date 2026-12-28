@@ -104,14 +104,20 @@ if gh api "repos/{owner}/{repo}/environments/$ENV" "${env_args[@]}"; then
 else
     echo "Warning: could not set the environment's rules. A required reviewer on a private repository needs a paid GitHub plan; set them in Settings -> Environments -> $ENV."
 fi
-# Test has no branch of its own: the install test runs from Dev.
-BRANCH="$ENV"
-if [[ "$ENV" == "Test" ]]; then BRANCH=Dev; fi
-if ! gh api "repos/{owner}/{repo}/environments/$ENV/deployment-branch-policies" --jq '.branch_policies[].name' 2> /dev/null | grep -qx "$BRANCH"; then
-    gh api "repos/{owner}/{repo}/environments/$ENV/deployment-branch-policies" -X POST -f "name=$BRANCH" -f type=branch --silent \
-        && echo "✓ Only the '$BRANCH' branch may use '$ENV'." \
-        || echo "Warning: could not add the '$BRANCH' branch policy. Add it in Settings -> Environments -> $ENV -> Deployment branches."
-fi
+# Test has no branch of its own: the install test runs from Dev, and on a pull
+# request into Dev. A pull request's run has the ref refs/pull/<number>/merge,
+# so Test names that pattern as well. A fork's pull request matches it too and
+# still gets nothing: GitHub gives it no secrets and no OIDC token.
+BRANCHES=("$ENV")
+if [[ "$ENV" == "Test" ]]; then BRANCHES=(Dev 'refs/pull/*/merge'); fi
+existing=$(gh api "repos/{owner}/{repo}/environments/$ENV/deployment-branch-policies" --jq '.branch_policies[].name' 2> /dev/null || true)
+for branch in "${BRANCHES[@]}"; do
+    if ! grep -qxF "$branch" <<< "$existing"; then
+        gh api "repos/{owner}/{repo}/environments/$ENV/deployment-branch-policies" -X POST -f "name=$branch" -f type=branch --silent \
+            && echo "✓ '$branch' may use '$ENV'." \
+            || echo "Warning: could not add '$branch' to the '$ENV' environment. Add it in Settings -> Environments -> $ENV -> Deployment branches and tags."
+    fi
+done
 echo
 echo "Setting up for environment: $ENV"
 echo "You will be prompted for each value. For secrets, your input will be hidden."
