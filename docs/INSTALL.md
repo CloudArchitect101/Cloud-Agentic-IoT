@@ -761,7 +761,7 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
 7. **Branch rules.** Settings → **Branches** → add a rule for `Dev` and one for `Prod`: require a pull request, and require the checks to pass (Lambda tests, CloudFormation templates, Shell scripts, Salesforce metadata, Firmware, Patient portal (React)).
 
 8. <a id="install-test"></a>**Install test.** A run that installs everything into a new scratch org and a Test AWS project, removes it all again, and checks nothing is left, so a change to the install is proven before you merge it ([how it works](INSTALL-GUIDE.md#install-test)).
-   1. **Dev Hub.** In the Dev org (`iot-dev-admin`): Setup → **Dev Hub** → **Enable Dev Hub**.
+   1. **Dev Hub.** In the Dev org (`iot-dev-admin`): Setup → **Dev Hub** → **Enable Dev Hub**, then on the same page **Enable Einstein Features**.
    2. **The Test AWS project.** Create a second AWS project in [AWS Settings](https://settings.aws.com), as in step 2, with a monthly spend limit, used only for this test.
    3. **Its budget, user and GitHub secrets.**
 
