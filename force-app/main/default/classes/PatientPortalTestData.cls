@@ -124,13 +124,20 @@ public class PatientPortalTestData {
         return new User(Id = UserInfo.getUserId());
     }
 
-    /** An admin with a role, to own the patient accounts. Call before creating patients. */
+    /**
+     * An admin with a role, to own the patient accounts. Call before creating
+     * patients. The role and the user are setup records, so they are made
+     * inside System.runAs: a test that writes a Case or an Account afterwards
+     * is otherwise refused as mixed DML.
+     */
     public static User ownerWithRole() {
-        UserRole role = new UserRole(Name = 'Portal Test Owner', DeveloperName = 'Portal_Test_Owner_' + Math.abs(Crypto.getRandomInteger()));
-        insert role;
         User owner = user('portal-owner', UserInfo.getProfileId());
-        owner.UserRoleId = role.Id;
-        insert owner;
+        System.runAs(me()) {
+            UserRole role = new UserRole(Name = 'Portal Test Owner', DeveloperName = 'Portal_Test_Owner_' + Math.abs(Crypto.getRandomInteger()));
+            insert role;
+            owner.UserRoleId = role.Id;
+            insert owner;
+        }
         return owner;
     }
 

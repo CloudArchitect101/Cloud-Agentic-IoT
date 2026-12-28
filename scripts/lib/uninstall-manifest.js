@@ -77,6 +77,9 @@ const SITE_HELD = [
   ['Flow', /^Route_Patient_Portal_Chat$/],
   ['QueueRoutingConfig', /^Care_Team_Chat$/],
   ['Bot', /^(Patient_Care_Agent|Patient_Portal_Agent)$/],
+  // A published version's planner stays with its kept Bot ("invalid cross
+  // reference id" on the delete, scratch org, Dec 28).
+  ['GenAiPlannerBundle', /^(Patient_Care_Agent|Patient_Portal_Agent)(_v\d+)?$/],
 ];
 const siteHeld = (type, member) => SITE_HELD.some(([t, re]) => t === type && re.test(member));
 

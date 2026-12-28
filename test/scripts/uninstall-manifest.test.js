@@ -109,10 +109,12 @@ test('only the portal site and what it uses count as kept with the site', () => 
   for (const [t, m] of [['Network', 'patientPortal'], ['CustomSite', 'patientPortal'], ['UIBundle', 'patientPortal'],
     ['DigitalExperience', 'site/patientPortal1.sfdc_cms__site/patientPortal1'], ['DigitalExperienceBundle', 'site/patientPortal1'],
     ['DigitalExperienceConfig', 'patientPortal1'], ['PermissionSet', 'Patient_Portal_User'], ['Flow', 'Route_Patient_Portal_Chat'],
-    ['QueueRoutingConfig', 'Care_Team_Chat'], ['Bot', 'Patient_Care_Agent'], ['Bot', 'Patient_Portal_Agent']]) {
+    ['QueueRoutingConfig', 'Care_Team_Chat'], ['Bot', 'Patient_Care_Agent'], ['Bot', 'Patient_Portal_Agent'],
+    ['GenAiPlannerBundle', 'Patient_Care_Agent_v1'], ['GenAiPlannerBundle', 'Patient_Portal_Agent_v2']]) {
     assert.ok(siteHeld(t, m), `${t} ${m} is kept with the site`);
   }
-  for (const [t, m] of [['ApexClass', 'DeviceApi'], ['PermissionSet', 'Care_Team'], ['Flow', 'Other_Flow'], ['Network', 'otherSite']]) {
+  for (const [t, m] of [['ApexClass', 'DeviceApi'], ['PermissionSet', 'Care_Team'], ['Flow', 'Other_Flow'], ['Network', 'otherSite'],
+    ['GenAiPlannerBundle', 'Some_Other_Agent_v1']]) {
     assert.ok(!siteHeld(t, m), `${t} ${m} left over is a failure`);
   }
 });
