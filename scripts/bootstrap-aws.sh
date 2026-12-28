@@ -139,6 +139,11 @@ if [ -t 0 ] && command -v gh > /dev/null 2>&1; then
   if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
     printf '%s' "$role" | gh secret set AWS_ROLE_ARN --env "$ENV"
     echo "  AWS_ROLE_ARN set."
+  else
+    # Said out loud: an answer that went astray (a pasted line read as the
+    # answer) otherwise leaves the secret empty without a word, and the next
+    # Deploy run fails at "Could not load credentials from any providers".
+    echo "  Not stored. scripts/setup-github-secrets.sh sets it, or: printf '%s' '$role' | gh secret set AWS_ROLE_ARN --env $ENV"
   fi
 else
   echo "Store it as the $ENV environment's AWS_ROLE_ARN secret: printf '%s' '<the ARN>' | gh secret set AWS_ROLE_ARN --env $ENV"
