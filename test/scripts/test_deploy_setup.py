@@ -152,6 +152,10 @@ FAKE_AWS = textwrap.dedent(r'''
         if 'bedrock_auth' not in state:
             fail('fake aws: no Bedrock answer prepared', 2)
         print(state['bedrock_auth'])
+    elif call == 'budgets describe-budget':
+        if one('budget-name') not in state.get('budgets', []):
+            fail('An error occurred (NotFoundException) when calling the DescribeBudget operation')
+        print(json.dumps({'Budget': {'BudgetName': one('budget-name')}}))
     elif call == 'logs create-log-group':
         groups = state.setdefault('log_groups', [])
         if one('log-group-name') in groups:
@@ -938,6 +942,14 @@ class BootstrapAws(SetupFixture):
             self.assertNotEqual(code, 0, email)
             self.assertIn('BUDGET_EMAIL must be your email address', out)
         self.assertEqual(self.calls('cloudformation deploy'), [])
+
+    def test_a_budget_the_install_already_made_is_left_alone(self):
+        self.state['budgets'] = ['cloud-agentic-iot-monthly']
+        self.state['outputs'] = {self.STACK: {'DeployRoleArn': f'arn:aws:iam::{ACCOUNT}:role/github-actions-deploy'}}
+        code, out = self.run_script('bootstrap-aws.sh', 'Dev', BUDGET_USD='20', BUDGET_EMAIL='me@example.com')
+        self.assertEqual(code, 0, out)
+        self.assertIn('already has the budget cloud-agentic-iot-monthly', out)
+        self.assertFalse([o for o in self.overrides() if o.startswith('MonthlyBudgetUsd=')])
 
     def test_the_wrong_account_is_refused_before_the_stack_deploys(self):
         self.param(LABEL, 'Prod')

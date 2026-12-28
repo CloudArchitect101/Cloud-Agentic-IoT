@@ -92,7 +92,15 @@ fi
 
 if [ -n "${BUDGET_USD:-}" ] && [ "${BUDGET_USD}" != "0" ]; then
   case "$BUDGET_USD" in *[!0-9.]*|'') die "BUDGET_USD must be a number of US dollars, not '$BUDGET_USD'." ;; esac
-  overrides+=("MonthlyBudgetUsd=$BUDGET_USD")
+  # scripts/install.sh makes the same budget (scripts/create-spend-budget.sh)
+  # in an account it installs into first. A second one by that name fails the
+  # stack's first create, so an existing budget is left alone and keeps watching.
+  if [ "$stack_exists" = false ] && aws budgets describe-budget --account-id "$AWS_ACCOUNT_ID" \
+       --budget-name cloud-agentic-iot-monthly --region us-east-1 > /dev/null 2>&1; then
+    warn "This account already has the budget cloud-agentic-iot-monthly (the install made it), so the bootstrap makes none and leaves that one as it is."
+  else
+    overrides+=("MonthlyBudgetUsd=$BUDGET_USD")
+  fi
 elif [ "$stack_exists" = false ]; then
   warn "BUDGET_USD is not set, so no budget is created. The Home page shows no spend until the budget cloud-agentic-iot-monthly exists."
 fi
