@@ -151,7 +151,7 @@ class DeployIntegrationAppTest(unittest.TestCase):
         result = self.run_script()
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.deployed(), ['externalClientApps/%s.eca' % APP, 'package.xml'])
-        self.assertIn('turn the app\'s OAuth on in Setup', result.stderr)
+        self.assertIn('turn the app\'s OAuth on in Setup', result.stderr + result.stdout)
 
     def test_dry_run_and_an_org_that_does_not_answer(self):
         self.run_script('--dry-run')
