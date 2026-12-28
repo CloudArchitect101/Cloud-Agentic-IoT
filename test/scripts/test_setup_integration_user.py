@@ -140,6 +140,15 @@ class SetupIntegrationUserTest(unittest.TestCase):
         self.assertIn("gets the profile 'Minimum Access - Salesforce'", run.stderr)
         self.assertEqual(run.stdout.strip(), state['created']['Username'])
 
+    def test_a_scratch_org_user_on_another_profile_is_not_given_the_licence(self):
+        # Install test, Dec 28: the scratch org has the licence, but refuses it to a user without the
+        # Salesforce Integration user licence ("user license doesn't support it").
+        self.state.update(scratch=True, profiles=['Minimum Access - Salesforce'], licence=True)
+        run, state = self.run_script()
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(state['licensed'], [])
+        self.assertIn('no Salesforce API Integration', run.stderr)
+
     def test_an_org_you_keep_without_the_profile_still_stops(self):
         self.state.update(scratch=False, profiles=['Standard User'])
         run, state = self.run_script()

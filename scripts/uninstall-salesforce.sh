@@ -324,13 +324,16 @@ while :; do
     printf 'pass\t%s\tno answer from the org\n' "$pass" > "$remaining"
     break
   fi
-  # A deploy refused as a whole (no component named) is not "all deleted".
+  # A deploy refused as a whole (no failure listed at all) is not "all deleted".
   # One whose every failure is "not found" is: the CLI still exits 1 for it,
-  # as on an org the install never reached (install test, Dec 27).
-  named=$(jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end
-                 | map(select(.componentType != null and .componentType != "")) | length' <<< "$result" 2>/dev/null || echo 0)
-  if [ "$now" -eq 0 ] && [ "${named:-0}" -eq 0 ] && [ "$(jq -r '.status // 0' <<< "$result")" != "0" ]; then
-    printf 'deploy\tpass %s\t%s\n' "$pass" "$(jq -r '.message // .name // "refused"' <<< "$result" | tr '\t\n' '  ')" > "$remaining"
+  # as on an org the install never reached (install test, Dec 27). Salesforce
+  # lists some of those without a component type, so every failure counts.
+  listed=$(jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end | length' <<< "$result" 2>/dev/null || echo 0)
+  if [ "$now" -eq 0 ] && [ "${listed:-0}" -eq 0 ] && [ "$(jq -r '.status // 0' <<< "$result")" != "0" ]; then
+    why=$(jq -r '[.message, (.result // .data // {} | .errorMessage, .errorStatusCode, .status), .name] | map(select(. != null and . != "")) | join(" / ") | if . == "" then "refused, and Salesforce gave no reason" else . end' <<< "$result" | tr '\t\n' '  ')
+    printf 'deploy\tpass %s\t%s\n' "$pass" "$why" > "$remaining"
+    # The whole answer, cut short, so the next reader has more than "refused".
+    echo "  Salesforce's answer to the delete deploy: $(jq -c 'del(.result.files, .result.details.componentSuccesses, .warnings)' <<< "$result" | cut -c1-1500)" >&2
     break
   fi
   echo "  pass $pass: $((left - now)) deleted, $now still there"

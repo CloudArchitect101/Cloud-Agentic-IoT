@@ -51,6 +51,7 @@ query() {   # query <SOQL>: the records as JSON; stops when the org would not an
 {
 step "The integration user"
 user=""
+scratch_profile=""   # set when a scratch org's user is made on another profile
 if [ -n "${INTEGRATION_USER:-}" ] && [ "$INTEGRATION_USER" != placeholder ]; then
   user=$(query "SELECT Id, Username FROM User WHERE Username = '$INTEGRATION_USER'" | jq -r '.[0].Username // empty')
   [ -n "$user" ] || warn "$INTEGRATION_USER is not a user in $ORG, so another integration user is found or made."
@@ -73,6 +74,7 @@ else
       if [ -n "$profile" ]; then
         warn "$ORG is a scratch org without the '$PROFILE' profile, so the integration user gets the profile '$fallback'."
         made_with="profile $fallback"
+        scratch_profile="$fallback"
         break
       fi
     done
@@ -97,7 +99,11 @@ else
 fi
 
 licence=$(query "SELECT Id FROM PermissionSetLicense WHERE MasterLabel = '$LICENCE'" | jq -r '.[0].Id // empty')
-if [ -z "$licence" ]; then
+if [ -n "$scratch_profile" ]; then
+  # The licence goes only with the Salesforce Integration user licence, which
+  # this scratch org's user does not have (install test, Dec 28).
+  echo "  no $LICENCE: it goes with the '$PROFILE' profile, and this scratch org's user is on '$scratch_profile'"
+elif [ -z "$licence" ]; then
   warn "$ORG has no '$LICENCE' permission set licence, so $user did not get it. Assign it on the user's page in Setup (docs/INSTALL.md, step 6)."
 else
   user_id=$(query "SELECT Id FROM User WHERE Username = '$user'" | jq -r '.[0].Id')

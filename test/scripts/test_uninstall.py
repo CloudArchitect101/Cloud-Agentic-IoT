@@ -188,6 +188,8 @@ FAKE_SF = textwrap.dedent(r'''
         passes = s['deploy_failures']
         fails = passes.pop(0) if passes else []
         save()
+        if fails == 'silent':
+            print(json.dumps({'status': 1, 'result': {'success': False, 'errorStatusCode': 'UNKNOWN_EXCEPTION', 'details': {}}})); sys.exit(1)
         if fails == 'refused':
             print(json.dumps({'status': 1, 'name': 'DeployFailed', 'message': 'rollbackOnError must be true'})); sys.exit(1)
         print(json.dumps({'status': 1 if fails else 0, 'result': {'details': {'componentFailures': fails}}}))
@@ -524,6 +526,15 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertNotEqual(code, 0)
         self.assertIn('rollbackOnError must be true', out)
 
+    def test_a_refusal_without_a_reason_shows_what_salesforce_answered(self):
+        state = sf_state()
+        state['deploy_failures'] = ['silent']
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertNotEqual(code, 0)
+        self.assertIn('UNKNOWN_EXCEPTION', out)
+        self.assertIn("Salesforce's answer to the delete deploy", out)
+
 
     def test_an_org_the_install_never_reached_is_done_not_refused(self):
         # Install test, Dec 27: the install stopped early, every component was
@@ -532,7 +543,10 @@ class UninstallSalesforceTest(UninstallBase):
         state['deploy_failures'] = [[{'componentType': 'CustomObject', 'fullName': 'Patient_Vitals__c',
                                       'problem': 'No CustomObject named: Patient_Vitals__c found'},
                                      {'componentType': 'ApexClass', 'fullName': 'DeviceApi',
-                                      'problem': 'No ApexClass named: DeviceApi found'}]]
+                                      'problem': 'No ApexClass named: DeviceApi found'},
+                                     # Dec 28: some come without a component type.
+                                     {'componentType': '', 'fullName': 'destructiveChangesPost.xml',
+                                      'problem': 'No Bot named: Patient_Care_Agent found'}]]
         self.write('sf.json', state)
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
         self.assertEqual(code, 0, out)
