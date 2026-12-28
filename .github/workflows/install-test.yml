@@ -69,6 +69,12 @@ jobs:
       SCRATCH_DEF: config/project-scratch-def.json
       # Scratch orgs sign in through test.salesforce.com, like sandboxes.
       SF_LOGIN_URL: https://test.salesforce.com
+      # The Dev Hub signs in through an External Client App (the deploy user's),
+      # which the scratch org signup cannot copy into the new org: it fails
+      # with C-1016 "configure and approve the Connected App". These make the
+      # signup use Salesforce's own CLI app in the scratch org instead.
+      SF_SCRATCH_SIGNUP_CONNECTED_APP: PlatformCLI
+      SF_SCRATCH_SIGNUP_CALLBACK_URL: http://localhost:1717/OauthRedirect
       # scripts/check.sh already ran in the checks job, on this commit.
       SKIP_CHECK: 'yes'
     steps:
