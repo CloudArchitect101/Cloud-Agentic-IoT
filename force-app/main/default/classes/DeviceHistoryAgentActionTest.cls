@@ -337,7 +337,8 @@ private class DeviceHistoryAgentActionTest {
     // Data Cloud is not asked.
     @IsTest
     static void anInternalDeviceHasNoHistoryAndCostsNoQuery() {
-        Account ward = TestAccounts.patient('Ward');
+        // The Account lookup filter: an Internal Device belongs to a business account.
+        Account ward = new Account(Name = 'Ward');
         insert ward;
         TriggerHandler.bypass('AssetTriggerHandler');
         insert new Asset(Name = 'Ticket gauge', SerialNumber = 'CompanyInternalESP32', AccountId = ward.Id, Status = 'Installed',

@@ -169,12 +169,17 @@ private class DeviceCommandServiceTest {
 
     @IsTest
     static void anAssetWithNoBoardToNameIsRefused() {
-        Asset device = device(null, null);
+        // Asset.Serial_Number_Required refuses a new Asset without a Serial
+        // Number, so only an Asset from before the rule can be in this state.
+        // It is checked in memory: no test can save one.
+        Asset old = new Asset(Name = 'Old device', SerialNumber = null);
+        Device_Command__c command = command('PM-X', device('PM-1', null).Id);
 
-        Database.SaveResult result = Database.insert(command('PM-X', device.Id), false);
+        DeviceCommandService.sendToItsThing(command, old);
 
-        Assert.isFalse(result.isSuccess(), 'Not saved: no board can take it');
-        Assert.isTrue(errorsOf(result).contains('no Serial Number and no Thing ARN'), errorsOf(result));
+        Assert.isTrue(command.hasErrors(), 'Refused: no board can take it');
+        Assert.isTrue(command.getErrors()[0].getMessage().contains('no Serial Number and no Thing ARN'),
+            command.getErrors()[0].getMessage());
     }
 
     @IsTest
