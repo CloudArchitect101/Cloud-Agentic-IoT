@@ -325,7 +325,11 @@ while :; do
     break
   fi
   # A deploy refused as a whole (no component named) is not "all deleted".
-  if [ "$now" -eq 0 ] && [ "$(jq -r '.status // 0' <<< "$result")" != "0" ]; then
+  # One whose every failure is "not found" is: the CLI still exits 1 for it,
+  # as on an org the install never reached (install test, Dec 27).
+  named=$(jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end
+                 | map(select(.componentType != null and .componentType != "")) | length' <<< "$result" 2>/dev/null || echo 0)
+  if [ "$now" -eq 0 ] && [ "${named:-0}" -eq 0 ] && [ "$(jq -r '.status // 0' <<< "$result")" != "0" ]; then
     printf 'deploy\tpass %s\t%s\n' "$pass" "$(jq -r '.message // .name // "refused"' <<< "$result" | tr '\t\n' '  ')" > "$remaining"
     break
   fi

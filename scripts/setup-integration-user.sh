@@ -30,6 +30,16 @@ need jq "It reads the CLI's JSON output."
 
 PROFILE='Salesforce API Only System Integrations'
 LICENCE='Salesforce API Integration'
+# Only for a scratch org that lacks PROFILE, in this order.
+SCRATCH_PROFILES=('Minimum Access - Salesforce' 'Standard User')
+
+# The org is a scratch org this machine's Dev Hub made (sf org list names it).
+is_scratch_org() {
+  local listed
+  listed=$(sf org list --json 2>/dev/null | jq -r --arg a "$ORG" \
+    '[.result.scratchOrgs[]? | select(.alias == $a or .username == $a)] | length' 2>/dev/null || echo 0)
+  [ "${listed:-0}" != "0" ]
+}
 
 query() {   # query <SOQL>: the records as JSON; stops when the org would not answer
   local out
@@ -52,6 +62,21 @@ if [ -n "$user" ]; then
   echo "  $user"
 else
   profile=$(query "SELECT Id FROM Profile WHERE Name = '$PROFILE'" | jq -r '.[0].Id // empty')
+  made_with="licence Salesforce Integration"
+  if [ -z "$profile" ] && is_scratch_org; then
+    # A scratch org from a Developer Edition Dev Hub has no Salesforce
+    # Integration licence, so no such profile (install test, Dec 27). The
+    # install test's user then takes a profile every scratch org has; nothing
+    # signs in as it there.
+    for fallback in "${SCRATCH_PROFILES[@]}"; do
+      profile=$(query "SELECT Id FROM Profile WHERE Name = '$fallback'" | jq -r '.[0].Id // empty')
+      if [ -n "$profile" ]; then
+        warn "$ORG is a scratch org without the '$PROFILE' profile, so the integration user gets the profile '$fallback'."
+        made_with="profile $fallback"
+        break
+      fi
+    done
+  fi
   [ -n "$profile" ] || die "$ORG has no '$PROFILE' profile. Make the integration user in Setup instead (docs/INSTALL.md, step 6)."
   display=$(sf org display --target-org "$ORG" --json 2>/dev/null) || die "Could not read $ORG: run sf org login web --alias $ORG."
   me=$(jq -r '.result.username // empty' <<< "$display")
@@ -68,7 +93,7 @@ else
   user="integration.$(tr '[:upper:]' '[:lower:]' <<< "${org_id:0:15}")@${me#*@}"
   sf data create record --target-org "$ORG" --sobject User --values \
     "Username='$user' LastName='Integration' Alias='integ' Email='$email' ProfileId='$profile' TimeZoneSidKey='$(v TimeZoneSidKey)' LocaleSidKey='$(v LocaleSidKey)' EmailEncodingKey='$(v EmailEncodingKey)' LanguageLocaleKey='$(v LanguageLocaleKey)'" > /dev/null
-  echo "  created $user (licence Salesforce Integration, email $email)"
+  echo "  created $user ($made_with, email $email)"
 fi
 
 licence=$(query "SELECT Id FROM PermissionSetLicense WHERE MasterLabel = '$LICENCE'" | jq -r '.[0].Id // empty')

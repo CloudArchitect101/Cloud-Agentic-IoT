@@ -525,6 +525,20 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertIn('rollbackOnError must be true', out)
 
 
+    def test_an_org_the_install_never_reached_is_done_not_refused(self):
+        # Install test, Dec 27: the install stopped early, every component was
+        # "not found", the CLI exited 1, and the uninstall called that a refusal.
+        state = sf_state()
+        state['deploy_failures'] = [[{'componentType': 'CustomObject', 'fullName': 'Patient_Vitals__c',
+                                      'problem': 'No CustomObject named: Patient_Vitals__c found'},
+                                     {'componentType': 'ApexClass', 'fullName': 'DeviceApi',
+                                      'problem': 'No ApexClass named: DeviceApi found'}]]
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('refused', out)
+
+
 class UninstallBothTest(UninstallBase):
 
     def test_plan_shows_both_sides_and_deletes_nothing(self):
