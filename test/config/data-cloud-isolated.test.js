@@ -52,3 +52,16 @@ test('the deploy leaves the class out only when the org itself says the type is 
   assert.ok(script.includes('Type is not visible: ConnectApi\\\\.CdpQuery|Invalid type: ConnectApi\\\\.CdpQuery'));
   assert.match(script, /<members>DataCloudConnectQuerier<\\\/members>\/d/);
 });
+
+// The same kind of order problem: on an org without the agent, the deploy
+// holds back the permission set that opens it, and tests assign that set.
+test('the Apex tests a first install puts off run right after the agent\'s permission set deploys', () => {
+  const deploy = fs.readFileSync(path.join(root, 'scripts/deploy-salesforce.sh'), 'utf8');
+  assert.match(deploy, /if \[ "\$RUN_TESTS" = "yes" \] && \[ "\$\{#waiting_sets\[@\]\}" -gt 0 \]; then\n {2}TESTS_AFTER_PUBLISH=yes/);
+  const publish = fs.readFileSync(path.join(root, 'scripts/publish-agent.sh'), 'utf8');
+  const setsIn = publish.indexOf('sf project deploy start "${metadata[@]}"');
+  const tests = publish.indexOf('sf apex run test --test-level RunLocalTests --target-org "$org"');
+  assert.ok(setsIn > 0 && tests > setsIn, 'the tests run after the permission sets are in');
+  // Only where the deploy would have run them, and only when a set was new.
+  assert.match(publish, /if \[ "\$\{#new_sets\[@\]\}" -gt 0 \] && \{ in_ci \|\| \[ "\$ENV" = "Prod" \] \|\| \[ "\$\{RUN_TESTS:-\}" = "yes" \]; \}; then/);
+});

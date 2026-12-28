@@ -518,6 +518,27 @@ class DeploySalesforceGuards(SetupFixture):
         self.assertNotIn('<members>Patient_Care_Agent</members>', manifest)
         self.assertIn('scripts/publish-agent.sh Dev Patient_Care_Agent', out)
 
+    def test_an_org_without_the_agent_deploys_first_and_leaves_the_tests_to_the_publish(self):
+        # Dec 28, scratch org: 38 of 343 tests failed in the validation, each assigning Patient_Care_Agent,
+        # the set this deploy holds back.
+        self.with_agent_set()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', '--with-tests', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Apex tests run after the agent is published', out)
+        self.assertNotIn('Skipping Apex tests (laptop deploy', out)
+        kinds = [d[2] for d in self.deploys()]
+        self.assertNotIn('validate', kinds)
+        self.assertNotIn('quick', kinds)
+        start = [d for d in self.deploys() if d[2] == 'start' and '--manifest' in d][0]
+        self.assertEqual(start[start.index('--test-level') + 1], 'NoTestRun')
+
+    def test_with_the_agent_there_the_tests_run_in_the_deploy_as_before(self):
+        self.with_agent_set()
+        open(os.path.join(self.state_dir, 'agent-exists'), 'w').close()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', '--with-tests', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertEqual([d[2] for d in self.deploys() if '--metadata-dir' not in d], ['validate', 'resume', 'quick'])
+
     def test_once_the_agent_exists_its_permission_set_deploys_as_usual(self):
         self.with_agent_set()
         open(os.path.join(self.state_dir, 'agent-exists'), 'w').close()

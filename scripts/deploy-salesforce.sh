@@ -195,10 +195,24 @@ follow_deploy() {
   die "Still could not follow deploy $id. Check it with: sf project deploy report --job-id $id --target-org $org"
 }
 
-if [ "$RUN_TESTS" = "no" ]; then
+# An org without the agent is deployed without the permission sets that open
+# it (above), and Apex tests that assign such a set cannot pass until
+# scripts/publish-agent.sh has published the agent and deployed the set. So
+# on such an org, an empty one, the tests move to that script: it runs every
+# local Apex test right after the set is in (laptop scratch org, Dec 28).
+# Nothing is lost by deploying first: the org has no earlier version to keep.
+TESTS_AFTER_PUBLISH=no
+if [ "$RUN_TESTS" = "yes" ] && [ "${#waiting_sets[@]}" -gt 0 ]; then
+  TESTS_AFTER_PUBLISH=yes
+  note "Apex tests run after the agent is published, not in this deploy: ${waiting_sets[*]} is not in $org yet and tests assign it. scripts/publish-agent.sh $ENV runs every local Apex test once it is."
+fi
+
+if [ "$RUN_TESTS" = "no" ] || [ "$TESTS_AFTER_PUBLISH" = "yes" ]; then
   # Fast path for iterating: one deploy, no Apex tests. Compile and metadata
   # errors still stop it, before anything changes (the deploy is atomic).
-  warn "Skipping Apex tests (laptop deploy to $ENV). Before calling a feature done, run with --with-tests."
+  if [ "$TESTS_AFTER_PUBLISH" = "no" ]; then
+    warn "Skipping Apex tests (laptop deploy to $ENV). Before calling a feature done, run with --with-tests."
+  fi
   if [ "$DRY_RUN" = true ]; then
     step "Validate: check-only deploy, no Apex tests"
     sf project deploy validate "${deploy_flags[@]}" --test-level NoTestRun --wait 30

@@ -67,9 +67,25 @@ while read -r set agents; do
   [ "$ready" = no ] || sets+=("$set")
 done < <(node scripts/lib/agent-access.js list force-app)
 if [ "${#sets[@]}" -gt 0 ]; then
+  # Were they held back? Then the deploy also held back the Apex tests.
+  new_sets=()
+  for set in "${sets[@]}"; do
+    found=$(sf data query --target-org "$org" --json --query "SELECT Id FROM PermissionSet WHERE Name = '$set'" 2> /dev/null \
+      | jq -r '.result.totalSize // empty' 2> /dev/null || true)
+    if [ "$found" = "0" ]; then new_sets+=("$set"); fi
+  done
   step "Permission sets that open $AGENT: ${sets[*]}"
   metadata=()
   for set in "${sets[@]}"; do metadata+=(--metadata "PermissionSet:$set"); done
   sf project deploy start "${metadata[@]}" --ignore-warnings --target-org "$org" --wait 30
   endstep
+  # scripts/deploy-salesforce.sh runs every local Apex test in CI and for
+  # Prod, except on an org that did not have these sets yet: tests assign
+  # them. They are in now, so the tests it put off run here.
+  if [ "${#new_sets[@]}" -gt 0 ] && { in_ci || [ "$ENV" = "Prod" ] || [ "${RUN_TESTS:-}" = "yes" ]; }; then
+    step "Every local Apex test, now that ${new_sets[*]} is in $org"
+    sf apex run test --test-level RunLocalTests --target-org "$org" --wait 60 --result-format human \
+      || die "Apex tests failed in $org after the first install. The metadata is deployed; fix what the tests name and run scripts/deploy-salesforce.sh $ENV --with-tests."
+    endstep
+  fi
 fi
