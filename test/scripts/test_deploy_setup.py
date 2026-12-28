@@ -219,10 +219,12 @@ FAKE_SF = textwrap.dedent(r'''
     elif args[:2] == ['apex', 'run'] and '--file' not in args:
         # The Data Cloud probe: one line of Apex on stdin.
         if os.path.exists(os.path.join(state_dir, 'no-data-cloud')):
-            print(json.dumps({'status': 1, 'result': {'success': False, 'compiled': False,
-                              'compileProblem': 'Type is not visible: ConnectApi.CdpQueryInput'}}))
+            # The CLI's real answer on a scratch org, Dec 28.
+            assert 'ConnectApi.CdpQuery.queryAnsiSql' in sys.stdin.read()
+            print(json.dumps({'status': 1, 'name': 'executeCompileFailure', 'message':
+                              'Compilation failed at Line 1 column 31 with the error:\n\nType is not visible: ConnectApi.CdpQuery'}))
             sys.exit(1)
-        print(json.dumps({'status': 0, 'result': {'success': True, 'compiled': True}}))
+        print(json.dumps({'status': 0, 'result': {'success': True, 'compiled': True, 'compileProblem': ''}}))
     elif args[:2] == ['apex', 'run']:
         with open(args[args.index('--file') + 1]) as f, open(os.path.join(state_dir, 'apex.txt'), 'w') as out:
             out.write(f.read())

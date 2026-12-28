@@ -47,7 +47,8 @@ test('nothing names DataCloudConnectQuerier except as text, so leaving it out br
 
 test('the deploy leaves the class out only when the org itself says the type is missing', () => {
   const script = fs.readFileSync(path.join(root, 'scripts/deploy-salesforce.sh'), 'utf8');
-  assert.match(script, /printf 'ConnectApi\.CdpQueryInput probe;\\n' \| sf apex run --target-org "\$org" --json/);
-  assert.match(script, /\(\.compiled == false\) and \(\(\.compileProblem \/\/ ""\) \| test\("CdpQueryInput\|not visible\|Invalid type"; "i"\)\)/);
+  // The class itself, not its input type (which compiles everywhere), and never run.
+  assert.ok(script.includes("printf 'if (false) { ConnectApi.CdpQuery.queryAnsiSql(new ConnectApi.CdpQueryInput()); }\\n' | sf apex run --target-org \"$org\" --json"));
+  assert.ok(script.includes('Type is not visible: ConnectApi\\\\.CdpQuery|Invalid type: ConnectApi\\\\.CdpQuery'));
   assert.match(script, /<members>DataCloudConnectQuerier<\\\/members>\/d/);
 });
