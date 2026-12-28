@@ -18,6 +18,9 @@ name: Install test
 #               would then remove them. The account is labelled Test, and the
 #               uninstall refuses any other label.
 #
+#   0. Decide     by hand or weekly: always. A pull request into Dev: only
+#                 when it changes what the install runs (docs/INSTALL-GUIDE.md
+#                 #install-test has the reasons)
 #   1. Checks     the same checks as a pull request, on this exact commit
 #   2. Clean      remove what an earlier, failed run may have left in the account
 #   3. Install    scripts/install.sh Test into a fresh scratch org, with every
@@ -40,25 +43,88 @@ on:
   # Weekly, once the repository variable INSTALL_TEST_WEEKLY is true.
   schedule:
     - cron: '0 14 * * 1'   # Mondays, 14:00 UTC (6 AM in Vancouver)
-
-# One install test at a time: two would share the Test account's fixed names.
-concurrency:
-  group: install-test
-  cancel-in-progress: false
+  # A pull request into Dev that changes what the install runs is installed
+  # before it can merge: the job "Install test result" is the required check.
+  # No paths filter here: a workflow a filter skips never reports, and a
+  # required check that never reports blocks the merge. The changes job
+  # decides instead, and the result job always reports.
+  # Only this trigger, never the one that runs a pull request with the base
+  # repository's secrets: a fork's pull request gets no secrets and no OIDC
+  # token here, and the changes job turns it away as well.
+  pull_request:
+    branches: [Dev]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   id-token: write   # OIDC: short-lived AWS credentials, in a regular account
   contents: read
 
 jobs:
+  # Does this run install? By hand or weekly: yes, from Dev. A pull request:
+  # only one from this repository, out of draft, that changes a file the
+  # install or the uninstall uses.
+  changes:
+    name: Is an install test needed?
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # a pull request's merge commit and its Dev parent
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          WEEKLY: ${{ vars.INSTALL_TEST_WEEKLY }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          SAME_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          set -euo pipefail
+          # What scripts/install.sh and scripts/uninstall.sh read or deploy.
+          INSTALL_FILES='^(scripts/|infra/|lambda/|force-app/|config/|manifest/|datacloud/|knowledge/|salesforce-templates/|sfdx-project\.json$|package\.json$|\.github/workflows/install-test\.yml$)'
+          run=no
+          case "$EVENT" in
+            pull_request)
+              if [ "$SAME_REPOSITORY" != true ]; then
+                echo "A fork's pull request: no install test. It never gets the Test environment's credentials."
+              elif [ "$DRAFT" = true ]; then
+                echo "A draft: no install test until it is marked ready for review."
+              elif git diff --name-only HEAD^1 HEAD | grep -Eq "$INSTALL_FILES"; then
+                echo "This pull request changes what the install runs:"
+                git diff --name-only HEAD^1 HEAD | grep -E "$INSTALL_FILES" | sed 's/^/  /'
+                run=yes
+              else
+                echo "Nothing the install runs is changed: no install test."
+              fi ;;
+            schedule)
+              if [ "$REF_NAME" = Dev ] && [ "$WEEKLY" = true ]; then run=yes; fi ;;
+            *)
+              if [ "$REF_NAME" = Dev ]; then run=yes; else echo "::error::Run the install test from Dev."; exit 1; fi ;;
+          esac
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   checks:
-    if: github.ref_name == 'Dev' && (github.event_name != 'schedule' || vars.INSTALL_TEST_WEEKLY == 'true')
+    needs: changes
+    if: needs.changes.outputs.run == 'yes'
     uses: ./.github/workflows/checks.yml
 
   install-test:
-    needs: checks
+    needs: [changes, checks]
+    # Said again here, beside the credentials: never for a fork's pull request.
+    if: >-
+      needs.changes.outputs.run == 'yes' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     environment: Test
+    # One install test at a time: two would share the Test account's fixed
+    # names. On the job, not the workflow, so a pull request that needs no
+    # install test never waits behind one.
+    concurrency:
+      group: install-test
+      cancel-in-progress: false
     timeout-minutes: 150
     env:
       ENVIRONMENT: Test
@@ -236,3 +302,30 @@ jobs:
       - name: Remove key material
         if: always()
         run: rm -f devhub.key scripts/server-integration.key
+
+  # The one check to require on Dev (Settings -> Branches): green when the
+  # install test passed, and green when none was needed. It always reports.
+  result:
+    name: Install test result
+    needs: [changes, checks, install-test]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - env:
+          DECIDED: ${{ needs.changes.result }}
+          NEEDED: ${{ needs.changes.outputs.run }}
+          CHECKS: ${{ needs.checks.result }}
+          INSTALL: ${{ needs.install-test.result }}
+        run: |
+          if [ "$DECIDED" != success ]; then
+            echo "::error::Could not decide whether an install test is needed ($DECIDED)."; exit 1
+          fi
+          if [ "$NEEDED" != yes ]; then
+            echo "No install test was needed."; exit 0
+          fi
+          if [ "$CHECKS" = success ] && [ "$INSTALL" = success ]; then
+            echo "The install test passed."; exit 0
+          fi
+          echo "::error::Checks: $CHECKS. Install test: $INSTALL. A cancelled run can be run again from its page."
+          exit 1

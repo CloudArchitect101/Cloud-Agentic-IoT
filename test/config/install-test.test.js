@@ -24,13 +24,94 @@ const scratchDef = JSON.parse(source('config/project-scratch-def.json'));
 /** The workflow's run: blocks, as one text, for the AWS calls it makes itself. */
 const runBlocks = () => workflow.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
 
-test('it runs only by hand or on the weekly schedule, from Dev, never on a push or a pull request', () => {
-  const on = workflow.slice(workflow.indexOf('\non:'), workflow.indexOf('\nconcurrency:'));
+/** One job's text: from its two-space key to the next job's. */
+const job = (name) => {
+  const from = workflow.indexOf(`\n  ${name}:\n`);
+  assert.ok(from > 0, `job ${name} is missing`);
+  const next = workflow.slice(from + 1).search(/\n {2}[a-z-]+:\n/);
+  return workflow.slice(from, next < 0 ? undefined : from + 1 + next);
+};
+
+test('it runs by hand, weekly, or on a pull request into Dev, and never on a push', () => {
+  const on = workflow.slice(workflow.indexOf('\non:'), workflow.indexOf('\npermissions:'));
   assert.match(on, /workflow_dispatch:/);
   assert.match(on, /schedule:/);
-  assert.doesNotMatch(on, /\b(push|pull_request|pull_request_target|workflow_run):/);
-  assert.match(workflow, /if: github\.ref_name == 'Dev' && \(github\.event_name != 'schedule' \|\| vars\.INSTALL_TEST_WEEKLY == 'true'\)/);
-  assert.match(workflow, /concurrency:\n {2}group: install-test\n {2}cancel-in-progress: false/);
+  assert.match(on, /\n {2}pull_request:\n {4}branches: \[Dev\]\n {4}types: \[opened, synchronize, reopened, ready_for_review\]/);
+  // pull_request_target and workflow_run would run a fork's change with the Test environment's secrets.
+  assert.doesNotMatch(workflow, /pull_request_target|workflow_run/);
+  assert.doesNotMatch(on, /\bpush:/);
+  // A paths filter would skip the whole workflow, and a required check that never reports blocks the merge.
+  assert.doesNotMatch(on, /paths(-ignore)?:/);
+  // By hand or weekly: from Dev only, and weekly only once the variable says so.
+  const decide = job('changes');
+  assert.match(decide, /schedule\)\n\s+if \[ "\$REF_NAME" = Dev \] && \[ "\$WEEKLY" = true \]; then run=yes; fi/);
+  assert.match(decide, /\*\)\n\s+if \[ "\$REF_NAME" = Dev \]; then run=yes; else echo "::error::Run the install test from Dev\."; exit 1; fi/);
+});
+
+test('a pull request is installed only from this repository, out of draft, when it changes what the install runs', () => {
+  const decide = job('changes');
+  assert.match(decide, /SAME_REPOSITORY: \$\{\{ github\.event\.pull_request\.head\.repo\.full_name == github\.repository \}\}/);
+  // The order matters: a fork is turned away before anything else is looked at.
+  const fork = decide.indexOf('if [ "$SAME_REPOSITORY" != true ]');
+  const draft = decide.indexOf('elif [ "$DRAFT" = true ]');
+  const files = decide.indexOf('elif git diff --name-only HEAD^1 HEAD | grep -Eq "$INSTALL_FILES"');
+  assert.ok(fork > 0 && fork < draft && draft < files, 'fork, then draft, then the changed files');
+  assert.equal(decide.match(/run=yes/g).length, 3, 'one run=yes each: pull request, schedule, by hand');
+  // The decision job holds no credentials.
+  assert.match(decide, /permissions:\n {6}contents: read\n/);
+  assert.doesNotMatch(decide, /secrets\.|environment:/);
+
+  // The files: everything the install and the uninstall read, and nothing else.
+  const pattern = new RegExp(decide.match(/INSTALL_FILES='([^']+)'/)[1]);
+  for (const file of ['scripts/install.sh', 'scripts/uninstall-aws.sh', 'infra/bootstrap/github-deploy.yaml', 'lambda/a/index.mjs',
+    'force-app/main/default/classes/A.cls', 'config/Dev.json', 'manifest/package.xml', 'sfdx-project.json', WORKFLOW]) {
+    assert.match(file, pattern, `${file} must start an install test`);
+  }
+  for (const file of ['docs/INSTALL.md', 'README.md', 'firmware/patient-monitor/patient-monitor.ino', 'test/config/a.test.js',
+    'hardware/cases/a.stl', '.github/workflows/checks.yml', 'docs/scripts/a.md']) {
+    assert.doesNotMatch(file, pattern, `${file} must not start an install test`);
+  }
+  // Every top-level folder scripts/install.sh names is in the pattern.
+  const named = new Set([...source('scripts/install.sh').matchAll(/(?:\$REPO_ROOT|\$ROOT|\.)\/([a-z-]+)\//g)].map((m) => m[1]));
+  for (const folder of named) {
+    if (fs.existsSync(path.join(root, folder)) && !['docs', 'test', 'node_modules'].includes(folder)) {
+      assert.match(`${folder}/x`, pattern, `scripts/install.sh uses ${folder}/, so a change there must start an install test`);
+    }
+  }
+});
+
+test('the credentials are behind the decision, said again for forks, and one install runs at a time', () => {
+  const install = job('install-test');
+  assert.match(install, /needs: \[changes, checks\]/);
+  assert.match(install, /if: >-\n\s+needs\.changes\.outputs\.run == 'yes' &&\n\s+\(github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository\)/);
+  // On the job: a pull request that needs no install test must not queue behind one.
+  assert.match(install, /\n {4}concurrency:\n {6}group: install-test\n {6}cancel-in-progress: false/);
+  assert.doesNotMatch(workflow, /\nconcurrency:/);
+  assert.match(job('checks'), /needs: changes\n\s+if: needs\.changes\.outputs\.run == 'yes'\n\s+uses: \.\/\.github\/workflows\/checks\.yml/);
+  // Only the install job may touch the Test environment or a secret.
+  for (const name of ['changes', 'checks', 'result']) {
+    assert.doesNotMatch(job(name), /secrets\.|environment: /, `${name} must hold no credentials`);
+  }
+});
+
+test('one check always reports: green when the install passed or none was needed, red otherwise', () => {
+  const result = job('result');
+  assert.match(result, /name: Install test result\n\s+needs: \[changes, checks, install-test\]\n\s+if: always\(\)/);
+  assert.match(result, /permissions: \{\}/);
+  const script = result.slice(result.indexOf('run: |'));
+  const run = (env) => spawnSync('bash', ['-c', script.split('\n').slice(1).map((l) => l.replace(/^ {10}/, '')).join('\n')],
+    { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' }).status;
+  assert.equal(run({ DECIDED: 'success', NEEDED: 'no', CHECKS: 'skipped', INSTALL: 'skipped' }), 0, 'none needed');
+  assert.equal(run({ DECIDED: 'success', NEEDED: 'yes', CHECKS: 'success', INSTALL: 'success' }), 0, 'passed');
+  assert.equal(run({ DECIDED: 'success', NEEDED: 'yes', CHECKS: 'success', INSTALL: 'failure' }), 1, 'install failed');
+  assert.equal(run({ DECIDED: 'success', NEEDED: 'yes', CHECKS: 'success', INSTALL: 'cancelled' }), 1, 'cancelled');
+  assert.equal(run({ DECIDED: 'success', NEEDED: 'yes', CHECKS: 'failure', INSTALL: 'skipped' }), 1, 'checks failed');
+  assert.equal(run({ DECIDED: 'failure', NEEDED: '', CHECKS: 'skipped', INSTALL: 'skipped' }), 1, 'no decision');
+});
+
+test('the Test environment lets in Dev and pull request runs, and nothing else', () => {
+  const script = source('scripts/setup-github-secrets.sh');
+  assert.match(script, /if \[\[ "\$ENV" == "Test" \]\]; then BRANCHES=\(Dev 'refs\/pull\/\*\/merge'\); fi/);
 });
 
 test('it works in the Test environment only, and signs in to AWS through OIDC, or with a key only when no role is set', () => {

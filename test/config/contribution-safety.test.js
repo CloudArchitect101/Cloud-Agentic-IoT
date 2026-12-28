@@ -43,11 +43,20 @@ for (const { file, text } of workflows) {
     assert.doesNotMatch(text, /pull_request_target/);
   });
 
-  test(`${file}: a workflow that uses secrets or OIDC never runs on a pull request`, () => {
+  test(`${file}: a workflow that uses secrets or OIDC runs on a pull request only behind the same-repository guard`, () => {
     const usesCredentials = /secrets\.|id-token:\s*write/.test(text);
-    if (!usesCredentials) return;
-    assert.ok(!triggers(text).includes('pull_request'),
-      'credentials stay with push, workflow_dispatch and workflow_call triggers');
+    if (!usesCredentials || !triggers(text).includes('pull_request')) return;
+    // One exception, the install test: GitHub gives a fork's pull_request run
+    // no secrets and no OIDC token, and every job that names a secret or an
+    // environment must also refuse a pull request from another repository.
+    assert.equal(file, 'install-test.yml', 'credentials stay with push, workflow_dispatch and workflow_call triggers');
+    const jobs = text.slice(text.indexOf('\njobs:')).split(/\n(?= {2}[a-z-]+:\n)/).slice(1);
+    const withCredentials = jobs.filter((job) => /secrets\.|\n {4}environment:/.test(job));
+    assert.ok(withCredentials.length > 0);
+    for (const job of withCredentials) {
+      assert.match(job, /github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
+        `${job.trim().split(':')[0]} must refuse a fork's pull request`);
+    }
   });
 }
 

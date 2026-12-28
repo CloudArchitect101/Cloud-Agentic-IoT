@@ -108,6 +108,12 @@ class InstallTestKeyInAProject(unittest.TestCase):
         self.assertIn(OLD_KEY, calls[delete[0]]['args'])
         self.assertLess(order[0], delete[0])
 
+    def test_the_test_environment_lets_dev_and_pull_requests_in(self):
+        _, calls = self.run_script()
+        added = [c['args'] for c in calls
+                 if any('environments/Test/deployment-branch-policies' in a for a in c['args']) and 'POST' in c['args']]
+        self.assertEqual(sorted(a[a.index('-f') + 1] for a in added), ['name=Dev', 'name=refs/pull/*/merge'])
+
     def test_saying_no_makes_no_key(self):
         run, calls = self.run_script(answer_key='n')
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

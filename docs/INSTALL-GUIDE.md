@@ -911,7 +911,7 @@ The evals need a board that is not the patient's to prove the portal agent refus
 | `fleet-interval.yml` | by hand | Changes the reading interval for a whole device type with one job |
 | `fleet-alert-temperature.yml` | by hand | Changes the alert temperature (40 C by default) for every patient monitor with one job |
 | `agent-evals.yml` | by hand | Runs the agents' Testing Center specs against an org |
-| `install-test.yml` | by hand on `Dev`, or every Monday once `INSTALL_TEST_WEEKLY` is `true` | The [install test](#install-test): the whole scripted install into a new scratch org and the Test AWS account, then the uninstall, then a check that nothing is left |
+| `install-test.yml` | a pull request into `Dev` that changes what the install runs, by hand on `Dev`, or every Monday once `INSTALL_TEST_WEEKLY` is `true` | The [install test](#install-test): the whole scripted install into a new scratch org and the Test AWS account, then the uninstall, then a check that nothing is left |
 
 **Conventions the pipelines enforce**, because each would otherwise fail at deploy time rather than when the change is written:
 
@@ -953,9 +953,37 @@ The key has exactly the rights the role would have, the same two policies, and n
 
 **What a run does**, in order: the checks, on the same commit; empty the Test account of anything an earlier failed run left; create the scratch org; `scripts/install.sh Test`, with every local Apex test (CI always runs them); `scripts/uninstall.sh Test --yes`, both sides, which tests the uninstall too; check that nothing is left: no stack, bucket, parameter, IAM user, log group, IoT policy of the project, and, since the account is kept only for this test, no Lambda function, DynamoDB table, SQS queue, IoT thing, certificate or thing group at all; delete the scratch org. `Test` installs with `config/Dev.json`, so it checks exactly what Dev gets.
 
+**When it runs.** Three ways, and never on a push:
+
+| When | What happens |
+|---|---|
+| A pull request into `Dev`, from a branch of this repository, out of draft, that changes a file the install or the uninstall uses (`scripts/`, `infra/`, `lambda/`, `force-app/`, `config/`, `manifest/`, `datacloud/`, `knowledge/`, `salesforce-templates/`, `sfdx-project.json`, `package.json`, the workflow itself) | The full install test runs on the result of merging the pull request into `Dev`. Each new push to the pull request runs it again |
+| Any other pull request into `Dev` (docs, firmware, tests, a draft, a fork) | No install, no scratch org, no AWS call. The check **Install test result** still turns green within a minute |
+| By hand on `Dev`, or Mondays once `INSTALL_TEST_WEEKLY` is `true` | The full install test, on `Dev` as it is |
+
+One install test runs at a time, because every run uses the same Test account. A second one waits. If a third arrives while one waits, GitHub cancels the one that was waiting, and its **Install test result** turns red: open that run and choose **Re-run all jobs**. Keep a pull request in **draft** while you are still pushing to it. A Developer Edition Dev Hub gives 6 scratch orgs a day, so that is the most install tests a day.
+
+**Why it is built this way.** The order is fastest first, and nothing reaches an environment you keep without passing every stage before it:
+
+| Stage | When | Minutes | What it proves |
+|---|---|---|---|
+| Checks (`checks.yml`) | every pull request | a few | the code: unit tests, templates, scripts, metadata, firmware build. No account needed |
+| Install test | a pull request that changes the install | about an hour | the install and the uninstall, from nothing, in throwaway targets |
+| Deploy to Dev (`deploy.yml`) | after the merge | 10 to 20 | the change deploys onto the real, already installed Dev: check-only with every Apex test first, then the deploy |
+| Deploy to Prod | a merge into `Prod`, with your approval | 10 to 20 | the same, in Prod |
+
+- **Test before the merge, not after.** A failed install test blocks the pull request, so `Dev` always holds a commit that installs. Tested after the merge, a broken install would already be in `Dev`, and every later change would sit on top of it.
+- **Not on every pull request.** The slow test runs only when its subject changed. A docs or firmware change waits a minute, not an hour, and uses none of the 6 scratch orgs a day.
+- **A throwaway target per side.** A scratch org per run on the Salesforce side, the standard Salesforce practice. AWS has no scratch account, so a separate account that every run empties first and leaves empty.
+- **No stored cloud keys.** GitHub signs in to AWS with a short-lived OIDC token and to the Dev Hub with a JWT. Both are released only to the `Test` environment.
+- **Forks get nothing.** The trigger is `pull_request`, which gives a fork's run no secrets and no OIDC token, and the workflow turns a fork away before the install job. `pull_request_target`, which would run with the repository's secrets, is banned in every workflow by a test.
+- **One check to require.** A workflow skipped by a `paths` filter never reports, and a required check that never reports blocks the merge. So the workflow always starts, decides in its first job, and **Install test result** always reports.
+
+Sources for these choices: [DORA, test automation](https://dora.dev/capabilities/test-automation/) (fast tests first, slower acceptance tests after), [AWS DevOps Guidance, QA.TEM.1](https://docs.aws.amazon.com/wellarchitected/latest/devops-guidance/qa.tem.1-establish-dedicated-testing-environments.html) (dedicated test environments, built by code), [GitHub, deployment environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) and [required status checks](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks), and Salesforce's scratch org per change model in [Salesforce DX](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_dev_scratch_orgs.htm).
+
 **What it does not test.** Only the scripted install. The steps you do by hand in Setup or a browser stay out: step 3's switches (the definition file does them instead), the Integration app's OAuth and certificate (so the Lambdas can't sign in to the scratch org, and their settings are placeholders), step 7's key, Slack (a made-up signing secret per run, so the Slack stack still deploys), Data Cloud, the portal's chat and the MCP registry. Two parts the install makes are skipped on purpose in CI: the `AWS_IoT_Relay` credential pieces (`scripts/bootstrap-salesforce.sh` is one-time setup and refuses CI) and the Salesforce caller's access key (`scripts/create-salesforce-caller.sh` refuses CI, so no secret reaches a log). **Data Cloud can't be switched on in a scratch org** from a Developer Edition Dev Hub: Salesforce gives it only to scratch orgs of a Partner Business Org, after a Partner Support case ([Data 360 scratch orgs](https://developer.salesforce.com/docs/data/data-cloud-dev/guide/data-cloud-2gp-workflow.html)). Agentforce in a scratch org is the `Einstein1AIPlatform` feature ([Agentforce scratch orgs](https://developer.salesforce.com/docs/ai/agentforce/guide/scratch-org.html)); Salesforce documents it for Partner Business Org Dev Hubs, so whether a Developer Edition Dev Hub can create it shows on the first run ([Troubleshooting](TROUBLESHOOTING.md#install-test)).
 
-**Who is allowed what.** In a regular account, the Test account's role is the same `github-actions-deploy` role as Dev's and Prod's, trusting only the `Test` GitHub Environment, which only the `Dev` branch may use. Because the test runs the whole install and uninstall, not only the deploy, `bootstrap-aws.sh Test` also gives it the `cloud-agentic-iot-install-test` policy: the install's two IAM users (names starting `cloud-agentic-iot-` only), reading the budget, and clearing `/cloud-agentic-iot` parameters. It still may not make an access key, change the budget or billing, or touch the bootstrap stack. In an AWS project the user `github-actions-install-test` gets the same two policies and the same tag instead of the role, and only a `GITHUB_OIDC=no` `Test` bootstrap makes it. The Dev and Prod roles stay as they were: the user rights depend on a tag only a `Test` bootstrap sets. `test/config/install-test.test.js` fails when the install or the uninstall starts making a call the role isn't given.
+**Who is allowed what.** In a regular account, the Test account's role is the same `github-actions-deploy` role as Dev's and Prod's, trusting only the `Test` GitHub Environment, which only the `Dev` branch and pull request runs (`refs/pull/*/merge`) may use. A fork's pull request matches that pattern and still gets nothing: GitHub gives a fork's run no secrets and no OIDC token, and the workflow turns it away before the install job. Because the test runs the whole install and uninstall, not only the deploy, `bootstrap-aws.sh Test` also gives it the `cloud-agentic-iot-install-test` policy: the install's two IAM users (names starting `cloud-agentic-iot-` only), reading the budget, and clearing `/cloud-agentic-iot` parameters. It still may not make an access key, change the budget or billing, or touch the bootstrap stack. In an AWS project the user `github-actions-install-test` gets the same two policies and the same tag instead of the role, and only a `GITHUB_OIDC=no` `Test` bootstrap makes it. The Dev and Prod roles stay as they were: the user rights depend on a tag only a `Test` bootstrap sets. `test/config/install-test.test.js` fails when the install or the uninstall starts making a call the role isn't given.
 
 **The one-time setup.** Only you can do these, once:
 
@@ -984,6 +1012,7 @@ The key has exactly the rights the role would have, the same two policies, and n
    AWS_PROFILE='iot-test' scripts/setup-github-secrets.sh
    ```
 6. **The first run.** GitHub → **Actions** → **Install test** → **Run workflow** on `Dev`.
+7. **Make it a rule for pull requests.** After the first green run: GitHub → **Settings** → **Branches** → the rule for `Dev` → **Require status checks to pass before merging** → search for `Install test result` and add it. From then on a pull request that changes the install merges only once it has installed.
 
 > [!TIP]
 > **Check before you go on.** The run is green, and its summary shows the minutes for each phase, both outcomes `success`, and the scratch orgs left today. The Test account's **CloudFormation** page lists only `cloud-agentic-iot-bootstrap-Test`.
