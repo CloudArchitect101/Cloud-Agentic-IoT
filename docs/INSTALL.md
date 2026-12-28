@@ -771,7 +771,7 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
       - `BUDGET_EMAIL='<your email>'`: where the budget alerts go. Example: `BUDGET_EMAIL='you@example.com'`.
       - The secrets script asks for the Dev Hub's sign-in: the Dev deploy user's Consumer Key and username (from 3), and the key file `scripts/server-deploy.key`.
 
-      **Paste into your terminal.** Once. The secrets script asks questions: choose `Test`, and type each value it asks for.
+      **Paste into your terminal.** Once.
 
       ```bash
       BUDGET_USD='10'
@@ -779,6 +779,13 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
       aws configure --profile iot-test
       export AWS_PROFILE=iot-test
       BUDGET_USD="$BUDGET_USD" BUDGET_EMAIL="$BUDGET_EMAIL" scripts/bootstrap-aws.sh Test
+      ```
+
+      It asks whether to store the role as the Test environment's `AWS_ROLE_ARN`: type `y`.
+
+      **Paste into your terminal.** Once, after the block above. Choose `Test`, and type each value it asks for.
+
+      ```bash
       ./scripts/setup-github-secrets.sh
       ```
 
