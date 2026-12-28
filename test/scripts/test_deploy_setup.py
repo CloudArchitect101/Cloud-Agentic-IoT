@@ -216,6 +216,13 @@ FAKE_SF = textwrap.dedent(r'''
     elif args[:2] == ['data', 'query']:
         size = 1 if os.path.exists(os.path.join(state_dir, 'callers-exist')) else 0
         print(json.dumps({'status': 0, 'result': {'totalSize': size, 'records': []}}))
+    elif args[:2] == ['apex', 'run'] and '--file' not in args:
+        # The Data Cloud probe: one line of Apex on stdin.
+        if os.path.exists(os.path.join(state_dir, 'no-data-cloud')):
+            print(json.dumps({'status': 1, 'result': {'success': False, 'compiled': False,
+                              'compileProblem': 'Type is not visible: ConnectApi.CdpQueryInput'}}))
+            sys.exit(1)
+        print(json.dumps({'status': 0, 'result': {'success': True, 'compiled': True}}))
     elif args[:2] == ['apex', 'run']:
         with open(args[args.index('--file') + 1]) as f, open(os.path.join(state_dir, 'apex.txt'), 'w') as out:
             out.write(f.read())
@@ -230,6 +237,8 @@ FAKE_SF = textwrap.dedent(r'''
             if sets:
                 f.write('    <types>\n' + ''.join(f'        <members>{n}</members>\n' for n in sets)
                         + '        <name>PermissionSet</name>\n    </types>\n')
+            f.write('    <types>\n        <members>DataCloudConnectQuerier</members>\n        <members>DeviceApi</members>\n'
+                    '        <name>ApexClass</name>\n    </types>\n')
             f.write('</Package>\n')
     else:
         sys.stderr.write('fake sf: no answer prepared for: ' + ' '.join(args) + '\n')
@@ -518,7 +527,23 @@ class DeploySalesforceGuards(SetupFixture):
     def test_without_the_aws_callers_set_no_portal_user_is_touched(self):
         code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
         self.assertEqual(code, 0, out)
-        self.assertNotIn(['apex', 'run'], [args[:2] for args in self.lines('sf.jsonl')])
+        self.assertFalse([args for args in self.lines('sf.jsonl') if args[:2] == ['apex', 'run'] and '--file' in args])
+
+    def test_an_org_without_data_cloud_is_deployed_without_the_one_class_that_needs_it(self):
+        # Dec 28, scratch org: "Type is not visible: ConnectApi.CdpQuery" failed 7 components.
+        open(os.path.join(self.state_dir, 'no-data-cloud'), 'w').close()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        manifest = self.deployed_manifest()
+        self.assertNotIn('DataCloudConnectQuerier', manifest)
+        self.assertIn('<members>DeviceApi</members>', manifest)
+        self.assertIn('has no Data Cloud', out)
+
+    def test_an_org_with_data_cloud_keeps_the_class(self):
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertIn('<members>DataCloudConnectQuerier</members>', self.deployed_manifest())
+        self.assertNotIn('has no Data Cloud', out)
 
     def test_an_org_paired_with_another_account_is_refused_before_anything_deploys(self):
         self.param(f'{SF}/org-id', OTHER_ORG_ID)

@@ -170,4 +170,28 @@ private class DataCloudValueControllerTest {
         Assert.isTrue(rows[0].get('nested') instanceof String, 'a nested value becomes text');
         Assert.areEqual(0, DataCloudValueController.copyRows(null).size());
     }
+
+    // Dec 28: an org without Data Cloud is deployed without
+    // DataCloudConnectQuerier, and every query then says why, as an error the
+    // card and the agent action already show.
+    @IsTest
+    static void anOrgWithoutTheDataCloudClassSaysSoInsteadOfFailingToCompile() {
+        DataCloudValueController.connectQuerierClass = 'No_Such_Class_In_This_Org';
+        DataCloudValueController.Querier querier = DataCloudValueController.connectQuerier();
+        Assert.isTrue(querier instanceof DataCloudValueController.NoDataCloudQuerier);
+        try {
+            querier.query('SELECT 1');
+            Assert.fail('A query without Data Cloud must not answer');
+        } catch (DataCloudValueController.NoDataCloudException e) {
+            Assert.isTrue(e.getMessage().contains('Data Cloud is not turned on'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void theDataCloudClassIsFoundByNameWhereItIsDeployed() {
+        if (Type.forName('DataCloudConnectQuerier') == null) {
+            return;   // an org without Data Cloud
+        }
+        Assert.isFalse(DataCloudValueController.connectQuerier() instanceof DataCloudValueController.NoDataCloudQuerier);
+    }
 }

@@ -153,6 +153,18 @@ while read -r set agents; do
   done
 done < <(node scripts/lib/agent-access.js list force-app)
 node scripts/lib/agent-access.js strip "$manifest_dir/package.xml" ${waiting_sets[@]+"${waiting_sets[@]}"}
+# ConnectApi.CdpQuery does not compile in an org without Data Cloud, and one
+# class that fails takes every class that names it along. Only
+# DataCloudConnectQuerier names it, and nothing names that class
+# (DataCloudValueController finds it by name), so such an org, the install
+# test's scratch org, is deployed without it. Left out only when the org
+# itself says the type is missing; any other answer keeps the class.
+probe=$(printf 'ConnectApi.CdpQueryInput probe;\n' | sf apex run --target-org "$org" --json 2> /dev/null || true)
+probe=$(sed -n '/^{/,$p' <<< "$probe")
+if jq -e '(.result // .data // {}) | (.compiled == false) and ((.compileProblem // "") | test("CdpQueryInput|not visible|Invalid type"; "i"))' > /dev/null 2>&1 <<< "$probe"; then
+  note "$org has no Data Cloud, so DataCloudConnectQuerier is left out: the Data Cloud value card and Get Device History answer that Data Cloud is not turned on."
+  sed -i.bak '/<members>DataCloudConnectQuerier<\/members>/d' "$manifest_dir/package.xml" && rm -f "$manifest_dir/package.xml.bak"
+fi
 deploy_flags=(--manifest "$manifest_dir/package.xml"
   --post-destructive-changes manifest/destructiveChangesPost.xml --ignore-warnings
   --target-org "$org")
