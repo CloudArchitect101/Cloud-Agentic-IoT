@@ -368,6 +368,10 @@ private class DeviceReadingsAgentActionTest {
 
     private static Asset internalDevice(String serialNumber, String status, Datetime since, String reason) {
         Asset d = device(serialNumber);
+        // The Account lookup filter: an Internal Device belongs to a business account.
+        Account ward = new Account(Name = 'Readings Ward');
+        insert ward;
+        d.AccountId = ward.Id;
         d.RecordTypeId = DeviceRoles.internalRecordTypeId();
         d.Connection_Status__c = status;
         d.Connection_Since__c = since;
