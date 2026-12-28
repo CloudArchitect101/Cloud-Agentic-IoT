@@ -932,6 +932,13 @@ class BootstrapAws(SetupFixture):
         self.assertEqual(code, 0, out)
         self.assertIn(f'ExistingProviderArn={provider}', self.overrides())
 
+    def test_a_placeholder_budget_email_is_refused_before_the_stack_deploys(self):
+        for email in ('<your email>', 'you', 'you@example', 'a b@example.com'):
+            code, out = self.run_script('bootstrap-aws.sh', 'Dev', BUDGET_USD='20', BUDGET_EMAIL=email)
+            self.assertNotEqual(code, 0, email)
+            self.assertIn('BUDGET_EMAIL must be your email address', out)
+        self.assertEqual(self.calls('cloudformation deploy'), [])
+
     def test_the_wrong_account_is_refused_before_the_stack_deploys(self):
         self.param(LABEL, 'Prod')
         code, out = self.run_script('bootstrap-aws.sh', 'Dev', BUDGET_USD='20')

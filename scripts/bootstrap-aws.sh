@@ -96,7 +96,13 @@ if [ -n "${BUDGET_USD:-}" ] && [ "${BUDGET_USD}" != "0" ]; then
 elif [ "$stack_exists" = false ]; then
   warn "BUDGET_USD is not set, so no budget is created. The Home page shows no spend until the budget cloud-agentic-iot-monthly exists."
 fi
-[ -z "${BUDGET_EMAIL:-}" ] || overrides+=("BudgetEmail=$BUDGET_EMAIL")
+if [ -n "${BUDGET_EMAIL:-}" ]; then
+  # AWS Budgets refuses a malformed address only halfway through the stack's
+  # first create, which then rolls back and has to be deleted by hand.
+  [[ "$BUDGET_EMAIL" =~ ^[^[:space:]\<\>@]+@[^[:space:]\<\>@]+\.[^[:space:]\<\>@]+$ ]] \
+    || die "BUDGET_EMAIL must be your email address, not '$BUDGET_EMAIL'. Example: BUDGET_EMAIL='you@example.com'"
+  overrides+=("BudgetEmail=$BUDGET_EMAIL")
+fi
 
 step "Deploy $TEMPLATE as $STACK"
 aws cloudformation deploy \
