@@ -8,6 +8,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
 const { parse, build, render, EXTRA } = require('../../scripts/lib/uninstall-manifest');
 
 const SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -117,4 +119,15 @@ test('only the portal site and what it uses count as kept with the site', () => 
     ['GenAiPlannerBundle', 'Some_Other_Agent_v1']]) {
     assert.ok(!siteHeld(t, m), `${t} ${m} left over is a failure`);
   }
+});
+
+test('a component Salesforce answers for twice is listed once', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'held-'));
+  fs.writeFileSync(path.join(dir, 'r.tsv'), 'UIBundle\tpatientPortal\tone reason\nUIBundle\tpatientPortal\tanother\nApexClass\tDeviceApi\tin use\n');
+  execFileSync('node', [path.join(__dirname, '../../scripts/lib/uninstall-manifest.js'), '--site-held',
+    path.join(dir, 'r.tsv'), path.join(dir, 'kept.tsv'), path.join(dir, 'left.tsv')]);
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'kept.tsv'), 'utf8'), 'UIBundle\tpatientPortal\tone reason\n');
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'left.tsv'), 'utf8'), 'ApexClass\tDeviceApi\tin use\n');
 });

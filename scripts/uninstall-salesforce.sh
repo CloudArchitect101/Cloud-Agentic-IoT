@@ -249,7 +249,11 @@ step "4. Portal logins, permission set assignments and your role"
 apex "Disabling portal logins and removing assignments" <<EOF
 String stamp = 'uninstalled-' + String.valueOf(System.now().getTime()) + '.';
 List<User> logins = [SELECT Id, Username FROM User WHERE IsActive = true AND ($PORTAL_USERS)];
-for (User u : logins) { u.IsActive = false; u.IsPortalEnabled = false; u.Username = stamp + u.Username; }
+// The nickname is unique in the org too, and a deactivated user keeps it:
+// left as it was, the next install's portal login is refused ("Duplicate
+// Nickname", scratch org, Dec 28).
+Integer n = 0;
+for (User u : logins) { u.IsActive = false; u.IsPortalEnabled = false; u.Username = stamp + u.Username; u.CommunityNickname = 'un' + System.now().getTime() + '-' + (n++); }
 Integer done = 0;
 for (Database.SaveResult r : Database.update(logins, false)) { if (r.isSuccess()) done++; else System.debug('UNINSTALL a portal login was not disabled: ' + r.getErrors()[0].getMessage()); }
 System.debug('UNINSTALL disabled ' + done + ' portal login(s)');

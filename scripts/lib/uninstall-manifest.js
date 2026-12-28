@@ -215,8 +215,12 @@ if (require.main === module) {
     // the passes could not delete into the site's (kept) and the rest (left).
     const [file, keptFile, leftFile] = args.slice(1);
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
-    const kept = lines.filter((l) => { const [t, m] = l.split('\t'); return siteHeld(t, m); });
-    const left = lines.filter((l) => !kept.includes(l));
+    // One line per component: Salesforce can answer twice for one, with two
+    // reasons (UIBundle patientPortal, scratch org, Dec 28).
+    const seen = new Set();
+    const once = lines.filter((l) => { const k = l.split('\t').slice(0, 2).join('\t'); return !seen.has(k) && seen.add(k); });
+    const kept = once.filter((l) => { const [t, m] = l.split('\t'); return siteHeld(t, m); });
+    const left = once.filter((l) => !kept.includes(l));
     fs.writeFileSync(keptFile, kept.map((l) => `${l}\n`).join(''));
     fs.writeFileSync(leftFile, left.map((l) => `${l}\n`).join(''));
     process.exit(0);

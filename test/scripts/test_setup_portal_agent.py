@@ -55,6 +55,9 @@ FAKE_SF = textwrap.dedent(r'''
             name = re.search(r"PermissionSet.Name = '([^']+)'", q).group(1)
             who = re.search(r"Assignee.Username = '([^']+)'", q).group(1)
             answer([{'Id': 'x'}] if who in state['assigned'].get(name, []) else [])
+        if q.startswith('SELECT VersionNumber FROM BotVersion'):
+            # Two versions: without --version the real CLI asks which (Dec 28).
+            print(json.dumps({'result': {'records': [{'VersionNumber': 2}]}})); sys.exit(0)
         if q.startswith('SELECT Id FROM BotVersion'):
             assert "DeveloperName = 'Patient_Portal_Agent'" in q
             if state.get('bot_query_fails'):
@@ -128,7 +131,7 @@ class SetupPortalAgentTest(unittest.TestCase):
             self.assertEqual(state['assigned'][name], [user], name)
         stubs = [c for c in calls if not c.startswith('sf ')]
         self.assertEqual(stubs, [f'publish-portal-agent.sh my-org user={user}', 'deploy-portal-routing.sh my-org user='])
-        self.assertIn('sf agent activate --api-name Patient_Portal_Agent --target-org my-org', calls)
+        self.assertIn('sf agent activate --api-name Patient_Portal_Agent --version 2 --target-org my-org', calls)
 
     def test_a_second_run_reuses_the_user_and_leaves_the_running_agent(self):
         self.state['agent_users'] = ['made-in-setup@example.com']
