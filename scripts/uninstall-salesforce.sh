@@ -311,50 +311,58 @@ elif [ -n "$reset_failed" ]; then
 else
   echo "  reset $resets component(s): the portal site taken offline, the project's fields and actions off the Asset page layout, its record types deactivated"
 fi
+# One delete deploy per metadata type. Sent as one deploy, the whole delete
+# was rolled back while its answer listed the components as deleted (scratch
+# org, Dec 28): the site's content ends any deploy it is in with
+# UNKNOWN_EXCEPTION, and so does one custom field still in use. A deploy that
+# failed as a whole deleted nothing, so the members Salesforce did not
+# complain about are sent once more without the rest.
+answer_shown=""
+delete_batch() { # <batch.tsv> <dir> <retry: yes|no>
+  local batch=$1 dir=$2 retry=$3 result verdict why
+  mkdir -p "$dir"
+  node scripts/lib/uninstall-manifest.js --list "$batch" "$dir" > /dev/null
+  result=$(sf project deploy start --manifest "$dir/package.xml" --post-destructive-changes "$dir/destructiveChanges.xml" \
+    --ignore-errors --ignore-warnings --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null < /dev/null || true)
+  sed -n '/^{/,$p' <<< "$result" > "$dir/answer.json"
+  if ! jq -e . "$dir/answer.json" > /dev/null 2>&1; then
+    awk -F'\t' -v OFS='\t' '{ print $1, $2, "no answer from the org" }' "$batch" >> "$remaining"
+    return 0
+  fi
+  verdict=$(node scripts/lib/uninstall-manifest.js --answer "$batch" "$dir/answer.json" "$dir/stays.tsv" "$dir/retry.tsv")
+  cat "$dir/stays.tsv" >> "$remaining"
+  [ "$verdict" = applied ] && return 0
+  why=${verdict#failed	}
+  if [ -s "$dir/retry.tsv" ] && [ "$retry" = yes ] && [ "$(grep -c . "$dir/retry.tsv")" -lt "$(grep -c . "$batch")" ]; then
+    delete_batch "$dir/retry.tsv" "$dir/retry" no
+    return 0
+  fi
+  awk -F'\t' -v OFS='\t' -v why="the delete deploy failed as a whole, so nothing in it was deleted: $why" '{ print $1, $2, why }' "$dir/retry.tsv" >> "$remaining"
+  if [ -s "$dir/retry.tsv" ] && [ -z "$answer_shown" ]; then
+    # The whole answer, cut short, so the next reader has more than "failed".
+    echo "  Salesforce's answer to the delete deploy: $(jq -c 'del(.result.files, .result.details.componentSuccesses, .warnings)' "$dir/answer.json" | cut -c1-1500)" >&2
+    answer_shown=yes
+  fi
+}
+
 left=$components
 pass=1
 remaining="$work/remaining.tsv"
+current="$work/members.tsv"
 while :; do
-  result=$(sf project deploy start --manifest "$work/package.xml" --post-destructive-changes "$work/destructiveChanges.xml" \
-    --ignore-errors --ignore-warnings --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null || true)
-  result=$(sed -n '/^{/,$p' <<< "$result")
-  jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end
-         | .[] | select(.componentType != null and .componentType != "")
-         | select((.problem // "") | test("not found|no .* named|does not exist|cannot find"; "i") | not)
-         | [.componentType, .fullName, (.problem // "" | gsub("[\t\n]"; " "))] | @tsv' <<< "$result" 2>/dev/null \
-    | sort -u > "$remaining" || : > "$remaining"
+  : > "$remaining"
+  for type in $(cut -f1 "$current" | sort -u); do
+    awk -F'\t' -v t="$type" '$1 == t' "$current" > "$work/batch.tsv"
+    delete_batch "$work/batch.tsv" "$work/pass$pass/$type" yes
+  done
+  sort -u -t "$(printf '\t')" -k1,2 "$remaining" -o "$remaining"
   now=$(grep -c . "$remaining" || true)
-  if [ -z "$result" ] || ! jq -e . > /dev/null 2>&1 <<< "$result"; then
-    printf 'pass\t%s\tno answer from the org\n' "$pass" > "$remaining"
-    break
-  fi
-  # A deploy refused as a whole (no failure listed at all) is not "all deleted".
-  # One whose every failure is "not found" is: the CLI still exits 1 for it,
-  # as on an org the install never reached (install test, Dec 27). Salesforce
-  # lists some of those without a component type, so every failure counts.
-  listed=$(jq -r '(.result // .data // {}) | .details.componentFailures // [] | if type == "object" then [.] else . end | length' <<< "$result" 2>/dev/null || echo 0)
-  if [ "$now" -eq 0 ] && [ "${listed:-0}" -eq 0 ] && [ "$(jq -r '.status // 0' <<< "$result")" != "0" ]; then
-    why=$(jq -r '[.message, (.result // .data // {} | .errorMessage, .errorStatusCode, .status), .name] | map(select(. != null and . != "")) | join(" / ") | if . == "" then "refused, and Salesforce gave no reason" else . end' <<< "$result" | tr '\t\n' '  ')
-    printf 'deploy\tpass %s\t%s\n' "$pass" "$why" > "$remaining"
-    # The whole answer, cut short, so the next reader has more than "refused".
-    echo "  Salesforce's answer to the delete deploy: $(jq -c 'del(.result.files, .result.details.componentSuccesses, .warnings)' <<< "$result" | cut -c1-1500)" >&2
-    break
-  fi
-  # Salesforce can list every component as deleted and still end the deploy
-  # with an error of its own (UNKNOWN_EXCEPTION, scratch org, Dec 28): then
-  # nothing was deleted, whatever the component list says.
-  whole=$(jq -r '(.result // .data // {}) | select((.status // "") == "Failed") | .errorMessage // empty' <<< "$result" 2>/dev/null | tr '\t\n' '  ')
-  if [ -n "$whole" ]; then
-    printf 'deploy\tpass %s\t%s\n' "$pass" "the delete deploy failed as a whole, so nothing in it was deleted: $whole" > "$remaining"
-    echo "  Salesforce's answer to the delete deploy: $(jq -c 'del(.result.files, .result.details.componentSuccesses, .warnings)' <<< "$result" | cut -c1-1500)" >&2
-    break
-  fi
   echo "  pass $pass: $((left - now)) deleted, $now still there"
   if [ "$now" -eq 0 ] || [ "$now" -ge "$left" ] || [ "$pass" -ge "$PASSES" ]; then
     break
   fi
   cut -f1,2 "$remaining" > "$work/next.tsv"
-  node scripts/lib/uninstall-manifest.js --list "$work/next.tsv" "$work" > /dev/null
+  current="$work/next.tsv"
   left=$now
   pass=$((pass + 1))
 done
@@ -374,6 +382,7 @@ metadata_left=$(grep -c . "$work/left.tsv" || true)
 if [ "$site_held" -gt 0 ]; then
   echo "  kept with the offline patient portal site: $site_held component(s)"
   awk -F'\t' '{ printf "    %s %s\n", $1, $2 }' "$work/site-held.tsv"
+  echo "  That includes what the site's two agents use: Salesforce keeps a published agent version's actions, and the classes, fields and objects those name."
   echo "  No API or Setup page deletes an Experience Cloud site, and Salesforce keeps what a site uses. The uninstall took the site offline; a reinstall into this org deploys over these, and a new org has none (docs/TROUBLESHOOTING.md, Uninstall)."
 fi
 if [ "$metadata_left" -gt 0 ]; then

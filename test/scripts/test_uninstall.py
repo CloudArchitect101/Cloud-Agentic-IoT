@@ -136,7 +136,7 @@ FAKE_AWS = textwrap.dedent(r'''
 
 FAKE_SF = textwrap.dedent(r'''
     #!/usr/bin/env python3
-    import json, os, sys
+    import json, os, re, sys
     d = os.environ['FAKE_STATE']
     path = os.path.join(d, 'sf.json')
     s = json.load(open(path))
@@ -184,10 +184,11 @@ FAKE_SF = textwrap.dedent(r'''
         out({'status': 0, 'result': {'details': {'componentFailures': []}}})
     if a[:3] == ['project', 'deploy', 'start']:
         destructive = open(opt('--post-destructive-changes')).read()
-        open(os.path.join(d, 'destructive.log'), 'a').write(destructive + '\n=====\n')
+        # One deploy per metadata type; the pass is in the manifest's path.
+        n = int(re.search(r'/pass(\d+)/', opt('--manifest')).group(1))
+        open(os.path.join(d, 'destructive.log'), 'a').write('PASS %d\n' % n + destructive + '\n=====\n')
         passes = s['deploy_failures']
-        fails = passes.pop(0) if passes else []
-        save()
+        fails = passes[n - 1] if n <= len(passes) else []
         if fails == 'silent':
             print(json.dumps({'status': 1, 'result': {'success': False, 'errorStatusCode': 'UNKNOWN_EXCEPTION', 'details': {}}})); sys.exit(1)
         if fails == 'rolled back':
@@ -456,7 +457,9 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertEqual(s['apex'], 5)
         with open(os.path.join(self.tmp, 'destructive.log')) as f:
             destructive = f.read().split('=====')
-        first, second = destructive[0], destructive[1]
+        first = ''.join(x for x in destructive if x.lstrip().startswith('PASS 1\n'))
+        second = ''.join(x for x in destructive if x.lstrip().startswith('PASS 2\n'))
+        self.assertGreater(first.count('PASS 1'), 5, 'one delete deploy per metadata type')
         self.assertIn('<members>Patient_Vitals__c</members>', first)
         self.assertNotIn('<members>Asset</members>', first, 'a standard object is never deleted')
         self.assertNotIn('CaseOrigin', first)
@@ -553,7 +556,7 @@ class UninstallSalesforceTest(UninstallBase):
         self.write('sf.json', state)
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
         self.assertNotEqual(code, 0)
-        self.assertNotIn('deleted,', out)
+        self.assertIn('pass 1: 0 deleted', out)
         self.assertIn('failed as a whole, so nothing in it was deleted: UNKNOWN_EXCEPTION', out)
         self.assertIn("Salesforce's answer to the delete deploy", out)
         self.assertIn('partly uninstalled', out)

@@ -131,3 +131,47 @@ test('a component Salesforce answers for twice is listed once', () => {
   assert.strictEqual(fs.readFileSync(path.join(dir, 'kept.tsv'), 'utf8'), 'UIBundle\tpatientPortal\tone reason\n');
   assert.strictEqual(fs.readFileSync(path.join(dir, 'left.tsv'), 'utf8'), 'ApexClass\tDeviceApi\tin use\n');
 });
+
+test('a delete deploy that failed as a whole deleted nothing, and the rest is sent again', () => {
+  const { readAnswer } = require('../../scripts/lib/uninstall-manifest');
+  const batch = [['CustomField', 'Asset.A__c'], ['CustomField', 'Asset.B__c'], ['CustomField', 'Asset.Gone__c']];
+  // Scratch org, Dec 28: one referenced field, status Failed, no error message,
+  // and the other fields listed as deleted were all still in the org.
+  const failed = readAnswer(batch, { status: 1, result: { status: 'Failed', details: { componentFailures: [
+    { componentType: 'CustomField', fullName: 'Asset.A__c', problem: 'This custom field is referenced elsewhere' },
+    { componentType: '', fullName: 'destructiveChangesPost.xml', problem: 'No CustomField named: Asset.Gone__c found' }] } } });
+  assert.ok(failed.failedWhole);
+  assert.deepStrictEqual(failed.stays, [['CustomField', 'Asset.A__c', 'This custom field is referenced elsewhere']]);
+  assert.deepStrictEqual(failed.retry, [['CustomField', 'Asset.B__c']]);
+  const unknown = readAnswer([['DigitalExperience', 'site/x']], { status: 1, result: { status: 'Failed',
+    errorMessage: 'UNKNOWN_EXCEPTION: An unexpected error occurred.', details: { componentFailures:
+      { componentType: 'DigitalExperience', fullName: 'site/x', problem: 'Cannot delete content of type sfdc_cms__site.' } } } });
+  assert.match(unknown.why, /UNKNOWN_EXCEPTION/);
+  assert.deepStrictEqual(unknown.retry, []);
+  const partial = readAnswer(batch, { status: 1, result: { status: 'SucceededPartial', details: { componentFailures: [
+    { componentType: 'CustomField', fullName: 'Asset.A__c', problem: 'referenced elsewhere' }] } } });
+  assert.ok(!partial.failedWhole);
+  assert.deepStrictEqual(partial.retry, []);
+  const refused = readAnswer(batch, { status: 1, name: 'DeployFailed', message: 'rollbackOnError must be true' });
+  assert.ok(refused.failedWhole);
+  assert.strictEqual(refused.retry.length, 3);
+});
+
+test('what a kept agent or class uses is kept too; anything else left is a failure', () => {
+  const { splitHeld } = require('../../scripts/lib/uninstall-manifest');
+  const { kept, left } = splitHeld([
+    ['Bot', 'Patient_Care_Agent', 'setup object in use'],
+    ['GenAiPlannerBundle', 'Patient_Care_Agent_v1', 'This generative ai planner definition is referenced elsewhere. : Generative AI Conversation Definition - x'],
+    ['ApexClass', 'DeviceReadingsAgentAction', 'This apex class is referenced elsewhere. : Generative AI Function Definition - Get_Device_Readings'],
+    ['CustomField', 'Patient_Vitals__c.Temp__c', 'This custom field is referenced elsewhere. : Apex Class - DeviceReadingsAgentAction'],
+    ['CustomObject', 'Patient_Vitals__c', 'This custom object is used by another feature. : Apex Class - DeviceReadingsAgentAction'],
+    ['Layout', 'Patient_Vitals__c-Patient Vitals Layout', 'Cannot delete the only layout'],
+    ['ApexClass', 'DeviceApi', 'This apex class is referenced elsewhere. : Apex Class - SomethingNotKept'],
+    ['CustomField', 'Asset.X__c', 'the delete deploy failed as a whole, so nothing in it was deleted: no reason'],
+  ]);
+  assert.deepStrictEqual(left.map(([t, m]) => `${t} ${m}`), ['ApexClass DeviceApi', 'CustomField Asset.X__c']);
+  assert.strictEqual(kept.length, 6);
+  // Without a kept agent, a class its action uses is a failure like any other.
+  const alone = splitHeld([['ApexClass', 'DeviceReadingsAgentAction', 'referenced elsewhere. : Generative AI Function Definition - x']]);
+  assert.strictEqual(alone.left.length, 1);
+});

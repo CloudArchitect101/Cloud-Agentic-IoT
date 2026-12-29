@@ -203,6 +203,68 @@ function writeReset(sourceDir, outDir) {
   return members;
 }
 
+/**
+ * Split what the passes could not delete into kept and left. Kept is the
+ * site's own (SITE_HELD) and, from there on, whatever Salesforce says it keeps
+ * because of something already kept: a published agent version holds its
+ * actions' Apex classes, a kept class holds the fields and objects it names,
+ * a kept object holds its only layout (scratch org, Dec 28: 65 components).
+ * Anything left for another reason is a failure.
+ */
+function splitHeld(rows) {
+  const kept = rows.filter(([t, m]) => siteHeld(t, m));
+  let left = rows.filter((r) => !kept.includes(r));
+  const agentsKept = () => kept.some(([t]) => t === 'Bot' || t === 'GenAiPlannerBundle');
+  const keptNames = () => new Set(kept.flatMap(([, m]) => [m, m.split('.').pop()]));
+  const heldBy = ([type, member, reason = '']) => {
+    if (/Generative AI (Function|Conversation|Planner)/i.test(reason)) return agentsKept();
+    const names = keptNames();
+    if (type === 'Layout' && /only layout/i.test(reason)) return names.has(member.split('-')[0]);
+    if (!/referenced elsewhere|used by another feature|relationships? to it/i.test(reason)) return false;
+    const user = reason.split(': ').pop().split(' - ').pop().trim().replace(/[.\s]+$/, '');
+    return names.has(user);
+  };
+  for (;;) {
+    const more = left.filter(heldBy);
+    if (!more.length) break;
+    kept.push(...more);
+    left = left.filter((r) => !more.includes(r));
+  }
+  return { kept, left };
+}
+
+const NOT_FOUND = /not found|no .* named|does not exist|cannot find/i;
+
+/** What one delete deploy's answer means for the members it named. */
+function readAnswer(batch, answer) {
+  const body = answer.result || answer.data || {};
+  let failures = (body.details || {}).componentFailures || [];
+  if (!Array.isArray(failures)) failures = [failures];
+  const clean = (t) => String(t || '').replace(/[\t\n]/g, ' ');
+  const gone = new Set();
+  const stays = [];
+  for (const f of failures) {
+    const problem = clean(f.problem);
+    if (NOT_FOUND.test(problem)) {
+      // Already gone. Salesforce lists some of these without a component
+      // type, the member only in the text ("No Bot named: X found").
+      if (f.componentType) gone.add(f.fullName);
+      const named = problem.match(/named:? ([^ ]+) found/i);
+      if (named) gone.add(named[1]);
+    } else if (f.componentType) {
+      stays.push([f.componentType, f.fullName, problem]);
+    }
+  }
+  const refused = failures.length === 0 && answer.status != null && answer.status !== 0;
+  const failedWhole = body.status === 'Failed' || refused;
+  if (!failedWhole) return { failedWhole, why: '', stays, retry: [] };
+  const why = [answer.message, body.errorMessage, body.errorStatusCode, answer.name]
+    .filter(Boolean).map(clean).join(' / ') || 'Salesforce gave no reason';
+  const complained = new Set(stays.map(([t, m]) => `${t}\t${m}`));
+  const retry = batch.filter(([t, m]) => !complained.has(`${t}\t${m}`) && !gone.has(m)).map(([t, m]) => [t, m]);
+  return { failedWhole, why, stays, retry };
+}
+
 if (require.main === module) {
   const args = process.argv.slice(2);
   if (args[0] === '--extra') {
@@ -219,10 +281,23 @@ if (require.main === module) {
     // reasons (UIBundle patientPortal, scratch org, Dec 28).
     const seen = new Set();
     const once = lines.filter((l) => { const k = l.split('\t').slice(0, 2).join('\t'); return !seen.has(k) && seen.add(k); });
-    const kept = once.filter((l) => { const [t, m] = l.split('\t'); return siteHeld(t, m); });
-    const left = once.filter((l) => !kept.includes(l));
-    fs.writeFileSync(keptFile, kept.map((l) => `${l}\n`).join(''));
-    fs.writeFileSync(leftFile, left.map((l) => `${l}\n`).join(''));
+    const { kept, left } = splitHeld(once.map((l) => l.split('\t')));
+    fs.writeFileSync(keptFile, kept.map((l) => `${l.join('\t')}\n`).join(''));
+    fs.writeFileSync(leftFile, left.map((l) => `${l.join('\t')}\n`).join(''));
+    process.exit(0);
+  }
+  if (args[0] === '--answer') {
+    // --answer <batch.tsv> <answer.json> <stays.tsv> <retry.tsv>: read one
+    // delete deploy's answer. Prints "applied", or "failed<TAB>why" when the
+    // deploy failed as a whole: then nothing in it was deleted, whatever its
+    // component list says (scratch org, Dec 28), and retry.tsv names the
+    // members Salesforce had no complaint about, to send again without the rest.
+    const [batchFile, answerFile, staysFile, retryFile] = args.slice(1);
+    const batch = fs.readFileSync(batchFile, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => l.split('\t'));
+    const { failedWhole, why, stays, retry } = readAnswer(batch, JSON.parse(fs.readFileSync(answerFile, 'utf8')));
+    fs.writeFileSync(staysFile, stays.map((l) => `${l.join('\t')}\n`).join(''));
+    fs.writeFileSync(retryFile, retry.map((l) => `${l.join('\t')}\n`).join(''));
+    console.log(failedWhole ? `failed\t${why}` : 'applied');
     process.exit(0);
   }
   if (args[0] === '--reset') {
@@ -246,8 +321,9 @@ if (require.main === module) {
       ? fs.readFileSync(extraFile, 'utf8').split(/\r?\n/).filter(Boolean).map((line) => line.split('\t'))
       : []));
   fs.writeFileSync(path.join(outDir, 'destructiveChanges.xml'), render(members));
+  if (!fromList) fs.writeFileSync(path.join(outDir, 'members.tsv'), members.map((m) => `${m.join('\t')}\n`).join(''));
   fs.writeFileSync(path.join(outDir, 'package.xml'), render([]));
   console.log(members.length);
 }
 
-module.exports = { parse, build, render, resetLayout, writeReset, siteHeld, EXTRA };
+module.exports = { parse, build, render, resetLayout, writeReset, siteHeld, splitHeld, readAnswer, EXTRA };
