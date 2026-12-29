@@ -49,9 +49,30 @@ sets=$(sf data query --target-org "$ORG" --json \
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-members=""
+
+# One deploy per part: Salesforce takes a deploy whole or not at all, and a
+# new org refuses the policy until the app's OAuth is on in Setup, so the app
+# sent with its policy was not made either (scratch org, Dec 28).
+deploy_part() { # <dir> <type> <member>
+  cat > "$1/package.xml" <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types><members>$3</members><name>$2</name></types>
+    <version>67.0</version>
+</Package>
+XML
+  # shellcheck disable=SC2086  # DRY is empty or one flag
+  sf project deploy start --metadata-dir "$1" --target-org "$ORG" --test-level NoTestRun --wait 10 $DRY
+}
+
+if [ "$has_app" = true ] && [ "$sets" = "0" ]; then
+  note "$APP is already in $ORG; its policy waits for Device_Integration, which the first Salesforce deploy brings (scripts/install.sh runs this again then)."
+  exit 0
+fi
+
+step "The Integration External Client App in $ORG${DRY:+ (dry run)}"
 if [ "$has_app" = false ]; then
-  mkdir -p "$work/externalClientApps"
+  mkdir -p "$work/app/externalClientApps"
   # The email comes from the org's User record: `sf org display user` leaves it
   # out on some CLI versions, so it isn't used.
   me=$(sf org display --target-org "$ORG" --json 2>/dev/null | jq -r '.result.username // empty' 2>/dev/null || true)
@@ -65,33 +86,18 @@ if [ "$has_app" = false ]; then
     || die "Could not read a valid email for ${me:-the user $ORG deploys as} (its User record in $ORG), and Salesforce needs one as the app's contact email. Set an email on that user in Setup, then run this again."
   eca=$(<"$SRC/externalClientApps/$APP.eca")
   printf '%s\n' "${eca/<description>/<contactEmail>$email</contactEmail>
-    <description>}" > "$work/externalClientApps/$APP.eca"
-  members+="    <types><members>$APP</members><name>ExternalClientApplication</name></types>
-"
+    <description>}" > "$work/app/externalClientApps/$APP.eca"
+  echo "  contact email: $email (the user the CLI deploys as)"
+  deploy_part "$work/app" ExternalClientApplication "$APP"
+else
+  echo "  the app exists: only its policy"
 fi
 if [ "$sets" != "0" ]; then
-  mkdir -p "$work/extlClntAppOauthPolicies"
-  cp "$SRC/extlClntAppOauthPolicies/${APP}_oauthPlcy.ecaOauthPlcy" "$work/extlClntAppOauthPolicies/"
-  members+="    <types><members>${APP}_oauthPlcy</members><name>ExtlClntAppOauthConfigurablePolicies</name></types>
-"
-fi
-
-if [ -z "$members" ]; then
-  note "$APP is already in $ORG; its policy waits for Device_Integration, which the first Salesforce deploy brings (scripts/install.sh runs this again then)."
-  exit 0
-fi
-cat > "$work/package.xml" <<XML
-<?xml version="1.0" encoding="UTF-8"?>
-<Package xmlns="http://soap.sforce.com/2006/04/metadata">
-$members    <version>67.0</version>
-</Package>
-XML
-
-step "The Integration External Client App in $ORG${DRY:+ (dry run)}"
-if [ "$has_app" = true ]; then echo "  the app exists: only its policy"; else echo "  contact email: $email (the user the CLI deploys as)"; fi
-# shellcheck disable=SC2086  # DRY is empty or one flag
-sf project deploy start --metadata-dir "$work" --target-org "$ORG" --test-level NoTestRun --wait 10 $DRY
-if [ "$sets" = "0" ]; then
+  mkdir -p "$work/policy/extlClntAppOauthPolicies"
+  cp "$SRC/extlClntAppOauthPolicies/${APP}_oauthPlcy.ecaOauthPlcy" "$work/policy/extlClntAppOauthPolicies/"
+  deploy_part "$work/policy" ExtlClntAppOauthConfigurablePolicies "${APP}_oauthPlcy" \
+    || die "The policy of $APP did not deploy. When Salesforce says the OAuth settings are missing, turn the app's OAuth on in Setup first (docs/INSTALL.md, step 6), then run this again."
+else
   echo "  its policy waits for Device_Integration: scripts/install.sh deploys it after the first Salesforce deploy"
 fi
 endstep

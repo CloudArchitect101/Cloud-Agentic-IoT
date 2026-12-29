@@ -43,7 +43,11 @@ FAKE_SF = textwrap.dedent(r'''
     if args[:2] == ['data', 'query']:
         print(json.dumps({'result': {'totalSize': 1 if state['has_set'] else 0}})); sys.exit(0)
     if args[:3] == ['project', 'deploy', 'start']:
-        shutil.copytree(opt('--metadata-dir'), os.path.join(d, 'deployed'))
+        package = open(os.path.join(opt('--metadata-dir'), 'package.xml')).read()
+        if state.get('oauth_off') and 'Policies' in package:
+            # A new org, before the app's OAuth is on in Setup (scratch org, Dec 28).
+            sys.stderr.write('The OAuth settings are missing for this external client app.\n'); sys.exit(1)
+        shutil.copytree(opt('--metadata-dir'), os.path.join(d, 'deployed'), dirs_exist_ok=True)
         sys.exit(0)
     sys.stderr.write('fake sf: unexpected call\n'); sys.exit(2)
     ''').lstrip()
@@ -133,10 +137,21 @@ class DeployIntegrationAppTest(unittest.TestCase):
         self.assertIsNone(self.deployed())
         self.assertFalse([c for c in self.calls() if c.startswith('project deploy')])
 
-    def test_a_new_org_with_the_set_gets_everything_at_once(self):
+    def test_a_new_org_with_the_set_gets_the_app_then_the_policy_each_in_its_own_deploy(self):
         self.state['has_set'] = True
-        self.run_script()
-        self.assertEqual(len(self.deployed()), 3)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len([c for c in self.calls() if c.startswith('project deploy')]), 2)
+        self.assertEqual(self.deployed(), ['externalClientApps/%s.eca' % APP,
+                                           'extlClntAppOauthPolicies/%s_oauthPlcy.ecaOauthPlcy' % APP, 'package.xml'])
+
+    def test_a_refused_policy_does_not_take_the_app_with_it(self):
+        # Sent together, Salesforce made neither (scratch org, Dec 28).
+        self.state.update(has_set=True, oauth_off=True)
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.deployed(), ['externalClientApps/%s.eca' % APP, 'package.xml'])
+        self.assertIn('turn the app\'s OAuth on in Setup', result.stderr + result.stdout)
 
     def test_dry_run_and_an_org_that_does_not_answer(self):
         self.run_script('--dry-run')
