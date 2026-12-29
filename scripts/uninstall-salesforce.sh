@@ -325,7 +325,8 @@ fi
 # org's Deleted Objects and Deleted Fields, where it still holds its
 # relationship names: the next install into the org was refused ("There is
 # already a Child Relationship named Device_Commands on Asset", Dec 28). The
-# flag is refused by production orgs, which this script never touches.
+# flag is refused by production orgs, which this script never touches. It
+# does not purge everything: deleted Asset fields were still listed after it.
 answer_shown=""
 delete_batch() { # <batch.tsv> <dir>
   local batch=$1 dir=$2 result verdict why
@@ -345,6 +346,19 @@ delete_batch() { # <batch.tsv> <dir>
   # Each resend is shorter than the one before, so this ends.
   if [ -s "$dir/retry.tsv" ] && [ "$(grep -c . "$dir/retry.tsv")" -lt "$(grep -c . "$batch")" ]; then
     delete_batch "$dir/retry.tsv" "$dir/retry"
+    return 0
+  fi
+  # Failed as a whole with no member to blame (a Salesforce fault on one of
+  # them, "NoDataFoundException ... get_custom_field_definition", Dec 28):
+  # halve the batch, so the rest is deleted and the one at fault is named.
+  local n half
+  n=$(grep -c . "$dir/retry.tsv" || true)
+  if [ "$n" -gt 1 ]; then
+    half=$(( (n + 1) / 2 ))
+    head -n "$half" "$dir/retry.tsv" > "$dir/a.tsv"
+    tail -n +"$((half + 1))" "$dir/retry.tsv" > "$dir/b.tsv"
+    delete_batch "$dir/a.tsv" "$dir/a"
+    delete_batch "$dir/b.tsv" "$dir/b"
     return 0
   fi
   awk -F'\t' -v OFS='\t' -v why="the delete deploy failed as a whole, so nothing in it was deleted: $why" '{ print $1, $2, why }' "$dir/retry.tsv" >> "$remaining"

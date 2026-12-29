@@ -191,6 +191,12 @@ FAKE_SF = textwrap.dedent(r'''
         fails = passes[n - 1] if n <= len(passes) else []
         if fails == 'silent':
             print(json.dumps({'status': 1, 'result': {'success': False, 'errorStatusCode': 'UNKNOWN_EXCEPTION', 'details': {}}})); sys.exit(1)
+        if isinstance(fails, dict):
+            # One member Salesforce chokes on: any deploy naming it fails whole, blaming nobody.
+            if '<members>%s</members>' % fails['fault'] in destructive:
+                print(json.dumps({'status': 1, 'result': {'status': 'Failed', 'errorMessage': 'UNKNOWN_EXCEPTION: system.security.NoDataFoundException',
+                                                          'details': {}}})); sys.exit(1)
+            fails = []
         if fails == 'rolled back':
             # The real answer of Dec 28: components listed as deleted, a few
             # failures, and the whole deploy Failed with an error of its own.
@@ -563,6 +569,17 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertIn('failed as a whole, so nothing in it was deleted: UNKNOWN_EXCEPTION', out)
         self.assertIn("Salesforce's answer to the delete deploy", out)
         self.assertIn('partly uninstalled', out)
+
+    def test_one_member_salesforce_chokes_on_is_named_and_the_rest_still_goes(self):
+        # Scratch org, Dec 28: 28 fields failed together on a fault of one.
+        state = sf_state()
+        fault = {'fault': 'Cloud_Agentic_IoT_Integration_oauth'}
+        state['deploy_failures'] = [fault, fault]
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertNotEqual(code, 0)
+        self.assertIn('partly uninstalled: the 1 component(s)', out)
+        self.assertIn('ExtlClntAppOauthSettings Cloud_Agentic_IoT_Integration_oauth: the delete deploy failed as a whole', out)
 
     def test_an_org_the_install_never_reached_is_done_not_refused(self):
         # Install test, Dec 27: the install stopped early, every component was
