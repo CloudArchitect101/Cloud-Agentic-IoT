@@ -190,6 +190,13 @@ FAKE_SF = textwrap.dedent(r'''
         save()
         if fails == 'silent':
             print(json.dumps({'status': 1, 'result': {'success': False, 'errorStatusCode': 'UNKNOWN_EXCEPTION', 'details': {}}})); sys.exit(1)
+        if fails == 'rolled back':
+            # The real answer of Dec 28: components listed as deleted, a few
+            # failures, and the whole deploy Failed with an error of its own.
+            print(json.dumps({'status': 1, 'result': {'status': 'Failed', 'success': False, 'numberComponentsDeployed': 319,
+                'errorMessage': 'UNKNOWN_EXCEPTION: An unexpected error occurred.',
+                'details': {'componentSuccesses': [{'componentType': 'ApexClass', 'fullName': 'DeviceApi', 'deleted': True}],
+                            'componentFailures': [{'componentType': 'Bot', 'fullName': 'Patient_Care_Agent', 'problem': 'setup object in use'}]}}})); sys.exit(1)
         if fails == 'refused':
             print(json.dumps({'status': 1, 'name': 'DeployFailed', 'message': 'rollbackOnError must be true'})); sys.exit(1)
         print(json.dumps({'status': 1 if fails else 0, 'result': {'details': {'componentFailures': fails}}}))
@@ -537,6 +544,19 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertIn('UNKNOWN_EXCEPTION', out)
         self.assertIn("Salesforce's answer to the delete deploy", out)
 
+
+    def test_a_delete_deploy_that_failed_whole_deleted_nothing(self):
+        # Scratch org, Dec 28: the uninstall printed "330 deleted" and almost
+        # everything was still in the org.
+        state = sf_state()
+        state['deploy_failures'] = ['rolled back']
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertNotEqual(code, 0)
+        self.assertNotIn('deleted,', out)
+        self.assertIn('failed as a whole, so nothing in it was deleted: UNKNOWN_EXCEPTION', out)
+        self.assertIn("Salesforce's answer to the delete deploy", out)
+        self.assertIn('partly uninstalled', out)
 
     def test_an_org_the_install_never_reached_is_done_not_refused(self):
         # Install test, Dec 27: the install stopped early, every component was

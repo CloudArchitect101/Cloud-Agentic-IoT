@@ -340,6 +340,15 @@ while :; do
     echo "  Salesforce's answer to the delete deploy: $(jq -c 'del(.result.files, .result.details.componentSuccesses, .warnings)' <<< "$result" | cut -c1-1500)" >&2
     break
   fi
+  # Salesforce can list every component as deleted and still end the deploy
+  # with an error of its own (UNKNOWN_EXCEPTION, scratch org, Dec 28): then
+  # nothing was deleted, whatever the component list says.
+  whole=$(jq -r '(.result // .data // {}) | select((.status // "") == "Failed") | .errorMessage // empty' <<< "$result" 2>/dev/null | tr '\t\n' '  ')
+  if [ -n "$whole" ]; then
+    printf 'deploy\tpass %s\t%s\n' "$pass" "the delete deploy failed as a whole, so nothing in it was deleted: $whole" > "$remaining"
+    echo "  Salesforce's answer to the delete deploy: $(jq -c 'del(.result.files, .result.details.componentSuccesses, .warnings)' <<< "$result" | cut -c1-1500)" >&2
+    break
+  fi
   echo "  pass $pass: $((left - now)) deleted, $now still there"
   if [ "$now" -eq 0 ] || [ "$now" -ge "$left" ] || [ "$pass" -ge "$PASSES" ]; then
     break
