@@ -188,7 +188,8 @@ FAKE_SF = textwrap.dedent(r'''
         n = int(re.search(r'/pass(\d+)/', opt('--manifest')).group(1))
         open(os.path.join(d, 'destructive.log'), 'a').write('PASS %d\n' % n + destructive + '\n=====\n')
         passes = s['deploy_failures']
-        fails = passes[n - 1] if n <= len(passes) else []
+        # The last entry stands for every later pass too.
+        fails = passes[min(n, len(passes)) - 1] if passes else []
         if fails == 'silent':
             print(json.dumps({'status': 1, 'result': {'success': False, 'errorStatusCode': 'UNKNOWN_EXCEPTION', 'details': {}}})); sys.exit(1)
         if isinstance(fails, dict):
@@ -466,7 +467,13 @@ class UninstallSalesforceTest(UninstallBase):
         first = ''.join(x for x in destructive if x.lstrip().startswith('PASS 1\n'))
         second = ''.join(x for x in destructive if x.lstrip().startswith('PASS 2\n'))
         self.assertGreater(first.count('PASS 1'), 5, 'one delete deploy per metadata type')
-        self.assertIn('<members>Patient_Vitals__c</members>', first)
+        # Fields and objects go after everything else has stopped deleting:
+        # a field deploy that fails on a class still there upset every later
+        # field and object delete of the run (first GitHub run, Dec 29).
+        self.assertNotIn('<members>Patient_Vitals__c</members>', first + second)
+        everything = ''.join(destructive)
+        self.assertIn('<members>Patient_Vitals__c</members>', everything)
+        self.assertLess(everything.rindex('<name>ApexClass</name>'), everything.index('<name>CustomObject</name>'))
         self.assertNotIn('<members>Asset</members>', first, 'a standard object is never deleted')
         self.assertNotIn('CaseOrigin', first)
         self.assertIn('<members>Patient_Care_Agent</members>', first)

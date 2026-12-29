@@ -60,7 +60,7 @@ need node "It writes the list of metadata to delete."
 cd "$REPO_ROOT"
 ORG=$(install_org "$ENV")
 require_scratch_org_in_ci "$ORG"
-PASSES="${UNINSTALL_PASSES:-6}"
+PASSES="${UNINSTALL_PASSES:-12}"
 
 display=$(sf org display --target-org "$ORG" --json 2>/dev/null) \
   || die "Could not reach org $ORG. Sign in (sf org login web --alias $ORG) or set SF_TARGET_ORG to the org's alias."
@@ -328,12 +328,14 @@ fi
 # flag is refused by production orgs, which this script never touches. It
 # does not purge everything: deleted Asset fields were still listed after it.
 answer_shown=""
-delete_batch() { # <batch.tsv> <dir>
-  local batch=$1 dir=$2 result verdict why
+delete_batch() { # <batch.tsv> <dir> [plain: without --purge-on-delete]
+  local batch=$1 dir=$2 result verdict why purge=--purge-on-delete
+  [ "${3:-}" = plain ] && purge=""
   mkdir -p "$dir"
   node scripts/lib/uninstall-manifest.js --list "$batch" "$dir" > /dev/null
+  # shellcheck disable=SC2086  # purge is empty or one flag
   result=$(sf project deploy start --manifest "$dir/package.xml" --post-destructive-changes "$dir/destructiveChanges.xml" \
-    --purge-on-delete --ignore-errors --ignore-warnings --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null < /dev/null || true)
+    $purge --ignore-errors --ignore-warnings --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null < /dev/null || true)
   sed -n '/^{/,$p' <<< "$result" > "$dir/answer.json"
   if ! jq -e . "$dir/answer.json" > /dev/null 2>&1; then
     awk -F'\t' -v OFS='\t' '{ print $1, $2, "no answer from the org" }' "$batch" >> "$remaining"
@@ -361,6 +363,11 @@ delete_batch() { # <batch.tsv> <dir>
     delete_batch "$dir/b.tsv" "$dir/b"
     return 0
   fi
+  # One member, failed alone with nobody blamed: once more as a plain delete.
+  if [ "$n" -eq 1 ] && [ -n "$purge" ]; then
+    delete_batch "$dir/retry.tsv" "$dir/plain" plain
+    return 0
+  fi
   awk -F'\t' -v OFS='\t' -v why="the delete deploy failed as a whole, so nothing in it was deleted: $why" '{ print $1, $2, why }' "$dir/retry.tsv" >> "$remaining"
   if [ -s "$dir/retry.tsv" ] && [ -z "$answer_shown" ]; then
     # The whole answer, cut short, so the next reader has more than "failed".
@@ -369,27 +376,53 @@ delete_batch() { # <batch.tsv> <dir>
   fi
 }
 
-left=$components
+# Fields, objects and their layouts go last, once the passes over everything
+# else have stopped deleting: by then the classes and components that use a
+# field are gone, so the field deploy has nothing to fail on. A field deploy
+# that failed (one field still used by a class) left Salesforce answering
+# every later field and object delete of the run with an error of its own
+# (NoDataFoundException, first GitHub run of the per-type uninstall, Dec 29).
+DATA_TYPES='CustomField CustomObject Layout'
 pass=1
 remaining="$work/remaining.tsv"
-current="$work/members.tsv"
-while :; do
-  : > "$remaining"
-  for type in $(cut -f1 "$current" | sort -u); do
-    awk -F'\t' -v t="$type" '$1 == t' "$current" > "$work/batch.tsv"
-    delete_batch "$work/batch.tsv" "$work/pass$pass/$type"
+run_passes() { # <members.tsv> <kept-over.tsv>: pass after pass until nothing more goes
+  local current=$1 over=$2 left now
+  left=$(grep -c . "$current" || true)
+  : > "$over"
+  [ "$left" -gt 0 ] || return 0
+  while :; do
+    : > "$remaining"
+    for type in $(cut -f1 "$current" | sort -u); do
+      awk -F'\t' -v t="$type" '$1 == t' "$current" > "$work/batch.tsv"
+      delete_batch "$work/batch.tsv" "$work/pass$pass/$type"
+    done
+    sort -u -t "$(printf '\t')" -k1,2 "$remaining" -o "$remaining"
+    now=$(grep -c . "$remaining" || true)
+    echo "  pass $pass: $((left - now)) deleted, $now still there"
+    pass=$((pass + 1))
+    if [ "$now" -eq 0 ] || [ "$now" -ge "$left" ] || [ "$pass" -gt "$PASSES" ]; then
+      break
+    fi
+    cut -f1,2 "$remaining" > "$work/next.tsv"
+    current="$work/next.tsv"
+    left=$now
   done
-  sort -u -t "$(printf '\t')" -k1,2 "$remaining" -o "$remaining"
-  now=$(grep -c . "$remaining" || true)
-  echo "  pass $pass: $((left - now)) deleted, $now still there"
-  if [ "$now" -eq 0 ] || [ "$now" -ge "$left" ] || [ "$pass" -ge "$PASSES" ]; then
-    break
-  fi
-  cut -f1,2 "$remaining" > "$work/next.tsv"
-  current="$work/next.tsv"
-  left=$now
-  pass=$((pass + 1))
-done
+  cp "$remaining" "$over"
+}
+awk -F'\t' -v d=" $DATA_TYPES " 'index(d, " " $1 " ") == 0' "$work/members.tsv" > "$work/first.tsv"
+awk -F'\t' -v d=" $DATA_TYPES " 'index(d, " " $1 " ") > 0' "$work/members.tsv" > "$work/data.tsv"
+echo "  everything but fields, objects and layouts:"
+run_passes "$work/first.tsv" "$work/over-first.tsv"
+echo "  fields, objects and layouts:"
+before=$(grep -c . "$work/data.tsv" || true)
+run_passes "$work/data.tsv" "$work/over-data.tsv"
+# What stayed in the first round because a field or object still named it.
+if [ -s "$work/over-first.tsv" ] && [ "$(grep -c . "$work/over-data.tsv" || true)" -lt "$before" ]; then
+  cut -f1,2 "$work/over-first.tsv" > "$work/again.tsv"
+  echo "  what was still there before the fields and objects went:"
+  run_passes "$work/again.tsv" "$work/over-first.tsv"
+fi
+cat "$work/over-first.tsv" "$work/over-data.tsv" > "$remaining"
 # A delete deploy can report a component deleted that stays (the Integration
 # External Client App, first real run, Dec 3), so what the install made
 # outside force-app is looked up again.
