@@ -152,6 +152,9 @@ test('a delete deploy that failed as a whole deleted nothing, and the rest is se
     { componentType: 'CustomField', fullName: 'Asset.A__c', problem: 'referenced elsewhere' }] } } });
   assert.ok(!partial.failedWhole);
   assert.deepStrictEqual(partial.retry, []);
+  const noType = readAnswer([['CustomMetadata', 'Vital_Sign_Threshold.SpO2'], ['CustomMetadata', 'Value_Assumption.Default']],
+    { status: 1, result: { status: 'Failed', errorMessage: 'UNKNOWN_EXCEPTION: Custom metadata type Vital_Sign_Threshold__mdt is not available in this organization.' } });
+  assert.deepStrictEqual(noType.retry, [['CustomMetadata', 'Value_Assumption.Default']]);
   const refused = readAnswer(batch, { status: 1, name: 'DeployFailed', message: 'rollbackOnError must be true' });
   assert.ok(refused.failedWhole);
   assert.strictEqual(refused.retry.length, 3);

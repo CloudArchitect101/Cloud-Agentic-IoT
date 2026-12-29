@@ -257,6 +257,10 @@ for (User u : logins) { u.IsActive = false; u.IsPortalEnabled = false; u.Usernam
 Integer done = 0;
 for (Database.SaveResult r : Database.update(logins, false)) { if (r.isSuccess()) done++; else System.debug('UNINSTALL a portal login was not disabled: ' + r.getErrors()[0].getMessage()); }
 System.debug('UNINSTALL disabled ' + done + ' portal login(s)');
+// A login an earlier uninstall disabled before it renamed nicknames.
+List<User> named = [SELECT Id FROM User WHERE IsActive = false AND CommunityNickname = 'monitored-person-$org15'];
+for (User u : named) { u.CommunityNickname = 'un' + System.now().getTime() + '-' + (n++); }
+Database.update(named, false);
 List<PermissionSetAssignment> held = [SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name IN ($set_list)];
 Integer gone = 0;
 for (Database.DeleteResult r : Database.delete(held, false)) { if (r.isSuccess()) gone++; }
@@ -316,14 +320,19 @@ fi
 # org, Dec 28): the site's content ends any deploy it is in with
 # UNKNOWN_EXCEPTION, and so does one custom field still in use. A deploy that
 # failed as a whole deleted nothing, so the members Salesforce did not
-# complain about are sent once more without the rest.
+# complain about are sent again without the rest.
+# --purge-on-delete: a deleted object or field otherwise waits 15 days in the
+# org's Deleted Objects and Deleted Fields, where it still holds its
+# relationship names: the next install into the org was refused ("There is
+# already a Child Relationship named Device_Commands on Asset", Dec 28). The
+# flag is refused by production orgs, which this script never touches.
 answer_shown=""
-delete_batch() { # <batch.tsv> <dir> <retry: yes|no>
-  local batch=$1 dir=$2 retry=$3 result verdict why
+delete_batch() { # <batch.tsv> <dir>
+  local batch=$1 dir=$2 result verdict why
   mkdir -p "$dir"
   node scripts/lib/uninstall-manifest.js --list "$batch" "$dir" > /dev/null
   result=$(sf project deploy start --manifest "$dir/package.xml" --post-destructive-changes "$dir/destructiveChanges.xml" \
-    --ignore-errors --ignore-warnings --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null < /dev/null || true)
+    --purge-on-delete --ignore-errors --ignore-warnings --test-level NoTestRun --target-org "$ORG" --wait 30 --json 2>/dev/null < /dev/null || true)
   sed -n '/^{/,$p' <<< "$result" > "$dir/answer.json"
   if ! jq -e . "$dir/answer.json" > /dev/null 2>&1; then
     awk -F'\t' -v OFS='\t' '{ print $1, $2, "no answer from the org" }' "$batch" >> "$remaining"
@@ -333,8 +342,9 @@ delete_batch() { # <batch.tsv> <dir> <retry: yes|no>
   cat "$dir/stays.tsv" >> "$remaining"
   [ "$verdict" = applied ] && return 0
   why=${verdict#failed	}
-  if [ -s "$dir/retry.tsv" ] && [ "$retry" = yes ] && [ "$(grep -c . "$dir/retry.tsv")" -lt "$(grep -c . "$batch")" ]; then
-    delete_batch "$dir/retry.tsv" "$dir/retry" no
+  # Each resend is shorter than the one before, so this ends.
+  if [ -s "$dir/retry.tsv" ] && [ "$(grep -c . "$dir/retry.tsv")" -lt "$(grep -c . "$batch")" ]; then
+    delete_batch "$dir/retry.tsv" "$dir/retry"
     return 0
   fi
   awk -F'\t' -v OFS='\t' -v why="the delete deploy failed as a whole, so nothing in it was deleted: $why" '{ print $1, $2, why }' "$dir/retry.tsv" >> "$remaining"
@@ -353,7 +363,7 @@ while :; do
   : > "$remaining"
   for type in $(cut -f1 "$current" | sort -u); do
     awk -F'\t' -v t="$type" '$1 == t' "$current" > "$work/batch.tsv"
-    delete_batch "$work/batch.tsv" "$work/pass$pass/$type" yes
+    delete_batch "$work/batch.tsv" "$work/pass$pass/$type"
   done
   sort -u -t "$(printf '\t')" -k1,2 "$remaining" -o "$remaining"
   now=$(grep -c . "$remaining" || true)

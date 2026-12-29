@@ -474,6 +474,9 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertLess(calls.index('IsPortalEnabled = false'), calls.index('for (List<Account>'))
         # A deactivated portal login keeps its nickname unless renamed (Dec 28).
         self.assertIn('u.CommunityNickname = ', calls)
+        self.assertIn("IsActive = false AND CommunityNickname = 'monitored-person-", calls)
+        # Deleted objects and fields must not wait in the org's recycle bin (Dec 28).
+        self.assertIn('--purge-on-delete', calls)
         self.assertLess(calls.index('deploy start'), calls.rindex("Username LIKE 'portal-agent."))
         # The Apex goes in a file, so its answer is read (stdin made the CLI
         # prompt first and every step read as "no answer", Dec 3).

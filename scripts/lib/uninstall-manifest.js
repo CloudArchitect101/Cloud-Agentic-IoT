@@ -260,6 +260,11 @@ function readAnswer(batch, answer) {
   if (!failedWhole) return { failedWhole, why: '', stays, retry: [] };
   const why = [answer.message, body.errorMessage, body.errorStatusCode, answer.name]
     .filter(Boolean).map(clean).join(' / ') || 'Salesforce gave no reason';
+  // A custom metadata record whose type is already deleted fails the whole
+  // deploy ("Custom metadata type X__mdt is not available in this
+  // organization", Dec 28): the record went with its type.
+  const noType = why.match(/Custom metadata type (\w+)__mdt is not available/i);
+  if (noType) for (const [t, m] of batch) if (t === 'CustomMetadata' && m.startsWith(`${noType[1]}.`)) gone.add(m);
   const complained = new Set(stays.map(([t, m]) => `${t}\t${m}`));
   const retry = batch.filter(([t, m]) => !complained.has(`${t}\t${m}`) && !gone.has(m)).map(([t, m]) => [t, m]);
   return { failedWhole, why, stays, retry };
