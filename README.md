@@ -182,7 +182,7 @@ Grouped by what you came to do, after the [Diátaxis](https://diataxis.fr/) fram
 |---|---|
 | [The chapters](docs/CHAPTERS.md): 14 capabilities, one system | [Data model](docs/DATA-MODEL.md): why each object is standard or custom |
 | [How it connects](docs/HOW-IT-CONNECTS.md) and [Architecture overview](docs/ARCHITECTURE-OVERVIEW.md) | [Cost model](docs/COST-MODEL.md): per device, per user, per customer |
-| [Device identity](docs/DEVICE-IDENTITY.md): certificates and WiFi that survive OTA | [Spend and limits](docs/SPEND-AND-LIMITS.md): the Home page's numbers |
+| [Device identity](docs/DEVICE-IDENTITY.md): certificates and WiFi that survive OTA, and [device security](docs/DEVICE-SECURITY.md): what stops a copied key | [Spend and limits](docs/SPEND-AND-LIMITS.md): the Home page's numbers |
 | [SOP grounding](docs/SOP-GROUNDING.md) and [Guardrails and MCP](docs/GUARDRAILS-AND-MCP.md) | [CI/CD and secrets](docs/CI-CD-SECRETS.md): what is automated and the conventions |
 | [Patient portal](docs/PATIENT-PORTAL.md): the React site, Enhanced Chat and the patient agent | [Agent evals](docs/AGENT-EVALS.md): Testing Center specs and retrieval scores |
 | [Slack](docs/CHAPTERS.md#04--headless-slack-integration): `/patient-status` with no login, and [the agent in Slack](docs/SETUP.md#talk-to-the-agent-from-slack-optional) | [Business value](docs/BUSINESS-VALUE.md): the KPI dashboard and its assumptions |

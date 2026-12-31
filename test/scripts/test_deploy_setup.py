@@ -726,9 +726,11 @@ class DeployAws(SetupFixture):
         stacks = [c['options']['stack-name'][0] for c in self.calls('cloudformation deploy')]
         self.assertEqual(stacks[0], 'cloud-agentic-iot-alarms-Dev')
         self.assertIn('AlarmEmail=oncall@example.com', self.overrides('cloud-agentic-iot-alarms-Dev'))
-        for stack in ('cloud-agentic-iot-patient-vitals-Dev', 'cloud-agentic-iot-streaming-Dev'):
+        for stack in ('cloud-agentic-iot-patient-vitals-Dev', 'cloud-agentic-iot-streaming-Dev',
+                      'cloud-agentic-iot-queue-relay-Dev'):
             self.assertIn(f'AlarmTopicArn={TOPIC}', self.overrides(stack), stack)
-        self.assertNotIn(f'AlarmTopicArn={TOPIC}', self.overrides('cloud-agentic-iot-queue-relay-Dev'))
+        # A stack that declares no AlarmTopicArn is not given one.
+        self.assertNotIn(f'AlarmTopicArn={TOPIC}', self.overrides('cloud-agentic-iot-ota-Dev'))
 
     def test_the_ota_saga_gets_the_firmware_bucket_and_signing_role_of_the_ota_stack(self):
         code, out = self.run_script('deploy-aws.sh', 'Dev')

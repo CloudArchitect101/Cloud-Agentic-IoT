@@ -739,7 +739,8 @@ This is the path the Asset automates. The Quick Install Guide never uses it; `sc
   "Version": "2012-10-17",
   "Statement": [
     { "Effect": "Allow", "Action": "iot:Connect",
-      "Resource": "arn:aws:iot:REGION:ACCOUNT_ID:client/${iot:ClientId}" },
+      "Resource": "arn:aws:iot:REGION:ACCOUNT_ID:client/${iot:Connection.Thing.ThingName}",
+      "Condition": { "Bool": { "iot:Connection.Thing.IsAttached": "true" } } },
     { "Effect": "Allow", "Action": "iot:Publish",
       "Resource": [
         "arn:aws:iot:REGION:ACCOUNT_ID:topic/$aws/rules/cloud_agentic_iot_patient_vitals/device/${iot:Connection.Thing.ThingName}/telemetry",
@@ -763,7 +764,7 @@ This is the path the Asset automates. The Quick Install Guide never uses it; `sc
 }
 ```
 
-Replace `REGION` and `ACCOUNT_ID`. Readings go to the `$aws/rules/cloud_agentic_iot_patient_vitals/...` topic, Basic Ingest, which hands them straight to the rule. The `status` topic is where an Internal Device reports back, `live` carries live readings while someone has its card open, and `ack` answers commands. The `$aws/things/.../jobs/*` lines are over-the-air updates. None is optional: IoT Core disconnects a client that publishes to a topic its policy doesn't allow, and without the jobs lines the board reconnects in a loop, since the firmware asks for pending jobs every time it connects. This hand-made policy keys `iot:Connect` on the client id; the stack's `cloud-agentic-iot-device` policy also requires the certificate to be attached to the Thing it connects as, which is the stricter of the two.
+Replace `REGION` and `ACCOUNT_ID`. Readings go to the `$aws/rules/cloud_agentic_iot_patient_vitals/...` topic, Basic Ingest, which hands them straight to the rule. The `status` topic is where an Internal Device reports back, `live` carries live readings while someone has its card open, and `ack` answers commands. The `$aws/things/.../jobs/*` lines are over-the-air updates. None is optional: IoT Core disconnects a client that publishes to a topic its policy doesn't allow, and without the jobs lines the board reconnects in a loop, since the firmware asks for pending jobs every time it connects. It is the same document as the stack's `cloud-agentic-iot-device` policy: a certificate may connect only with the client id of the Thing it is attached to, and publish, subscribe and receive only on that Thing's own topics. Attach the certificate to this one Thing only; [DEVICE-SECURITY.md](DEVICE-SECURITY.md) explains why.
 
 **3. Download and attach.** Download the certificate, the private key and Amazon Root CA 1 into one folder, and attach the policy to the certificate.
 

@@ -183,4 +183,8 @@ IoT Job      →  the instruction       (job document: S3 URL + version)
 
 ---
 
+What an attacker can do with a copied key, and what limits it: [Device security](DEVICE-SECURITY.md).
+
+---
+
 [← Docs home](index.md) · [Start here](START-HERE.md) · [Quick Install Guide](INSTALL.md) · [Troubleshooting](TROUBLESHOOTING.md)
