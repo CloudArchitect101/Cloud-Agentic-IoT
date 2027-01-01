@@ -1,6 +1,8 @@
 # After install: use case scenarios
 
 > [!TIP]
+> No hardware yet? [Try the temperature alert in Wokwi](../hardware/wokwi/README.md) before installing anything. Raise the sensor to 40 °C to see the servo move.
+>
 > Not installed yet? Follow the [Quick Install Guide](INSTALL.md) first, to the end of [step 13](INSTALL.md#step-13). This page starts where it ends. New here? [Start here](START-HERE.md).
 
 This page is the end-to-end test of the whole system. Each step of the install guide ends with a check that only that step worked; here you use every feature the way the people it serves would, grouped by who you act as. Each scenario is one real situation: what you do (copy and paste), what you should see, and what it is worth and costs. Once all eleven give what they say, every feature works. Run them in this order: each one leaves the system ready for the next, and each one makes one short video.
