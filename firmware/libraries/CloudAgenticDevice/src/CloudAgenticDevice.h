@@ -22,6 +22,7 @@
 #include <Update.h>
 #include "DeviceTiming.h"
 #include "DeviceCommands.h"
+#include "OtaHealth.h"
 
 // Telemetry goes to AWS IoT Basic Ingest: straight into this rule, past the
 // message broker, so AWS does not charge for it as messaging. At a million
@@ -99,8 +100,18 @@ public:
    *  MQTT client's buffer, which a publish reuses. */
   void onCommand(bool (*handler)(JsonDocument& doc));
 
+  /** Register what the sketch does just before an OTA download starts: stop
+   *  its motors and anything else in motion, so the board restarts from rest
+   *  and the new build does not inherit a half-finished state. */
+  void onUpdateStarting(void (*handler)());
+
   const String& thingName() const { return _thingName; }
   bool connected() { return _mqtt.connected(); }
+
+  /** True while a build just installed over the air has not yet shown that
+   *  it works (OtaHealth.h). It takes no new OTA then, and any restart,
+   *  crash or hang goes back to the build before it. */
+  bool verifyingUpdate() const { return _health.verifying(); }
 
 private:
   const char* _sketch;
@@ -126,10 +137,18 @@ private:
   WiFiClientSecure _net;
   PubSubClient _mqtt;
   bool (*_commandHandler)(JsonDocument&) = nullptr;
+  void (*_updateStartingHandler)() = nullptr;
 
   // The commands carried out lately, so that one arriving twice is answered
   // again rather than carried out again. RAM only: see DeviceCommands.h.
   cad::RecentCommands _recent;
+
+  // A new OTA build on probation, and the job to answer once it is kept.
+  cad::OtaHealth _health;
+  String _verifyJobId;
+  void startOtaVerification();
+  void checkOtaHealth();
+  void keepBuild();
 
   bool loadIdentity();
   void loadSettings();

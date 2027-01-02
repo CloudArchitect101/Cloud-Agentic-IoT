@@ -67,7 +67,7 @@ from the sketches' pins.
 Each sketch declares its own name, which must match its folder:
 
 ```cpp
-#define FIRMWARE_VERSION "1.0.0"
+#define FIRMWARE_VERSION "1.1.0"
 CloudAgenticDevice device("patient-monitor", FIRMWARE_VERSION, DEFAULT_TELEMETRY_SECONDS);
 ```
 
@@ -94,13 +94,13 @@ A board stores a reading every telemetry interval whether anyone looks or not. W
 From then on the board publishes a reading every `seconds` to `device/<thing>/live`, the first one at once, until `minutes` have passed since the last LIVE command. The card sends it again every 10 minutes while it stays open, so the board streams while someone watches and stops by itself within 15 minutes of the card closing. Stored readings carry on exactly as before; live ones are extra, and nothing stores them.
 
 ```json
-{"deviceId":"CompanyInternalESP32","temperature":22.5,"humidity":41,"alertC":40,"firmware":"1.0.0","rssi":-61,"uptime":5321}
+{"deviceId":"CompanyInternalESP32","temperature":22.5,"humidity":41,"alertC":40,"firmware":"1.1.0","rssi":-61,"uptime":5321}
 ```
 
 `rssi` is the Wi-Fi signal in dBm and `uptime` the whole seconds since the board started. When the DHT11 does not answer, the reading says so instead of going quiet, so the card can tell a board that is up but not sensing from one that is offline:
 
 ```json
-{"deviceId":"CompanyInternalESP32","sensorError":"DHT read failed","alertC":40,"firmware":"1.0.0","rssi":-61,"uptime":5323}
+{"deviceId":"CompanyInternalESP32","sensorError":"DHT read failed","alertC":40,"firmware":"1.1.0","rssi":-61,"uptime":5323}
 ```
 
 - **Bounds.** `seconds` 1 to 60 and `minutes` 1 to 30 (`MIN_LIVE_SECONDS`, `MAX_LIVE_SECONDS` and `MAX_LIVE_MINUTES` in `DeviceTiming.h`). `{"operation":"LIVE","minutes":0}` ends it at once. Anything else is refused, changes nothing, and the console says `live: refused` with what is allowed; a LIVE that carries a `commandId` is answered `failed` (see [Commands](#commands-what-a-board-takes-and-how-it-answers)).
@@ -192,12 +192,30 @@ A board answers its job on `$aws/things/<thing>/jobs/<jobId>/update`; `scripts/o
 |---|---|---|
 | `IN_PROGRESS` | `downloading` | It has started the download. |
 | `IN_PROGRESS` | `rebooting` | The build is written, and the board restarts into it. |
-| `SUCCEEDED` | `running <version>` | It came back on the new build and connected: the update worked. |
+| `IN_PROGRESS` | `verifying` | The new build started, connected and heard this job. It is kept only once it has shown it works (below). |
+| `SUCCEEDED` | `running <version>` | The new build showed it works and the board keeps it: the update worked. |
 | `SUCCEEDED` | `already current` | It already runs that version. |
 | `SUCCEEDED` | `skipped, already on <version>` | The job is a release older than the build the board runs, left over from before a newer release reached it. The board stays where it is. A try (`<version>-try.<n>`) is never skipped, and a release of the same number as the try a board runs still installs. |
-| `FAILED` | `came back on <version>` | It restarted for the new build but came back on another version: the new build did not start and the bootloader went back to the one before, or the build calls itself a different version. The board does not download it again: a build that cannot start never puts a board in a loop. |
+| `FAILED` | `came back on <version>` | It restarted for the new build but came back on another version: the new build did not start, crashed, hung or did not show it works within 5 minutes, and the bootloader went back to the one before; or the build calls itself a different version. The board does not download it again: a bad build never puts a board in a loop. |
 | `FAILED` | `http <code>`, `http begin failed`, `insufficient space`, `write incomplete`, `no url in job document` | The download or the write failed; the build it runs is untouched. |
 | `REJECTED` | `wrong sketch for this device type` | The job is for another device type (see the safety check above). |
-| `TIMED_OUT` | | Set by AWS when a board has not finished within the job's in-progress timeout (`inProgressTimeoutInMinutes` in `config/<env>.json`), most often because it never came back after `rebooting`. A build that starts but never connects stays on the board until it is flashed over USB. |
+| `TIMED_OUT` | | Set by AWS when a board has not finished within the job's in-progress timeout (`inProgressTimeoutInMinutes` in `config/<env>.json`), most often because the board lost power or Wi-Fi after `rebooting` and stayed off. |
 
-SUCCEEDED comes from the new build itself, not from the old one before it restarts, so a canary job's results, which promotion reads, count only the boards that came back on it. The reading-interval job answers SUCCEEDED `telemetry every <n> s`, or REJECTED `seconds must be 5-86400`.
+SUCCEEDED comes from the new build itself, not from the old one before it restarts, and only once the board has decided to keep it, so a canary job's results, which promotion reads, count only the boards that are staying on it.
+
+### When a new build is kept, and when the board goes back
+
+The ESP32 can go back to the build before an update: a build written over the air boots "pending verify", and if the board restarts before the build marks itself valid, the bootloader starts the previous one. The Arduino core marks every build valid the moment it starts, so out of the box only a build that cannot start at all rolls back. This library overrides that (`verifyRollbackLater()` returns true) and keeps a new build only once it has done what the next update needs (`OtaHealth.h`):
+
+1. It connected to AWS IoT, MQTT over TLS, with its own code.
+2. AWS IoT Jobs answered it, so it can hear the next OTA job.
+3. It stayed connected for 5 minutes, its `loop()` running. A dropped connection starts the 5 minutes over.
+4. The sketch's stored-reading schedule came due 5 times in that time (fewer when the reading interval is over 48 seconds, none past 4 minutes). A missing or broken DHT11 does not count against the build: a board without one is normal on a ward.
+
+Then it marks itself valid and answers the job `SUCCEEDED`, in that order. If that has not happened 10 minutes after boot, the board goes back to the previous build, which answers `FAILED` `came back on <version>`. A crash, a watchdog reset or a hang before then goes back too: a restart of a build that is not yet kept is a rollback, and the 10-minute deadline runs on a hardware timer (`esp_timer`), not in `loop()`, so a hung loop cannot stop it. The job's in-progress timeout is at least twice that (20 minutes in every ring, 30 on the Prod fleet), and `test/firmware/contract.test.js` fails the build if a `config/<env>.json` ever sets one that is shorter.
+
+Why 5 minutes and not 1: there is no prize for answering SUCCEEDED early, and a board that keeps a bad build needs a ladder and a USB cable. Many crashes appear only once a build has run a while: after a DHCP renewal, a reconnect, a full servo sweep, a live window. A reader on r/esp32 who runs boards in hard-to-reach places marks builds valid at about five minutes of real work, and this follows that advice.
+
+**Quiet during the download.** Before the download starts, the library ends live mode and calls the sketch's `onUpdateStarting()` handler; the patient monitor parks its servo (`quiesceForUpdate()`). Nothing else runs until the restart, so the board restarts from rest and the new build does not inherit a half-finished state.
+
+While a build is on probation the board takes no other OTA job (ESP-IDF would refuse to write one anyway, and rightly: a build that cannot take the next update could not be fixed over the air); the job waits, and the board asks for it again once the build is kept. It also refuses a `RESTART` command then (`refused`, "new firmware still verifying, try again in 10 minutes"), because a restart would roll the build back. Settings jobs and other commands work as usual. The console says `OTA: new build <version> on probation`, then `OTA: <version> works, kept`, or `OTA: <version> did not show it works in 600 s, going back to the previous build`. A board flashed over USB is never on probation. The reading-interval job answers SUCCEEDED `telemetry every <n> s`, or REJECTED `seconds must be 5-86400`.

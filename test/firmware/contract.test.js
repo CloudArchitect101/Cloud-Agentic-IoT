@@ -364,3 +364,48 @@ test('SET_SERVO_RANGE: ota.sh and the board accept the same range, and the sketc
   // Not an agent or device-API command: set by a person, for the fleet or one board.
   assert.doesNotMatch(read('lambda/shared/guardrails.js'), /SET_SERVO_RANGE/);
 });
+
+// Keeping a build that came over the air (OtaHealth.h). The Arduino core's
+// own verifyRollbackLater() is a weak C function: a C++ definition would
+// compile, link, and replace nothing, leaving every build marked valid at
+// boot. And the deadline a new build has must end well before AWS times the
+// job out, or the job would say TIMED_OUT instead of which build stayed.
+test('a new OTA build is kept only once it works, inside every job timeout', () => {
+  const library = read('firmware/libraries/CloudAgenticDevice/src/CloudAgenticDevice.cpp');
+  const health = read('firmware/libraries/CloudAgenticDevice/src/OtaHealth.h');
+  assert.match(library, /^extern "C" bool verifyRollbackLater\(\) \{ return true; \}$/m);
+  assert.match(library, /esp_ota_mark_app_valid_cancel_rollback\(\)/);
+  assert.match(library, /esp_ota_mark_app_invalid_rollback_and_reboot\(\)/);
+  // Kept first, SUCCEEDED second.
+  const keep = library.slice(library.indexOf('void CloudAgenticDevice::keepBuild()'));
+  assert.ok(keep.indexOf('esp_ota_mark_app_valid_cancel_rollback') < keep.indexOf('"SUCCEEDED"'));
+  // The build before reads a job left at "verifying" as a restart that did not stay.
+  assert.match(library, /strcmp\(lastDetail, "verifying"\) == 0/);
+  // No OTA and no RESTART while on probation.
+  assert.match(library, /if \(_health\.verifying\(\)\) \{\n\s+\/\/ ESP-IDF refuses/);
+  assert.match(library, /"new firmware still verifying, try again in 10 minutes"/);
+
+  const deadlineMs = Number(health.match(/OTA_VERIFY_DEADLINE_MS = (\d+);/)[1]);
+  for (const env of ['Dev', 'Prod']) {
+    const config = JSON.parse(read(`config/${env}.json`));
+    for (const [ring, settings] of Object.entries(config.ota)) {
+      const minutes = settings && settings.timeout && settings.timeout.inProgressTimeoutInMinutes;
+      if (minutes === undefined) continue;
+      // Half the timeout at most: the download and the restart come first.
+      assert.ok(deadlineMs <= minutes * 60000 / 2,
+        `${env} ota.${ring}: a ${minutes}-minute job timeout leaves too little room for a ${deadlineMs / 60000}-minute verification`);
+    }
+  }
+});
+
+// A board quiets down before an OTA download: the sketch parks its motor and
+// live mode ends, so it restarts from rest (OtaHealth.h, applyFirmware()).
+test('an OTA download starts only after the sketch has quieted the board', () => {
+  const library = read('firmware/libraries/CloudAgenticDevice/src/CloudAgenticDevice.cpp');
+  const sketch = read('firmware/patient-monitor/patient-monitor.ino');
+  const apply = library.slice(library.indexOf('void CloudAgenticDevice::applyFirmware('));
+  assert.ok(apply.indexOf('_updateStartingHandler()') > 0);
+  assert.ok(apply.indexOf('_updateStartingHandler()') < apply.indexOf('http.GET()'));
+  assert.match(sketch, /device\.onUpdateStarting\(quiesceForUpdate\);/);
+  assert.match(sketch, /void quiesceForUpdate\(\) \{[^}]*park\(\);/);
+});

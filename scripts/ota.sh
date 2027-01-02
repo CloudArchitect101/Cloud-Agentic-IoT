@@ -265,14 +265,14 @@ cmd_try() {
 }
 
 # Prints each board's answer as it comes, until every board has answered or
-# TRY_WATCH_MINUTES (15 by default) have passed. Ctrl-C stops the watching, not
+# TRY_WATCH_MINUTES (25 by default) have passed. Ctrl-C stops the watching, not
 # the job: AWS IoT keeps it, and a board that is offline takes it when it next
 # connects. A poll that fails (the network, a sign-in that ran out) is tried
 # again on the next round. Fails if any board failed, refused or timed out.
 watch_job() {   # watch_job <job id> <number of boards> <sketch> <version>
   local job="$1" boards="$2" sketch="$3" version="$4" deadline seen="" rows thing status detail
   local answered=0 bad=0 failing=no restarting=""
-  deadline=$(( $(date +%s) + ${TRY_WATCH_MINUTES:-15} * 60 ))
+  deadline=$(( $(date +%s) + ${TRY_WATCH_MINUTES:-25} * 60 ))
   echo "Each board's answer appears below. Ctrl-C stops the watching; the job carries on."
   while :; do
     if rows=$(aws iot list-job-executions-for-job --job-id "$job" --output json \
