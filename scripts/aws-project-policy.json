@@ -20,6 +20,8 @@
         "ssm:GetParameters",
         "ssm:PutParameter",
         "ssm:DeleteParameter",
+        "ssm:DeleteParameters",
+        "ssm:GetParametersByPath",
         "ssm:DescribeParameters",
         "ssm:AddTagsToResource",
         "ssm:RemoveTagsFromResource",
