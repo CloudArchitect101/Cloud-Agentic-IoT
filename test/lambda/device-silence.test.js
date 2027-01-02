@@ -10,7 +10,8 @@ const { resources } = require('../helpers/template');
 
 const root = path.join(__dirname, '../..');
 const HANDLER = path.join(root, 'lambda/device-silence/index.js');
-const TEMPLATE = 'lambda/patient-vitals/cloudformation.yaml';
+const TEMPLATE = 'lambda/device-silence/cloudformation.yaml';
+const INGEST_TEMPLATE = 'lambda/patient-vitals/cloudformation.yaml';
 const KEY_PARAMETER = '/cloud-agentic-iot/salesforce/jwt-private-key';
 const INSTANCE = 'https://example.my.salesforce.com';
 const ALARM = 'cloud-agentic-iot-telemetry-falling-behind';
@@ -258,7 +259,8 @@ test('every run logs its KPIs as CloudWatch metrics, and no reading', async (t) 
 
 test('the template: an unconditional function, a schedule off at 0, a narrow role and an errors alarm', () => {
   const found = resources(TEMPLATE);
-  const lines = (name) => (found.get(name) || []).join('\n');
+  const ingest = resources(INGEST_TEMPLATE);
+  const lines = (name, from = found) => (from.get(name) || []).join('\n');
   assert.match(lines('DeviceSilenceFunction'), /FunctionName: cloud-agentic-iot-device-silence\n/);
   assert.doesNotMatch(lines('DeviceSilenceFunction'), /Condition:|ReservedConcurrentExecutions/,
     'scripts/deploy-aws.sh pushes code to every declared function, and a new account has no concurrency to reserve');
@@ -266,18 +268,43 @@ test('the template: an unconditional function, a schedule off at 0, a narrow rol
   assert.match(lines('DeviceSilenceSchedule'), /'rate\(1 minute\)'/, 'EventBridge wants "minute" for 1');
   assert.match(lines('DeviceSilenceInvokePermission'), /SourceArn: !GetAtt DeviceSilenceSchedule\.Arn/);
   const role = lines('DeviceSilenceRole');
-  assert.match(role, /Action: dynamodb:Scan\n\s+Resource: !Sub '\$\{PatientVitalsTable\.Arn\}\/index\/SilentIndex'/, 'the index, never the readings');
-  assert.match(role, /Action: dynamodb:UpdateItem\n\s+Resource: !GetAtt PatientVitalsTable\.Arn/);
+  assert.match(role, /Action: dynamodb:Scan\n\s+Resource: !Sub '.*:table\/\$\{PatientVitalsTableName\}\/index\/SilentIndex'/, 'the index, never the readings');
+  assert.match(role, /Action: dynamodb:UpdateItem\n\s+Resource: !Sub '.*:table\/\$\{PatientVitalsTableName\}'/);
   assert.doesNotMatch(role, /dynamodb:\*|PutItem|DeleteItem|dynamodb:Query|GetItem/);
-  const table = lines('PatientVitalsTable');
+  assert.match(lines('DeviceSilenceFunction'), /DYNAMODB_TABLE: !Ref PatientVitalsTableName/);
+  const table = lines('PatientVitalsTable', ingest);
+  assert.match(table, /TableName: !Ref PatientVitalsTableName/, 'the name this stack is given');
   assert.match(table, /IndexName: SilentIndex\n\s+KeySchema:\n\s+- AttributeName: SilentWatch\n\s+KeyType: HASH/);
   assert.match(table, /NonKeyAttributes: \[SilentAt, LastReadingAt\]/);
   assert.match(role, /cloudwatch:DescribeAlarms\n\s+Resource: .*alarm:cloud-agentic-iot-telemetry-falling-behind'/);
-  assert.match(lines('IngestFallingBehindAlarm'), /AlarmName: cloud-agentic-iot-telemetry-falling-behind\n/, 'the alarm the check reads');
+  assert.match(lines('IngestFallingBehindAlarm', ingest), /AlarmName: cloud-agentic-iot-telemetry-falling-behind\n/, 'the alarm the check reads');
   assert.match(lines('DeviceSilenceErrorsAlarm'), /AlarmName: cloud-agentic-iot-device-silence-errors/);
-  assert.match(lines('PatientVitalsLambda'), /SILENT_DEVICE_MINUTES: !Ref SilentDeviceMinutes/);
+  assert.match(lines('PatientVitalsLambda', ingest), /SILENT_DEVICE_MINUTES: !Ref SilentDeviceMinutes/);
   for (const name of Object.keys(ENV).filter((n) => !n.startsWith('SALESFORCE_') && n !== 'CONFIG_CACHE_SECONDS')) {
     assert.match(lines('DeviceSilenceFunction'), new RegExp(`${name}: `), `${name} is set by the template`);
+  }
+});
+
+// The check has a stack of its own and no stack imports another's outputs, so
+// what the two share is given to each, and has to be given the same.
+test('the silence stack and the ingestion stack agree on what they share', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { declaredParameters } = require('../../scripts/lib/stack-parameters');
+  const text = (file) => fs.readFileSync(path.join(__dirname, '../..', file), 'utf8');
+  const defaultOf = (file, parameter) => {
+    const match = text(file).match(new RegExp(`\\n  ${parameter}:\\n(?:    .*\\n)*?    Default: (.*)\\n`));
+    assert.ok(match, `${file} declares ${parameter} with a default`);
+    return match[1];
+  };
+  for (const parameter of ['PatientVitalsTableName', 'SilentDeviceMinutes']) {
+    assert.ok(declaredParameters(text(TEMPLATE)).includes(parameter), `${TEMPLATE} declares ${parameter}`);
+    assert.equal(defaultOf(TEMPLATE, parameter), defaultOf(INGEST_TEMPLATE, parameter), `${parameter}: the two defaults`);
+    for (const env of ['Dev', 'Prod']) {
+      const { stacks } = require(`../../config/${env}.json`);
+      assert.equal(stacks['device-silence'][parameter], stacks['patient-vitals'][parameter],
+        `config/${env}.json: device-silence.${parameter} and patient-vitals.${parameter} differ`);
+    }
   }
 });
 

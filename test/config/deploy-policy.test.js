@@ -181,3 +181,21 @@ test('deploy-salesforce.sh always runs Apex tests in CI and on Prod', () => {
   const firstNoTest = script.indexOf('--test-level NoTestRun');
   assert.ok(forced > 0 && forced < firstNoTest, 'the CI/Prod override must come before any NoTestRun deploy');
 });
+
+// scripts/deploy-aws.sh sends each template in the request, and CloudFormation
+// takes at most 51,200 bytes that way. The deploy of Jan 1 2027 stopped on a
+// template of 52,572 that every check had passed (docs/TROUBLESHOOTING.md).
+test('every template fits in a CloudFormation request', () => {
+  const LIMIT = 51200;
+  const walk = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name === 'node_modules') return [];
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) return walk(rel);
+    return /\.ya?ml$/.test(entry.name) ? [rel] : [];
+  });
+  for (const file of [...walk('lambda'), ...walk('infra')]) {
+    const bytes = Buffer.byteLength(source(file));
+    assert.ok(bytes <= LIMIT, `${file} is ${bytes} bytes, over the ${LIMIT} CloudFormation accepts in a request. Give a part of it a stack of its own, as lambda/device-silence has.`);
+  }
+});
+

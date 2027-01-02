@@ -284,8 +284,12 @@ look silent, so the check reports nobody until the backlog clears. A
 site-wide outage reaches the org over several runs, oldest silence first
 (`SilentDeviceMaxAlertsPerRun`), not as one burst.
 
-**Set the minutes** in `config/<env>.json`, `stacks.patient-vitals`, then
-deploy AWS. Nothing changes in Salesforce or on the board.
+**Set the minutes** in `config/<env>.json`, then deploy AWS.
+`SilentDeviceMinutes` is there twice and both must say the same, under
+`stacks.patient-vitals` (which stamps each device) and `stacks.device-silence`
+(which runs the check); the checks fail when they differ. The other three
+settings are under `stacks.device-silence`. Nothing changes in Salesforce or
+on the board.
 
 | Setting | Dev | Prod | Meaning |
 |---|---|---|---|
@@ -368,7 +372,7 @@ board with a dead sensor that is being watched live would not count as silent.
 | Presence | `lambda/device-presence/`, the presence section of `lambda/patient-vitals/cloudformation.yaml`, `force-app/main/default/classes/DeviceConnectionService.cls` |
 | Live link | `lambda/device-live/`, `LiveViewerRole` and the device policy in `lambda/queue-relay/cloudformation.yaml`, `force-app/main/default/classes/DeviceLiveController.cls` |
 | Card | `force-app/main/default/lwc/deviceLiveCard/` (`mqtt.js` is a small MQTT 3.1.1 client for the browser) |
-| Silent devices | `lambda/patient-vitals/index.js` (`silenceWatch`), `lambda/device-silence/`, the silent devices section of `lambda/patient-vitals/cloudformation.yaml`, `force-app/main/default/classes/DeviceSilenceService.cls` |
+| Silent devices | `lambda/patient-vitals/index.js` (`silenceWatch`), `lambda/device-silence/`, `lambda/device-silence/cloudformation.yaml` (its own stack), the `SilentIndex` in `lambda/patient-vitals/cloudformation.yaml`, `force-app/main/default/classes/DeviceSilenceService.cls` |
 | Checks that keep them in step | `test/firmware/contract.test.js` (topics, limits, the `live-` prefix), `test/lambda/device-presence.test.js`, `test/lambda/device-live.test.js`, `test/lambda/live-viewer-role.test.js`, `test/lwc/device-live-mqtt.test.js`, `test/lambda/device-silence.test.js`, `DeviceSilenceServiceTest.cls` |
 
 ---
