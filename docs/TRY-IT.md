@@ -486,6 +486,10 @@ Each symptom found while building this, with its cause and fix: [Troubleshooting
 
 **Value and cost.** The KPI is coverage: a silent device is a gap in monitoring, and here it shows within a minute instead of at the next manual round. Reading alarms and logs costs nothing extra; the alarms email whoever `ALARM_EMAIL` named.
 
+## After the scenarios: run it for a customer
+
+Every scenario works? [Run it for a customer](CUSTOMER-SUCCESS.md) takes the same scenarios from the kickoff meeting to the executive business review: what success means, proving the value, an escalation, and growing from pilot to production.
+
 ---
 
 [← Docs home](index.md) · [Start here](START-HERE.md) · [Quick Install Guide](INSTALL.md) · [Troubleshooting](TROUBLESHOOTING.md)
