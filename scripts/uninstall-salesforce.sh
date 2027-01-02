@@ -129,7 +129,7 @@ SETS=$(find force-app/main/default/permissionsets bootstrap/salesforce/permissio
 set_list=$(sed "s/.*/'&'/" <<< "$SETS" | paste -sd, -)
 
 DEVICE_TYPES="'Internal_Device','Patient_Device'"
-CASE_ORIGINS="'Agentforce','Room Temperature Rule','Vital Alert','Patient Portal'"
+CASE_ORIGINS="'Agentforce','Room Temperature Rule','Vital Alert','Patient Portal','Silent Device Rule'"
 CASES="Origin IN ($CASE_ORIGINS) OR Asset.RecordType.DeveloperName IN ($DEVICE_TYPES) OR Owner.Name = 'Care Team Queue'"
 ASSETS="RecordType.DeveloperName IN ($DEVICE_TYPES)"
 # Step 6 deactivates the Asset record types, and an object with no active

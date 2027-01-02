@@ -96,7 +96,8 @@ public with sharing class ValueSnapshotService {
             }
         }
 
-        Set<String> alertOrigins = new Set<String>{ VitalAlertCaseService.ORIGIN };
+        // Silent devices count as alerts too: someone had to go and look.
+        Set<String> alertOrigins = new Set<String>{ VitalAlertCaseService.ORIGIN, DeviceSilenceService.ORIGIN };
         Device_Platform_Setting__mdt platform = DevicePlatformSettings.get();
         if (String.isNotBlank(platform.Room_Temp_Case_Origin__c)) {
             alertOrigins.add(platform.Room_Temp_Case_Origin__c);
