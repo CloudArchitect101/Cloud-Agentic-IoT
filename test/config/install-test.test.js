@@ -76,6 +76,9 @@ test('it installs and uninstalls the Test environment, and always cleans up', ()
   assert.match(workflow, /sf org create scratch [^\n]*\n?[^\n]*--duration-days 1/);
   assert.match(workflow, /--definition-file "\$SCRATCH_DEF"/);
   assert.match(workflow, /SCRATCH_DEF: config\/project-scratch-def\.json/);
+  // A Dev Hub signed in to through an External Client App: without these the signup fails with C-1016.
+  assert.match(workflow, /SF_SCRATCH_SIGNUP_CONNECTED_APP: PlatformCLI/);
+  assert.match(workflow, /SF_SCRATCH_SIGNUP_CALLBACK_URL: http:\/\/localhost:1717\/OauthRedirect/);
 });
 
 test('every Quick Install Guide step 3 switch is in the scratch org definition', () => {

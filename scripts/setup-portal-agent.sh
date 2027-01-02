@@ -86,7 +86,13 @@ if [ "$active" = "unknown" ] && [ "${REPUBLISH_PORTAL_AGENT:-}" != "yes" ]; then
 elif [ "$active" = "0" ] || [ "${REPUBLISH_PORTAL_AGENT:-}" = "yes" ]; then
   PORTAL_AGENT_USER="$user" "$scripts/publish-portal-agent.sh" "$ORG"
   step "Activate Patient_Portal_Agent"
-  sf agent activate --api-name Patient_Portal_Agent --target-org "$ORG"
+  # Name the version: once the agent has more than one, the CLI asks which,
+  # and a script has no terminal to answer on (scratch org rerun, Dec 28).
+  newest=$(sf data query --target-org "$ORG" --json \
+    --query "SELECT VersionNumber FROM BotVersion WHERE BotDefinition.DeveloperName = 'Patient_Portal_Agent' ORDER BY VersionNumber DESC LIMIT 1" 2>/dev/null \
+    | jq -r '.result.records[0].VersionNumber // empty' 2>/dev/null || true)
+  [[ "$newest" =~ ^[0-9]+$ ]] || die "Could not read the newest version of Patient_Portal_Agent in $ORG, so it was not activated. Activate it in Setup > Agentforce Agents, or run this again."
+  sf agent activate --api-name Patient_Portal_Agent --version "$newest" --target-org "$ORG"
   endstep
 else
   note "Patient_Portal_Agent already has an active version, so it was not published again. To replace it with the repo's copy, run again with REPUBLISH_PORTAL_AGENT=yes."

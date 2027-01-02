@@ -27,6 +27,9 @@ FAKE_SF = textwrap.dedent(r'''
         return args[args.index(name) + 1] if name in args else None
     def answer(records):
         print(json.dumps({'result': {'totalSize': len(records), 'records': records}})); sys.exit(0)
+    if args[:2] == ['org', 'list']:
+        scratch = [{'alias': 'my-org', 'username': 'test-x@example.com'}] if state.get('scratch') else []
+        print(json.dumps({'result': {'scratchOrgs': scratch, 'nonScratchOrgs': []}})); sys.exit(0)
     if args[:2] == ['org', 'display']:
         print(json.dumps({'result': {'username': 'admin@example.com', 'id': '00DAB000001xYzAEAU'}})); sys.exit(0)
     if args[:2] == ['data', 'query']:
@@ -40,7 +43,8 @@ FAKE_SF = textwrap.dedent(r'''
         if q.startswith('SELECT Username FROM User WHERE Profile.Name'):
             answer([{'Username': u} for u in users if u.startswith('integration')])
         if q.startswith('SELECT Id FROM Profile'):
-            answer([{'Id': '00eINT'}])
+            name = re.search(r"Name = '([^']+)'", q).group(1)
+            answer([{'Id': ('00eINT' if name.startswith('Salesforce API') else '00eAPI' if 'API Only' in name else '00e' + name[:3].upper())}] if name in state.get('profiles', ['Salesforce API Only System Integrations']) else [])
         if q.startswith('SELECT Email'):
             answer([{'Email': state['my_email'], 'TimeZoneSidKey': 'America/Vancouver', 'LocaleSidKey': 'en_CA',
                      'EmailEncodingKey': 'UTF-8', 'LanguageLocaleKey': 'en_US'}])
@@ -126,6 +130,41 @@ class SetupIntegrationUserTest(unittest.TestCase):
         self.assertIn('Salesforce API Integration', result.stderr)
         self.assertEqual(state['licensed'], [])
         self.assertTrue(result.stdout.startswith('integration.'))
+
+    def test_the_profile_under_its_other_name_is_used_and_gets_the_licence(self):
+        # Local scratch org, Dec 28: it has 'Minimum Access - API Only Integrations' on the Salesforce
+        # Integration licence, and the first fallback took the last Salesforce licence instead.
+        self.state.update(scratch=True, profiles=['Minimum Access - API Only Integrations', 'Minimum Access - Salesforce'])
+        run, state = self.run_script()
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(state['created']['ProfileId'], '00eAPI')
+        self.assertEqual(state['licensed'], ['id-' + state['created']['Username']])
+        self.assertNotIn('scratch org without', run.stderr)
+
+    def test_a_scratch_org_without_the_integration_profile_gets_a_profile_it_has(self):
+        # Install test, Dec 27: a Developer Edition Dev Hub's scratch org has no Salesforce Integration licence.
+        self.state.update(scratch=True, profiles=['Standard User', 'Minimum Access - Salesforce'], licence=False)
+        run, state = self.run_script()
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(state['created']['ProfileId'], '00eMIN')
+        self.assertIn("gets the profile 'Minimum Access - Salesforce'", run.stderr)
+        self.assertEqual(run.stdout.strip(), state['created']['Username'])
+
+    def test_a_scratch_org_user_on_another_profile_is_not_given_the_licence(self):
+        # Install test, Dec 28: the scratch org has the licence, but refuses it to a user without the
+        # Salesforce Integration user licence ("user license doesn't support it").
+        self.state.update(scratch=True, profiles=['Minimum Access - Salesforce'], licence=True)
+        run, state = self.run_script()
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(state['licensed'], [])
+        self.assertIn('no Salesforce API Integration', run.stderr)
+
+    def test_an_org_you_keep_without_the_profile_still_stops(self):
+        self.state.update(scratch=False, profiles=['Standard User'])
+        run, state = self.run_script()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("has no 'Salesforce API Only System Integrations' or", run.stderr)
+        self.assertNotIn('created', state)
 
     def test_an_org_that_does_not_answer_stops_without_creating(self):
         self.state['org_down'] = True

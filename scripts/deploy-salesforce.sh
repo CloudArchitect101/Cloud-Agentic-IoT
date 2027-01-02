@@ -153,6 +153,22 @@ while read -r set agents; do
   done
 done < <(node scripts/lib/agent-access.js list force-app)
 node scripts/lib/agent-access.js strip "$manifest_dir/package.xml" ${waiting_sets[@]+"${waiting_sets[@]}"}
+# ConnectApi.CdpQuery does not compile in an org without Data Cloud, and one
+# class that fails takes every class that names it along. Only
+# DataCloudConnectQuerier names it, and nothing names that class
+# (DataCloudValueController finds it by name), so such an org, the install
+# test's scratch org, is deployed without it. Left out only when the org
+# itself says the type is missing; any other answer keeps the class.
+# The line names the class, not its input type (the input compiles
+# everywhere), inside if (false) so an org with Data Cloud runs no query.
+probe=$(printf 'if (false) { ConnectApi.CdpQuery.queryAnsiSql(new ConnectApi.CdpQueryInput()); }\n' | sf apex run --target-org "$org" --json 2> /dev/null || true)
+probe=$(sed -n '/^{/,$p' <<< "$probe")
+# A compile failure comes back as name executeCompileFailure with the reason
+# in message; older CLIs answer compiled false with compileProblem.
+if jq -e '[.message, (.result // .data // {} | .compileProblem)] | map(select(. != null)) | join(" ") | test("Type is not visible: ConnectApi\\.CdpQuery|Invalid type: ConnectApi\\.CdpQuery"; "i")' > /dev/null 2>&1 <<< "$probe"; then
+  note "$org has no Data Cloud, so DataCloudConnectQuerier is left out: the Data Cloud value card and Get Device History answer that Data Cloud is not turned on."
+  sed -i.bak '/<members>DataCloudConnectQuerier<\/members>/d' "$manifest_dir/package.xml" && rm -f "$manifest_dir/package.xml.bak"
+fi
 deploy_flags=(--manifest "$manifest_dir/package.xml"
   --post-destructive-changes manifest/destructiveChangesPost.xml --ignore-warnings
   --target-org "$org")
@@ -179,10 +195,24 @@ follow_deploy() {
   die "Still could not follow deploy $id. Check it with: sf project deploy report --job-id $id --target-org $org"
 }
 
-if [ "$RUN_TESTS" = "no" ]; then
+# An org without the agent is deployed without the permission sets that open
+# it (above), and Apex tests that assign such a set cannot pass until
+# scripts/publish-agent.sh has published the agent and deployed the set. So
+# on such an org, an empty one, the tests move to that script: it runs every
+# local Apex test right after the set is in (laptop scratch org, Dec 28).
+# Nothing is lost by deploying first: the org has no earlier version to keep.
+TESTS_AFTER_PUBLISH=no
+if [ "$RUN_TESTS" = "yes" ] && [ "${#waiting_sets[@]}" -gt 0 ]; then
+  TESTS_AFTER_PUBLISH=yes
+  note "Apex tests run after the agent is published, not in this deploy: ${waiting_sets[*]} is not in $org yet and tests assign it. scripts/publish-agent.sh $ENV runs every local Apex test once it is."
+fi
+
+if [ "$RUN_TESTS" = "no" ] || [ "$TESTS_AFTER_PUBLISH" = "yes" ]; then
   # Fast path for iterating: one deploy, no Apex tests. Compile and metadata
   # errors still stop it, before anything changes (the deploy is atomic).
-  warn "Skipping Apex tests (laptop deploy to $ENV). Before calling a feature done, run with --with-tests."
+  if [ "$TESTS_AFTER_PUBLISH" = "no" ]; then
+    warn "Skipping Apex tests (laptop deploy to $ENV). Before calling a feature done, run with --with-tests."
+  fi
   if [ "$DRY_RUN" = true ]; then
     step "Validate: check-only deploy, no Apex tests"
     sf project deploy validate "${deploy_flags[@]}" --test-level NoTestRun --wait 30

@@ -129,8 +129,14 @@ Parameters:
       How long a Cost Explorer reading is kept. Zero reads, day-1 reads and
       "no data yet" are kept for at most 3 hours. Budgets are read on every load.
 
+  AlarmTopicArn:
+    Type: String
+    Default: ''
+    Description: SNS topic for DeviceAuthErrorsAlarm. Empty, it shows in CloudWatch only.
+
 Conditions:
   ReserveProvisioningConcurrency: !Not [!Equals [!Ref ProvisioningMaxConcurrency, 0]]
+  HasAlarmTopic: !Not [!Equals [!Ref AlarmTopicArn, '']]
 
 Resources:
   # ------------------------------------------------------------------ devices
@@ -139,9 +145,10 @@ Resources:
   # connection to the Thing the certificate is attached to, so each device
   # can connect only as itself and reach only its own topics: it cannot read
   # another device's commands (which carry Wi-Fi passphrases) or publish as
-  # another patient. The README's hand-made ESP32-Patient-Monitor-Policy keys
-  # Connect on the client id instead; certificates made under it keep it until
-  # they are re-provisioned.
+  # another patient. The Detailed Install Guide's hand-made
+  # ESP32-Patient-Monitor-Policy is the same document; before Dec 31 2026 it
+  # keyed Connect on the client id only, and certificates made under that
+  # older copy keep it until they are re-provisioned.
   DevicePolicy:
     Type: AWS::IoT::Policy
     Properties:
@@ -187,6 +194,61 @@ Resources:
             Resource:
               - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/device/${!iot:Connection.Thing.ThingName}/command'
               - !Sub 'arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/$aws/things/${!iot:Connection.Thing.ThingName}/jobs/*'
+
+  # Our own monitoring, because AWS IoT Device Defender Detect is closed to
+  # new AWS accounts since August 31, 2026 (docs/DEVICE-SECURITY.md). A board
+  # running this repo's firmware never does what DevicePolicy refuses, so any
+  # refused connect, publish or subscribe means a misbuilt board or someone
+  # using a copied certificate to reach another device's topics. Three
+  # standard metrics, about 30 US cents a month for the whole fleet.
+  DeviceAuthErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: cloud-agentic-iot-device-auth-errors
+      AlarmDescription: AWS IoT refused a connect, publish or subscribe under the device policy. Look up the client in AWS IoT logs (eventType Connect, Publish-In or Subscribe with status Failure) and revoke its certificate with Re-provision if it is not a known board.
+      Metrics:
+        - Id: connect
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/IoT
+              MetricName: Connect.AuthError
+              Dimensions:
+                - Name: Protocol
+                  Value: MQTT
+            Period: 300
+            Stat: Sum
+        - Id: publish
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/IoT
+              MetricName: PublishIn.AuthError
+              Dimensions:
+                - Name: Protocol
+                  Value: MQTT
+            Period: 300
+            Stat: Sum
+        - Id: subscribe
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/IoT
+              MetricName: Subscribe.AuthError
+              Dimensions:
+                - Name: Protocol
+                  Value: MQTT
+            Period: 300
+            Stat: Sum
+        - Id: refused
+          Label: Requests the device policy refused
+          Expression: FILL(connect, 0) + FILL(publish, 0) + FILL(subscribe, 0)
+          ReturnData: true
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], !Ref AWS::NoValue]
 
   # Credential bundles: written once by provisioning, downloaded once through
   # a pre-signed link, deleted by S3 after BundleRetentionDays.

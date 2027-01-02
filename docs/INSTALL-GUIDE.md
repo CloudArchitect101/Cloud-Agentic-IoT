@@ -739,7 +739,8 @@ This is the path the Asset automates. The Quick Install Guide never uses it; `sc
   "Version": "2012-10-17",
   "Statement": [
     { "Effect": "Allow", "Action": "iot:Connect",
-      "Resource": "arn:aws:iot:REGION:ACCOUNT_ID:client/${iot:ClientId}" },
+      "Resource": "arn:aws:iot:REGION:ACCOUNT_ID:client/${iot:Connection.Thing.ThingName}",
+      "Condition": { "Bool": { "iot:Connection.Thing.IsAttached": "true" } } },
     { "Effect": "Allow", "Action": "iot:Publish",
       "Resource": [
         "arn:aws:iot:REGION:ACCOUNT_ID:topic/$aws/rules/cloud_agentic_iot_patient_vitals/device/${iot:Connection.Thing.ThingName}/telemetry",
@@ -763,7 +764,7 @@ This is the path the Asset automates. The Quick Install Guide never uses it; `sc
 }
 ```
 
-Replace `REGION` and `ACCOUNT_ID`. Readings go to the `$aws/rules/cloud_agentic_iot_patient_vitals/...` topic, Basic Ingest, which hands them straight to the rule. The `status` topic is where an Internal Device reports back, `live` carries live readings while someone has its card open, and `ack` answers commands. The `$aws/things/.../jobs/*` lines are over-the-air updates. None is optional: IoT Core disconnects a client that publishes to a topic its policy doesn't allow, and without the jobs lines the board reconnects in a loop, since the firmware asks for pending jobs every time it connects. This hand-made policy keys `iot:Connect` on the client id; the stack's `cloud-agentic-iot-device` policy also requires the certificate to be attached to the Thing it connects as, which is the stricter of the two.
+Replace `REGION` and `ACCOUNT_ID`. Readings go to the `$aws/rules/cloud_agentic_iot_patient_vitals/...` topic, Basic Ingest, which hands them straight to the rule. The `status` topic is where an Internal Device reports back, `live` carries live readings while someone has its card open, and `ack` answers commands. The `$aws/things/.../jobs/*` lines are over-the-air updates. None is optional: IoT Core disconnects a client that publishes to a topic its policy doesn't allow, and without the jobs lines the board reconnects in a loop, since the firmware asks for pending jobs every time it connects. It is the same document as the stack's `cloud-agentic-iot-device` policy: a certificate may connect only with the client id of the Thing it is attached to, and publish, subscribe and receive only on that Thing's own topics. Attach the certificate to this one Thing only; [DEVICE-SECURITY.md](DEVICE-SECURITY.md) explains why.
 
 **3. Download and attach.** Download the certificate, the private key and Amazon Root CA 1 into one folder, and attach the policy to the certificate.
 
@@ -824,6 +825,7 @@ Expect the Wi-Fi and AWS IoT connection lines, then a reading line every 30 seco
 | Costs and limits show | The app's Home tab | This month's AWS spend against the limit, and the org's limits | `AWS_IoT_Relay` signs calls (step 7) and the budget exists (step 6) |
 | The board takes commands | On the Asset, **Send Command** → `RESTART` | The Device Command goes `Sent`, then `Acked` | Apex, the device API, the guardrails, the command topic, and the board's answer on its `ack` topic |
 | A high temperature opens a Case | Set the demo level (`scripts/ota.sh alert-temp Dev 30`), then warm the DHT11 to 30 C, for example under an arm | The monitored device's servo sweeps within about 5 s, and a Case `High temperature ... C on <device>` with Origin `Room Temperature Rule` opens in Care_Team_Queue | The board's own rule, and AWS flagging the crossing to Salesforce |
+| A silent device opens a Case | Unplug the DHT11 from the monitored device and wait 10 to 15 minutes | A Case `No readings for 10 min from <device>` with Origin `Silent Device Rule` opens in Care_Team_Queue, saying the board is Online but sends no readings; plug it back and close the Case | `patient-vitals` keeping each device's last reading time, `device-silence`, and `DeviceSilenceService` ([LIVE-STATUS.md](LIVE-STATUS.md#silent-devices)) |
 | The loop closes | The corp ticket gauge | It sweeps and rings while the Case is open, and stops when it is closed | Salesforce driving a motor: trigger, platform event, callout, IoT |
 | The agent reads and cites | The agent panel: "What is PatientExternalESP32 reporting?", then what to do | The latest readings, then steps cited "per SOP-WARD-001" | Get Latest Device Readings and Find Procedure through Bedrock ([SOP-GROUNDING.md](SOP-GROUNDING.md)) |
 | The agent knows the history | "How long was PatientExternalESP32 at or above its alert temperature yesterday?", the day after step 12 | An answer from Data Cloud, with a note that the newest hour or two may be missing | The stream, the insights and Data Cloud User (step 9) |
@@ -959,7 +961,7 @@ The key has exactly the rights the role would have, the same two policies, and n
 
 **The one-time setup.** Only you can do these, once:
 
-1. **A Dev Hub.** In a Developer Edition org you keep (your Dev org works; a 30-day trial does not, because its scratch orgs go with it): Setup → **Dev Hub** → **Enable Dev Hub**. It can't be turned off again. A Developer Edition Dev Hub has a small scratch org allowance per day and at a time; each run's summary shows what is left.
+1. **A Dev Hub.** In a Developer Edition org you keep (your Dev org works; a 30-day trial does not, because its scratch orgs go with it): Setup → **Dev Hub** → **Enable Dev Hub**. It can't be turned off again. On the same page, turn on **Enable Einstein Features**: it accepts Einstein's terms once for every scratch org this Dev Hub creates, which the definition file's Einstein and Agentforce settings need. Leave the page's other switches (source tracking in sandboxes, packaging, language extension packages) off: the install test uses none of them. A Developer Edition Dev Hub has a small scratch org allowance per day and at a time; each run's summary shows what is left.
 2. **The Dev Hub's sign-in for GitHub.** A System Administrator user of the Dev Hub org with an External Client App that has **Enable JWT Bearer Flow** and your certificate, as the deploy user in step 3. If the Dev Hub is your Dev org, the Dev deploy user's consumer key, username and `scripts/server-deploy.key` are all you need.
 3. **The Test AWS account.** A new regular AWS account (for example a member account in AWS Organizations) with MFA on root and an `iot-operator` user with [`scripts/aws-project-policy.json`](../scripts/aws-project-policy.json), as in step 1; or a new AWS project with a spend limit, as in step 2. Sign in to it with its own profile, for example `aws login --profile iot-test`.
 4. **The Test account's role and budget.** Fill in first:

@@ -29,20 +29,31 @@ public with sharing class DataCloudValueController {
         List<Map<String, Object>> query(String sql);
     }
 
-    public class ConnectQuerier implements Querier {
+    /** Thrown by a query in an org that has no Data Cloud. */
+    public class NoDataCloudException extends Exception {}
+
+    /** Stands in for Data Cloud where the org has none: every query says so. */
+    public class NoDataCloudQuerier implements Querier {
         public List<Map<String, Object>> query(String sql) {
-            ConnectApi.CdpQueryInput input = new ConnectApi.CdpQueryInput();
-            input.sql = sql;
-            ConnectApi.CdpQueryOutput output = ConnectApi.CdpQuery.queryAnsiSql(input);
-            if (output == null || output.data == null) return new List<Map<String, Object>>();
-            // Rows are read straight from output.data, a map of column to
-            // value each. Not through JSON: in a real org JSON.serialize of
-            // the output throws "Attempt to de-reference a null object", and
-            // of output.data "Type unsupported in JSON: LinkedTreeMap", so a
-            // round trip answered every query, even COUNT(*), with no rows
-            // (Nov 27, docs/TROUBLESHOOTING.md).
-            return copyRows(output.data);
+            throw new NoDataCloudException('Data Cloud is not turned on in this org, so it has no reading history to query.');
         }
+    }
+
+    /** The class that makes the Data Cloud call. Changed in tests. */
+    @TestVisible
+    private static String connectQuerierClass = 'DataCloudConnectQuerier';
+
+    /**
+     * The querier that asks Data Cloud. The call itself lives in its own
+     * class, DataCloudConnectQuerier, found by name: ConnectApi.CdpQuery does
+     * not compile in an org without Data Cloud (a scratch org, Dec 28), and a
+     * class that names it would take this one, the card and the agent's
+     * history action down with it. Such an org is deployed without that one
+     * class (scripts/deploy-salesforce.sh) and gets NoDataCloudQuerier.
+     */
+    public static Querier connectQuerier() {
+        Type found = Type.forName(connectQuerierClass);
+        return found == null ? (Querier) new NoDataCloudQuerier() : (Querier) found.newInstance();
     }
 
     /**
@@ -50,8 +61,7 @@ public with sharing class DataCloudValueController {
      * time. A row that is not a map is skipped; a value that is not a primitive becomes its text, so no
      * platform map type travels further than this.
      */
-    @TestVisible
-    private static List<Map<String, Object>> copyRows(List<Object> data) {
+    public static List<Map<String, Object>> copyRows(List<Object> data) {
         List<Map<String, Object>> rows = new List<Map<String, Object>>();
         for (Object row : data == null ? new List<Object>() : data) {
             if (row == null || !(row instanceof Map<String, Object>)) continue;
@@ -124,7 +134,7 @@ public with sharing class DataCloudValueController {
     }
 
     @TestVisible
-    private static Querier querier = new ConnectQuerier();
+    private static Querier querier = connectQuerier();
 
     /*
      * Returns { asOf, outOfRange: {rows, error, missing}, silence: {rows,

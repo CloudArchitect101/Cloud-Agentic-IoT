@@ -89,7 +89,7 @@ public with sharing class DeviceHistoryAgentAction {
         + 'Each reading is counted against the alert temperature its device had when it took it.';
 
     @TestVisible
-    private static DataCloudValueController.Querier querier = new DataCloudValueController.ConnectQuerier();
+    private static DataCloudValueController.Querier querier = DataCloudValueController.connectQuerier();
 
     /** Fixed in tests, so the start times in the SQL are known. */
     @TestVisible

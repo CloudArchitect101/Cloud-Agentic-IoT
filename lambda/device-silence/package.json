@@ -1,0 +1,13 @@
+{
+  "name": "device-silence",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Every few minutes, finds the monitored devices that sent no reading for SILENT_DEVICE_MINUTES and has Salesforce open one Case for each (DeviceSilenceService), up to 200 devices per call.",
+  "main": "index.js",
+  "dependencies": {
+    "@aws-sdk/client-cloudwatch": "^3.665.0",
+    "@aws-sdk/client-dynamodb": "^3.665.0",
+    "@aws-sdk/lib-dynamodb": "^3.665.0",
+    "@cloud-agentic-iot/shared": "file:../shared"
+  }
+}

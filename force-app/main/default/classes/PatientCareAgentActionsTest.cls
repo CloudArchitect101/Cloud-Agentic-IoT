@@ -212,4 +212,192 @@ private class PatientCareAgentActionsTest {
             Assert.isNull(c.AssetId, 'Never tied to the wrong device');
         }
     }
+
+    // Idempotency (issue #174): the same escalation sent again, by a retry,
+    // a user confirming twice or a looping model, must change nothing.
+
+    private static List<PatientCareAgentActions.EscalationResult> escalateOne(String device, String reason, String sev) {
+        return PatientCareAgentActions.escalate(new List<PatientCareAgentActions.EscalationRequest>{
+            req(device, reason, sev)
+        });
+    }
+
+    @IsTest
+    static void aRepeatedEscalationChangesNothing() {
+        settings();
+        device('PatientExternalESP32');
+        PatientCareAgentActions.EscalationResult first =
+            escalateOne('PatientExternalESP32', 'Temperature at 41 C', 'HIGH')[0];
+        Case before = [SELECT Id, CaseNumber, Priority, Description, OwnerId, SystemModstamp FROM Case];
+
+        Test.startTest();
+        PatientCareAgentActions.EscalationResult again =
+            escalateOne('PatientExternalESP32', 'Temperature at 41 C', 'HIGH')[0];
+        Test.stopTest();
+
+        Assert.isTrue(first.success && first.alreadyOpen == false, first.message);
+        Assert.areEqual(1, [SELECT COUNT() FROM CaseComment], 'The first escalation leaves its receipt');
+        Assert.isTrue(again.success, again.message);
+        Assert.isTrue(again.alreadyOpen, 'The repeat is answered from the open Case');
+        Assert.areEqual(first.caseNumber, again.caseNumber, 'The agent reports the same Case number');
+        Assert.isTrue(again.message.contains('already open'), again.message);
+        Assert.areEqual(1, [SELECT COUNT() FROM Case], 'The repeat opens no second Case');
+        Case after = [SELECT Id, CaseNumber, Priority, Description, OwnerId, SystemModstamp FROM Case];
+        Assert.areEqual(before, after, 'The repeat does not touch the open Case either');
+    }
+
+    @IsTest
+    static void aRetryWithOnlyCaseOrSpacingChangedIsTheSameIntent() {
+        settings();
+        device('PatientExternalESP32');
+        escalateOne('PatientExternalESP32', 'Temperature at 41 C', 'HIGH');
+
+        Test.startTest();
+        PatientCareAgentActions.EscalationResult again =
+            escalateOne(' PatientExternalESP32 ', '  temperature   at 41 c ', 'high')[0];
+        Test.stopTest();
+
+        Assert.isTrue(again.alreadyOpen && again.updated == false, again.message);
+        Assert.areEqual(1, [SELECT COUNT() FROM CaseComment], 'Still one receipt');
+    }
+
+    @IsTest
+    static void aChangedReasonOrSeverityIsANewIntentAddedToTheOpenCase() {
+        settings();
+        device('PatientExternalESP32');
+        escalateOne('PatientExternalESP32', 'Temperature at 41 C', 'MEDIUM');
+
+        Test.startTest();
+        PatientCareAgentActions.EscalationResult changed =
+            escalateOne('PatientExternalESP32', 'Still rising, 42 C', 'HIGH')[0];
+        PatientCareAgentActions.EscalationResult changedAgain =
+            escalateOne('PatientExternalESP32', 'Still rising, 42 C', 'HIGH')[0];
+        Test.stopTest();
+
+        Assert.isTrue(changed.alreadyOpen && changed.updated, changed.message);
+        Assert.isTrue(changed.message.contains('raised to High'), changed.message);
+        Assert.isTrue(changedAgain.alreadyOpen && changedAgain.updated == false,
+            'A retry of the changed escalation changes nothing either: ' + changedAgain.message);
+        Assert.areEqual(1, [SELECT COUNT() FROM Case], 'Still one Case per device');
+        Assert.areEqual('High', [SELECT Priority FROM Case].Priority, 'The higher severity raises the open Case');
+        List<CaseComment> receipts = [SELECT CommentBody FROM CaseComment ORDER BY CreatedDate, Id];
+        Assert.areEqual(2, receipts.size(), 'One receipt per confirmed intent');
+        Assert.isTrue(receipts[1].CommentBody.contains('Still rising, 42 C'), receipts[1].CommentBody);
+    }
+
+    @IsTest
+    static void aLowerSeverityNeverLowersTheOpenCase() {
+        settings();
+        device('PatientExternalESP32');
+        escalateOne('PatientExternalESP32', 'Temperature at 41 C', 'HIGH');
+
+        Test.startTest();
+        PatientCareAgentActions.EscalationResult lower =
+            escalateOne('PatientExternalESP32', 'Cooling down, 38 C', 'LOW')[0];
+        Test.stopTest();
+
+        Assert.isTrue(lower.updated, lower.message);
+        Assert.areEqual('High', [SELECT Priority FROM Case].Priority, 'Only the nurse lowers a priority');
+    }
+
+    @IsTest
+    static void anEscalationFromBeforeReceiptsIsMatchedOnItsOwnFields() {
+        settings();
+        Asset monitored = device('PatientExternalESP32');
+        insert new Case(Subject = 'Device escalation: PatientExternalESP32', Description = 'Temperature at 41 C',
+            Priority = 'High', Origin = 'Agentforce', AssetId = monitored.Id);
+
+        Test.startTest();
+        PatientCareAgentActions.EscalationResult again =
+            escalateOne('PatientExternalESP32', 'Temperature at 41 C', 'HIGH')[0];
+        Test.stopTest();
+
+        Assert.isTrue(again.alreadyOpen && again.updated == false, again.message);
+        Assert.areEqual(0, [SELECT COUNT() FROM CaseComment], 'Nothing added');
+    }
+
+    @IsTest
+    static void aRepeatInsideOneBatchOpensOneCase() {
+        settings();
+        device('PatientExternalESP32');
+
+        Test.startTest();
+        List<PatientCareAgentActions.EscalationResult> results =
+            PatientCareAgentActions.escalate(new List<PatientCareAgentActions.EscalationRequest>{
+                req('PatientExternalESP32', 'Temperature at 41 C', 'HIGH'),
+                req('PatientExternalESP32', 'Temperature at 41 C', 'HIGH'),
+                req('OtherDevice', 'Temperature at 41 C', 'HIGH')
+            });
+        Test.stopTest();
+
+        Assert.areEqual(2, [SELECT COUNT() FROM Case], 'One Case per device in the batch');
+        Assert.isFalse(results[0].alreadyOpen, results[0].message);
+        Assert.isTrue(results[1].success && results[1].alreadyOpen && results[1].updated == false, results[1].message);
+        Assert.areEqual(results[0].caseNumber, results[1].caseNumber, 'Both point to the one Case');
+        Assert.isFalse(results[2].alreadyOpen, 'Another device gets its own Case');
+    }
+
+    @IsTest
+    static void changedDetailsInsideOneBatchGoOnTheOneNewCase() {
+        settings();
+        device('PatientExternalESP32');
+
+        Test.startTest();
+        List<PatientCareAgentActions.EscalationResult> results =
+            PatientCareAgentActions.escalate(new List<PatientCareAgentActions.EscalationRequest>{
+                req('PatientExternalESP32', 'Temperature at 41 C', 'MEDIUM'),
+                req('PatientExternalESP32', 'Now 43 C', 'HIGH')
+            });
+        Test.stopTest();
+
+        Assert.areEqual(1, [SELECT COUNT() FROM Case], 'One Case');
+        Assert.isTrue(results[1].alreadyOpen && results[1].updated, results[1].message);
+        Assert.areEqual(results[0].caseNumber, results[1].caseNumber, 'Same Case');
+        Assert.areEqual(2, [SELECT COUNT() FROM CaseComment], 'Both confirmed details are on it');
+        Assert.areEqual('High', [SELECT Priority FROM Case].Priority, 'Raised by the second');
+    }
+
+    @IsTest
+    static void aDeviceWithNoAssetIsKeyedByItsSerialNumber() {
+        settings();
+        escalateOne('Nobody', 'Temperature at 41 C', 'HIGH');
+
+        Test.startTest();
+        PatientCareAgentActions.EscalationResult again = escalateOne('Nobody', 'Temperature at 41 C', 'HIGH')[0];
+        Test.stopTest();
+
+        Assert.isTrue(again.alreadyOpen, 'An unlinked escalation is a receipt too');
+        Assert.areEqual(1, [SELECT COUNT() FROM Case], 'No second Case');
+    }
+
+    @IsTest
+    static void aClosedEscalationLetsTheNextOneThrough() {
+        settings();
+        device('PatientExternalESP32');
+        escalateOne('PatientExternalESP32', 'Temperature at 41 C', 'HIGH');
+        update new Case(Id = [SELECT Id FROM Case].Id, Status = 'Closed');
+
+        Test.startTest();
+        PatientCareAgentActions.EscalationResult next =
+            escalateOne('PatientExternalESP32', 'Temperature at 41 C again', 'HIGH')[0];
+        Test.stopTest();
+
+        Assert.isTrue(next.success && next.alreadyOpen == false, next.message);
+        Assert.areEqual(2, [SELECT COUNT() FROM Case], 'A new episode after the nurse closed the last one');
+    }
+
+    @IsTest
+    static void anOpenCaseFromAnotherOriginDoesNotBlockTheEscalation() {
+        settings();
+        Asset monitored = device('PatientExternalESP32');
+        insert new Case(Subject = 'Temperature alert', Origin = 'Room Temperature Rule', AssetId = monitored.Id);
+
+        Test.startTest();
+        PatientCareAgentActions.EscalationResult res =
+            escalateOne('PatientExternalESP32', 'Temperature at 41 C', 'HIGH')[0];
+        Test.stopTest();
+
+        Assert.isFalse(res.alreadyOpen, 'Only an open agent escalation is the same intent');
+        Assert.areEqual(2, [SELECT COUNT() FROM Case], 'The escalation is still created');
+    }
 }

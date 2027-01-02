@@ -152,6 +152,10 @@ FAKE_AWS = textwrap.dedent(r'''
         if 'bedrock_auth' not in state:
             fail('fake aws: no Bedrock answer prepared', 2)
         print(state['bedrock_auth'])
+    elif call == 'budgets describe-budget':
+        if one('budget-name') not in state.get('budgets', []):
+            fail('An error occurred (NotFoundException) when calling the DescribeBudget operation')
+        print(json.dumps({'Budget': {'BudgetName': one('budget-name')}}))
     elif call == 'logs create-log-group':
         groups = state.setdefault('log_groups', [])
         if one('log-group-name') in groups:
@@ -216,6 +220,15 @@ FAKE_SF = textwrap.dedent(r'''
     elif args[:2] == ['data', 'query']:
         size = 1 if os.path.exists(os.path.join(state_dir, 'callers-exist')) else 0
         print(json.dumps({'status': 0, 'result': {'totalSize': size, 'records': []}}))
+    elif args[:2] == ['apex', 'run'] and '--file' not in args:
+        # The Data Cloud probe: one line of Apex on stdin.
+        if os.path.exists(os.path.join(state_dir, 'no-data-cloud')):
+            # The CLI's real answer on a scratch org, Dec 28.
+            assert 'ConnectApi.CdpQuery.queryAnsiSql' in sys.stdin.read()
+            print(json.dumps({'status': 1, 'name': 'executeCompileFailure', 'message':
+                              'Compilation failed at Line 1 column 31 with the error:\n\nType is not visible: ConnectApi.CdpQuery'}))
+            sys.exit(1)
+        print(json.dumps({'status': 0, 'result': {'success': True, 'compiled': True, 'compileProblem': ''}}))
     elif args[:2] == ['apex', 'run']:
         with open(args[args.index('--file') + 1]) as f, open(os.path.join(state_dir, 'apex.txt'), 'w') as out:
             out.write(f.read())
@@ -230,6 +243,8 @@ FAKE_SF = textwrap.dedent(r'''
             if sets:
                 f.write('    <types>\n' + ''.join(f'        <members>{n}</members>\n' for n in sets)
                         + '        <name>PermissionSet</name>\n    </types>\n')
+            f.write('    <types>\n        <members>DataCloudConnectQuerier</members>\n        <members>DeviceApi</members>\n'
+                    '        <name>ApexClass</name>\n    </types>\n')
             f.write('</Package>\n')
     else:
         sys.stderr.write('fake sf: no answer prepared for: ' + ' '.join(args) + '\n')
@@ -507,6 +522,27 @@ class DeploySalesforceGuards(SetupFixture):
         self.assertNotIn('<members>Patient_Care_Agent</members>', manifest)
         self.assertIn('scripts/publish-agent.sh Dev Patient_Care_Agent', out)
 
+    def test_an_org_without_the_agent_deploys_first_and_leaves_the_tests_to_the_publish(self):
+        # Dec 28, scratch org: 38 of 343 tests failed in the validation, each assigning Patient_Care_Agent,
+        # the set this deploy holds back.
+        self.with_agent_set()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', '--with-tests', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertIn('Apex tests run after the agent is published', out)
+        self.assertNotIn('Skipping Apex tests (laptop deploy', out)
+        kinds = [d[2] for d in self.deploys()]
+        self.assertNotIn('validate', kinds)
+        self.assertNotIn('quick', kinds)
+        start = [d for d in self.deploys() if d[2] == 'start' and '--manifest' in d][0]
+        self.assertEqual(start[start.index('--test-level') + 1], 'NoTestRun')
+
+    def test_with_the_agent_there_the_tests_run_in_the_deploy_as_before(self):
+        self.with_agent_set()
+        open(os.path.join(self.state_dir, 'agent-exists'), 'w').close()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', '--with-tests', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertEqual([d[2] for d in self.deploys() if '--metadata-dir' not in d], ['validate', 'resume', 'quick'])
+
     def test_once_the_agent_exists_its_permission_set_deploys_as_usual(self):
         self.with_agent_set()
         open(os.path.join(self.state_dir, 'agent-exists'), 'w').close()
@@ -518,7 +554,23 @@ class DeploySalesforceGuards(SetupFixture):
     def test_without_the_aws_callers_set_no_portal_user_is_touched(self):
         code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
         self.assertEqual(code, 0, out)
-        self.assertNotIn(['apex', 'run'], [args[:2] for args in self.lines('sf.jsonl')])
+        self.assertFalse([args for args in self.lines('sf.jsonl') if args[:2] == ['apex', 'run'] and '--file' in args])
+
+    def test_an_org_without_data_cloud_is_deployed_without_the_one_class_that_needs_it(self):
+        # Dec 28, scratch org: "Type is not visible: ConnectApi.CdpQuery" failed 7 components.
+        open(os.path.join(self.state_dir, 'no-data-cloud'), 'w').close()
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        manifest = self.deployed_manifest()
+        self.assertNotIn('DataCloudConnectQuerier', manifest)
+        self.assertIn('<members>DeviceApi</members>', manifest)
+        self.assertIn('has no Data Cloud', out)
+
+    def test_an_org_with_data_cloud_keeps_the_class(self):
+        code, out = self.run_script('deploy-salesforce.sh', 'Dev', SF_TARGET_ORG='test-org')
+        self.assertEqual(code, 0, out)
+        self.assertIn('<members>DataCloudConnectQuerier</members>', self.deployed_manifest())
+        self.assertNotIn('has no Data Cloud', out)
 
     def test_an_org_paired_with_another_account_is_refused_before_anything_deploys(self):
         self.param(f'{SF}/org-id', OTHER_ORG_ID)
@@ -678,9 +730,11 @@ class DeployAws(SetupFixture):
         stacks = [c['options']['stack-name'][0] for c in self.calls('cloudformation deploy')]
         self.assertEqual(stacks[0], 'cloud-agentic-iot-alarms-Dev')
         self.assertIn('AlarmEmail=oncall@example.com', self.overrides('cloud-agentic-iot-alarms-Dev'))
-        for stack in ('cloud-agentic-iot-patient-vitals-Dev', 'cloud-agentic-iot-streaming-Dev'):
+        for stack in ('cloud-agentic-iot-patient-vitals-Dev', 'cloud-agentic-iot-streaming-Dev',
+                      'cloud-agentic-iot-queue-relay-Dev'):
             self.assertIn(f'AlarmTopicArn={TOPIC}', self.overrides(stack), stack)
-        self.assertNotIn(f'AlarmTopicArn={TOPIC}', self.overrides('cloud-agentic-iot-queue-relay-Dev'))
+        # A stack that declares no AlarmTopicArn is not given one.
+        self.assertNotIn(f'AlarmTopicArn={TOPIC}', self.overrides('cloud-agentic-iot-ota-Dev'))
 
     def test_the_ota_saga_gets_the_firmware_bucket_and_signing_role_of_the_ota_stack(self):
         code, out = self.run_script('deploy-aws.sh', 'Dev')
@@ -931,6 +985,21 @@ class BootstrapAws(SetupFixture):
         code, out = self.run_script('bootstrap-aws.sh', 'Dev', EXISTING_OIDC_PROVIDER_ARN=provider)
         self.assertEqual(code, 0, out)
         self.assertIn(f'ExistingProviderArn={provider}', self.overrides())
+
+    def test_a_placeholder_budget_email_is_refused_before_the_stack_deploys(self):
+        for email in ('<your email>', 'you', 'you@example', 'a b@example.com'):
+            code, out = self.run_script('bootstrap-aws.sh', 'Dev', BUDGET_USD='20', BUDGET_EMAIL=email)
+            self.assertNotEqual(code, 0, email)
+            self.assertIn('BUDGET_EMAIL must be your email address', out)
+        self.assertEqual(self.calls('cloudformation deploy'), [])
+
+    def test_a_budget_the_install_already_made_is_left_alone(self):
+        self.state['budgets'] = ['cloud-agentic-iot-monthly']
+        self.state['outputs'] = {self.STACK: {'DeployRoleArn': f'arn:aws:iam::{ACCOUNT}:role/github-actions-deploy'}}
+        code, out = self.run_script('bootstrap-aws.sh', 'Dev', BUDGET_USD='20', BUDGET_EMAIL='me@example.com')
+        self.assertEqual(code, 0, out)
+        self.assertIn('already has the budget cloud-agentic-iot-monthly', out)
+        self.assertFalse([o for o in self.overrides() if o.startswith('MonthlyBudgetUsd=')])
 
     def test_the_wrong_account_is_refused_before_the_stack_deploys(self):
         self.param(LABEL, 'Prod')

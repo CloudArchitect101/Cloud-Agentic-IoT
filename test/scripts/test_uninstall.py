@@ -136,7 +136,7 @@ FAKE_AWS = textwrap.dedent(r'''
 
 FAKE_SF = textwrap.dedent(r'''
     #!/usr/bin/env python3
-    import json, os, sys
+    import json, os, re, sys
     d = os.environ['FAKE_STATE']
     path = os.path.join(d, 'sf.json')
     s = json.load(open(path))
@@ -184,10 +184,27 @@ FAKE_SF = textwrap.dedent(r'''
         out({'status': 0, 'result': {'details': {'componentFailures': []}}})
     if a[:3] == ['project', 'deploy', 'start']:
         destructive = open(opt('--post-destructive-changes')).read()
-        open(os.path.join(d, 'destructive.log'), 'a').write(destructive + '\n=====\n')
+        # One deploy per metadata type; the pass is in the manifest's path.
+        n = int(re.search(r'/pass(\d+)/', opt('--manifest')).group(1))
+        open(os.path.join(d, 'destructive.log'), 'a').write('PASS %d\n' % n + destructive + '\n=====\n')
         passes = s['deploy_failures']
-        fails = passes.pop(0) if passes else []
-        save()
+        # The last entry stands for every later pass too.
+        fails = passes[min(n, len(passes)) - 1] if passes else []
+        if fails == 'silent':
+            print(json.dumps({'status': 1, 'result': {'success': False, 'errorStatusCode': 'UNKNOWN_EXCEPTION', 'details': {}}})); sys.exit(1)
+        if isinstance(fails, dict):
+            # One member Salesforce chokes on: any deploy naming it fails whole, blaming nobody.
+            if '<members>%s</members>' % fails['fault'] in destructive:
+                print(json.dumps({'status': 1, 'result': {'status': 'Failed', 'errorMessage': 'UNKNOWN_EXCEPTION: system.security.NoDataFoundException',
+                                                          'details': {}}})); sys.exit(1)
+            fails = []
+        if fails == 'rolled back':
+            # The real answer of Dec 28: components listed as deleted, a few
+            # failures, and the whole deploy Failed with an error of its own.
+            print(json.dumps({'status': 1, 'result': {'status': 'Failed', 'success': False, 'numberComponentsDeployed': 319,
+                'errorMessage': 'UNKNOWN_EXCEPTION: An unexpected error occurred.',
+                'details': {'componentSuccesses': [{'componentType': 'ApexClass', 'fullName': 'DeviceApi', 'deleted': True}],
+                            'componentFailures': [{'componentType': 'Bot', 'fullName': 'Patient_Care_Agent', 'problem': 'setup object in use'}]}}})); sys.exit(1)
         if fails == 'refused':
             print(json.dumps({'status': 1, 'name': 'DeployFailed', 'message': 'rollbackOnError must be true'})); sys.exit(1)
         print(json.dumps({'status': 1 if fails else 0, 'result': {'details': {'componentFailures': fails}}}))
@@ -411,7 +428,7 @@ class UninstallSalesforceTest(UninstallBase):
 
     def test_a_query_the_org_refuses_stops_the_plan(self):
         state = sf_state()
-        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'"]
+        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal','Silent Device Rule') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'"]
         self.write('sf.json', state)
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
         self.assertNotEqual(code, 0)
@@ -423,7 +440,7 @@ class UninstallSalesforceTest(UninstallBase):
         # refuses any query that names it (second real run, Dec 3).
         state = sf_state()
         state['record_types'] = False
-        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'",
+        state['refuse'] = ["SELECT Id FROM Case WHERE Origin IN ('Agentforce','Room Temperature Rule','Vital Alert','Patient Portal','Silent Device Rule') OR Asset.RecordType.DeveloperName IN ('Internal_Device','Patient_Device') OR Owner.Name = 'Care Team Queue'",
                            "SELECT Id FROM Asset WHERE RecordType.DeveloperName IN ('Internal_Device','Patient_Device')"]
         self.write('sf.json', state)
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
@@ -447,8 +464,16 @@ class UninstallSalesforceTest(UninstallBase):
         self.assertEqual(s['apex'], 5)
         with open(os.path.join(self.tmp, 'destructive.log')) as f:
             destructive = f.read().split('=====')
-        first, second = destructive[0], destructive[1]
-        self.assertIn('<members>Patient_Vitals__c</members>', first)
+        first = ''.join(x for x in destructive if x.lstrip().startswith('PASS 1\n'))
+        second = ''.join(x for x in destructive if x.lstrip().startswith('PASS 2\n'))
+        self.assertGreater(first.count('PASS 1'), 5, 'one delete deploy per metadata type')
+        # Fields and objects go after everything else has stopped deleting:
+        # a field deploy that fails on a class still there upset every later
+        # field and object delete of the run (first GitHub run, Dec 29).
+        self.assertNotIn('<members>Patient_Vitals__c</members>', first + second)
+        everything = ''.join(destructive)
+        self.assertIn('<members>Patient_Vitals__c</members>', everything)
+        self.assertLess(everything.rindex('<name>ApexClass</name>'), everything.index('<name>CustomObject</name>'))
         self.assertNotIn('<members>Asset</members>', first, 'a standard object is never deleted')
         self.assertNotIn('CaseOrigin', first)
         self.assertIn('<members>Patient_Care_Agent</members>', first)
@@ -460,6 +485,11 @@ class UninstallSalesforceTest(UninstallBase):
         calls = self.calls()
         self.assertLess(calls.index("FROM Case WHERE"), calls.index('IsPortalEnabled = false'))
         self.assertLess(calls.index('IsPortalEnabled = false'), calls.index('for (List<Account>'))
+        # A deactivated portal login keeps its nickname unless renamed (Dec 28).
+        self.assertIn('u.CommunityNickname = ', calls)
+        self.assertIn("IsActive = false AND CommunityNickname = 'monitored-person-", calls)
+        # Deleted objects and fields must not wait in the org's recycle bin (Dec 28).
+        self.assertIn('--purge-on-delete', calls)
         self.assertLess(calls.index('deploy start'), calls.rindex("Username LIKE 'portal-agent."))
         # The Apex goes in a file, so its answer is read (stdin made the CLI
         # prompt first and every step read as "no answer", Dec 3).
@@ -523,6 +553,56 @@ class UninstallSalesforceTest(UninstallBase):
         code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
         self.assertNotEqual(code, 0)
         self.assertIn('rollbackOnError must be true', out)
+
+    def test_a_refusal_without_a_reason_shows_what_salesforce_answered(self):
+        state = sf_state()
+        state['deploy_failures'] = ['silent']
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertNotEqual(code, 0)
+        self.assertIn('UNKNOWN_EXCEPTION', out)
+        self.assertIn("Salesforce's answer to the delete deploy", out)
+
+
+    def test_a_delete_deploy_that_failed_whole_deleted_nothing(self):
+        # Scratch org, Dec 28: the uninstall printed "330 deleted" and almost
+        # everything was still in the org.
+        state = sf_state()
+        state['deploy_failures'] = ['rolled back']
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertNotEqual(code, 0)
+        self.assertIn('pass 1: 0 deleted', out)
+        self.assertIn('failed as a whole, so nothing in it was deleted: UNKNOWN_EXCEPTION', out)
+        self.assertIn("Salesforce's answer to the delete deploy", out)
+        self.assertIn('partly uninstalled', out)
+
+    def test_one_member_salesforce_chokes_on_is_named_and_the_rest_still_goes(self):
+        # Scratch org, Dec 28: 28 fields failed together on a fault of one.
+        state = sf_state()
+        fault = {'fault': 'Cloud_Agentic_IoT_Integration_oauth'}
+        state['deploy_failures'] = [fault, fault]
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertNotEqual(code, 0)
+        self.assertIn('partly uninstalled: the 1 component(s)', out)
+        self.assertIn('ExtlClntAppOauthSettings Cloud_Agentic_IoT_Integration_oauth: the delete deploy failed as a whole', out)
+
+    def test_an_org_the_install_never_reached_is_done_not_refused(self):
+        # Install test, Dec 27: the install stopped early, every component was
+        # "not found", the CLI exited 1, and the uninstall called that a refusal.
+        state = sf_state()
+        state['deploy_failures'] = [[{'componentType': 'CustomObject', 'fullName': 'Patient_Vitals__c',
+                                      'problem': 'No CustomObject named: Patient_Vitals__c found'},
+                                     {'componentType': 'ApexClass', 'fullName': 'DeviceApi',
+                                      'problem': 'No ApexClass named: DeviceApi found'},
+                                     # Dec 28: some come without a component type.
+                                     {'componentType': '', 'fullName': 'destructiveChangesPost.xml',
+                                      'problem': 'No Bot named: Patient_Care_Agent found'}]]
+        self.write('sf.json', state)
+        code, out = self.run_script('uninstall-salesforce.sh', 'Dev', '--yes')
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('refused', out)
 
 
 class UninstallBothTest(UninstallBase):

@@ -92,11 +92,25 @@ fi
 
 if [ -n "${BUDGET_USD:-}" ] && [ "${BUDGET_USD}" != "0" ]; then
   case "$BUDGET_USD" in *[!0-9.]*|'') die "BUDGET_USD must be a number of US dollars, not '$BUDGET_USD'." ;; esac
-  overrides+=("MonthlyBudgetUsd=$BUDGET_USD")
+  # scripts/install.sh makes the same budget (scripts/create-spend-budget.sh)
+  # in an account it installs into first. A second one by that name fails the
+  # stack's first create, so an existing budget is left alone and keeps watching.
+  if [ "$stack_exists" = false ] && aws budgets describe-budget --account-id "$AWS_ACCOUNT_ID" \
+       --budget-name cloud-agentic-iot-monthly --region us-east-1 > /dev/null 2>&1; then
+    warn "This account already has the budget cloud-agentic-iot-monthly (the install made it), so the bootstrap makes none and leaves that one as it is."
+  else
+    overrides+=("MonthlyBudgetUsd=$BUDGET_USD")
+  fi
 elif [ "$stack_exists" = false ]; then
   warn "BUDGET_USD is not set, so no budget is created. The Home page shows no spend until the budget cloud-agentic-iot-monthly exists."
 fi
-[ -z "${BUDGET_EMAIL:-}" ] || overrides+=("BudgetEmail=$BUDGET_EMAIL")
+if [ -n "${BUDGET_EMAIL:-}" ]; then
+  # AWS Budgets refuses a malformed address only halfway through the stack's
+  # first create, which then rolls back and has to be deleted by hand.
+  [[ "$BUDGET_EMAIL" =~ ^[^[:space:]\<\>@]+@[^[:space:]\<\>@]+\.[^[:space:]\<\>@]+$ ]] \
+    || die "BUDGET_EMAIL must be your email address, not '$BUDGET_EMAIL'. Example: BUDGET_EMAIL='you@example.com'"
+  overrides+=("BudgetEmail=$BUDGET_EMAIL")
+fi
 
 step "Deploy $TEMPLATE as $STACK"
 aws cloudformation deploy \
@@ -125,6 +139,11 @@ if [ -t 0 ] && command -v gh > /dev/null 2>&1; then
   if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
     printf '%s' "$role" | gh secret set AWS_ROLE_ARN --env "$ENV"
     echo "  AWS_ROLE_ARN set."
+  else
+    # Said out loud: an answer that went astray (a pasted line read as the
+    # answer) otherwise leaves the secret empty without a word, and the next
+    # Deploy run fails at "Could not load credentials from any providers".
+    echo "  Not stored. scripts/setup-github-secrets.sh sets it, or: printf '%s' '$role' | gh secret set AWS_ROLE_ARN --env $ENV"
   fi
 else
   echo "Store it as the $ENV environment's AWS_ROLE_ARN secret: printf '%s' '<the ARN>' | gh secret set AWS_ROLE_ARN --env $ENV"

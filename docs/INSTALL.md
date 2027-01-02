@@ -760,8 +760,39 @@ Two environments, Dev and Prod, each with its own branch, GitHub Environment, re
 
 7. **Branch rules.** Settings → **Branches** → add a rule for `Dev` and one for `Prod`: require a pull request, and require the checks to pass (Lambda tests, CloudFormation templates, Shell scripts, Salesforce metadata, Firmware, Patient portal (React)).
 
+8. <a id="install-test"></a>**Install test.** A run that installs everything into a new scratch org and a Test AWS account, removes it all again, and checks nothing is left, so a change to the install is proven before you merge it ([how it works](INSTALL-GUIDE.md#install-test)).
+   1. **Dev Hub.** In the Dev org (`iot-dev-admin`): Setup → **Dev Hub** → **Enable Dev Hub**, then on the same page **Enable Einstein Features**.
+   2. **The Test AWS account.** Create one more regular AWS account, used only for this test, the same way as in 1, with its own `iot-operator` user and access key.
+   3. **Its deploy role, budget and GitHub secrets.**
+
+      **Fill in first:**
+      - `aws configure` asks for the Test account's `iot-operator` access key ID and secret. Type them at its prompts, Region `ca-central-1`, output `json`.
+      - `BUDGET_USD='10'`: the monthly amount to watch, in US dollars. Example: `BUDGET_USD='20'`.
+      - `BUDGET_EMAIL='<your email>'`: where the budget alerts go. Example: `BUDGET_EMAIL='you@example.com'`.
+      - The secrets script asks for the Dev Hub's sign-in: the Dev deploy user's Consumer Key and username (from 3), and the key file `scripts/server-deploy.key`.
+
+      **Paste into your terminal.** Once.
+
+      ```bash
+      BUDGET_USD='10'
+      BUDGET_EMAIL='<your email>'
+      aws configure --profile iot-test
+      export AWS_PROFILE=iot-test
+      BUDGET_USD="$BUDGET_USD" BUDGET_EMAIL="$BUDGET_EMAIL" scripts/bootstrap-aws.sh Test
+      ```
+
+      It asks whether to store the role as the Test environment's `AWS_ROLE_ARN`: type `y`.
+
+      **Paste into your terminal.** Once, after the block above. Choose `Test`, and type each value it asks for.
+
+      ```bash
+      ./scripts/setup-github-secrets.sh
+      ```
+
+   4. **First run.** Actions → **Install test** → **Run workflow** → branch `Dev`. Before you merge a pull request that changes the install, run it again.
+
 > [!TIP]
-> **Check before you go on.** GitHub → Settings → **Environments** lists `Dev` and `Prod`, `gh variable list` shows `AUTO_DEPLOY` as `Dev Prod`, and Actions → **Deploy** has a green run on `Dev` and on `Prod`. A pull request from `Dev` into `Prod` waits for your approval before it deploys.
+> **Check before you go on.** GitHub → Settings → **Environments** lists `Dev` and `Prod`, `gh variable list` shows `AUTO_DEPLOY` as `Dev Prod`, and Actions → **Deploy** has a green run on `Dev` and on `Prod`. A pull request from `Dev` into `Prod` waits for your approval before it deploys. Actions → **Install test** has a green run on `Dev`, and the Test account's **CloudFormation** page lists only `cloud-agentic-iot-bootstrap-Test`.
 
 **Installed. Now test what you built:**
 

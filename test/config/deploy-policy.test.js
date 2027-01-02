@@ -125,6 +125,17 @@ test("iot-operator may do everything the deploy role may, and deploy the bootstr
   assert.ok(passRole.Condition && passRole.Condition.StringEquals, 'iot-operator may pass a role to any service');
 });
 
+test('iot-operator may run every AWS call the AWS uninstall makes, except removing the install\'s IAM users', () => {
+  // The install's two IAM users are made, and so removed, by an identity
+  // that may manage users (NoBillingNoUsers denies it to iot-operator and
+  // the deploy role alike: scripts/create-salesforce-caller.sh).
+  const operator = actions(operatorPolicy());
+  const calls = [...cliCalls('scripts/uninstall-aws.sh')].filter((call) => !call.startsWith('iam '));
+  assert.ok(calls.length > 20, `found only ${calls.length} calls; the scan is reading nothing`);
+  const missing = calls.map(actionFor).filter((action) => !allows(operator, action));
+  assert.deepEqual(missing, [], 'Add these to scripts/aws-project-policy.json');
+});
+
 test('the deploy role trusts this repository\'s GitHub Environment, in both subject forms, and nothing else', () => {
   const text = source(BOOTSTRAP).split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
   assert.match(text, /token\.actions\.githubusercontent\.com:aud: sts\.amazonaws\.com/);

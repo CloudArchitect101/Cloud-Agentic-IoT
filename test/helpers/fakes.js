@@ -88,11 +88,14 @@ function fakeAwsSdk(clientName, commandNames, respond = () => ({})) {
  * A fake DynamoDB table behind the document client (@aws-sdk/lib-dynamodb),
  * holding `items` and enforcing what the real service would reject: more than
  * 100 keys in a BatchGetItem or 25 items in a BatchWriteItem, the same key
- * twice in one request, an UpdateItem whose ConditionExpression fails, and
+ * twice in one request, an UpdateItem (SET, then optionally REMOVE) whose
+ * ConditionExpression fails, and
  * an UpdateItem that uses a placeholder with no (or an undefined) value.
  * GetItem and Query read the same items; a Query returns them in sort key
  * order, reversed by ScanIndexForward false, and stops at Limit. A Scan
- * takes only "SK = :placeholder" as its FilterExpression, keeps only the
+ * takes a FilterExpression of clauses joined by AND that conditionHolds
+ * can read, takes Segment and TotalSegments and an IndexName from
+ * options.indexes (a sparse index: only items with its key), keeps only the
  * ProjectionExpression's attributes, and returns options.scanPageSize items
  * read per page (filtered after reading, as DynamoDB does), with a
  * LastEvaluatedKey while more remain.
@@ -105,7 +108,7 @@ function fakeAwsSdk(clientName, commandNames, respond = () => ({})) {
  * unreachable.
  */
 function fakeDynamoDb(items = [], {
-  unprocessed = () => [], beforeUpdate = () => {}, fail = () => {}, scanPageSize = Infinity,
+  unprocessed = () => [], beforeUpdate = () => {}, fail = () => {}, scanPageSize = Infinity, indexes = {},
 } = {}) {
   const keyOf = (item) => `${item.PK}|${item.SK}`;
   const table = new Map(items.map((item) => [keyOf(item), structuredClone(item)]));
@@ -158,9 +161,14 @@ function fakeDynamoDb(items = [], {
         throw awsError('ConditionalCheckFailedException', 'The conditional request failed');
       }
       const next = { ...(current || input.Key) };
-      for (const assignment of input.UpdateExpression.replace(/^SET\s+/, '').split(',')) {
+      const [, sets = '', removes = ''] = input.UpdateExpression.match(/^SET\s+(.+?)(?:\s+REMOVE\s+(.+))?$/)
+        || input.UpdateExpression.match(/^()REMOVE\s+(.+)$/) || [];
+      for (const assignment of sets.split(',').filter((part) => part.trim())) {
         const [attribute, placeholder] = assignment.split('=').map((part) => part.trim());
         next[attribute] = values[placeholder];
+      }
+      for (const attribute of removes.split(',').map((part) => part.trim()).filter(Boolean)) {
+        delete next[attribute];
       }
       table.set(keyOf(input.Key), next);
       return {};
@@ -185,18 +193,25 @@ function fakeDynamoDb(items = [], {
       };
     }
     if (command === 'ScanCommand') {
-      const ordered = [...table.values()].sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
+      // A sparse index (options.indexes: name -> its partition key) holds
+      // only the items that have that attribute. A parallel scan's segment
+      // holds every TotalSegments-th item.
+      if (input.IndexName !== undefined && !Object.hasOwn(indexes, input.IndexName)) {
+        throw awsError('ValidationException', `The table does not have the specified index: ${input.IndexName}`);
+      }
+      const indexKey = input.IndexName === undefined ? null : indexes[input.IndexName];
+      const ordered = [...table.values()].filter((item) => indexKey === null || item[indexKey] !== undefined)
+        .sort((a, b) => keyOf(a).localeCompare(keyOf(b)))
+        .filter((item, n) => input.TotalSegments === undefined || n % input.TotalSegments === input.Segment);
       const from = input.ExclusiveStartKey ? ordered.findIndex((item) => keyOf(item) === keyOf(input.ExclusiveStartKey)) + 1 : 0;
       const read = ordered.slice(from, from + scanPageSize);
       let found = read;
       if (input.FilterExpression !== undefined) {
-        const match = String(input.FilterExpression).match(/^SK\s*=\s*(:\w+)$/);
-        if (!match) throw new Error(`fakeDynamoDb cannot evaluate the filter "${input.FilterExpression}"`);
         const values = input.ExpressionAttributeValues || {};
-        if (!Object.hasOwn(values, match[1])) {
-          throw awsError('ValidationException', `An expression attribute value used in expression is not defined; attribute value: ${match[1]}`);
-        }
-        found = read.filter((item) => item.SK === values[match[1]]);
+        assertValuesDefined(values, input.FilterExpression);
+        // Clauses joined by AND, each one conditionHolds can read.
+        const clauses = String(input.FilterExpression).split(/\s+AND\s+/);
+        found = read.filter((item) => clauses.every((clause) => conditionHolds(clause, item, values)));
       }
       const keep = input.ProjectionExpression ? input.ProjectionExpression.split(',').map((name) => name.trim()) : null;
       const project = (item) => (keep ? Object.fromEntries(keep.filter((name) => name in item).map((name) => [name, item[name]])) : item);
