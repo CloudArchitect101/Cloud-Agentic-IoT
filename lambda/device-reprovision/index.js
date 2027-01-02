@@ -84,7 +84,12 @@ async function rotate(device, { policyName, bucket, ttlMinutes }) {
 
     cert = await iot.send(new CreateKeysAndCertificateCommand({ setAsActive: true }));
     await iot.send(new AttachPolicyCommand({ policyName, target: cert.certificateArn }));
-    await iot.send(new AttachThingPrincipalCommand({ thingName, principal: cert.certificateArn }));
+    // EXCLUSIVE_THING: this certificate can never be attached to a second
+    // Thing, so a key copied off one board can only ever connect as that
+    // board (community suggestion #194, see docs/DEVICE-SECURITY.md).
+    await iot.send(new AttachThingPrincipalCommand({
+      thingName, principal: cert.certificateArn, thingPrincipalType: 'EXCLUSIVE_THING',
+    }));
 
     if (!endpoint) {
       endpoint = iot.send(new DescribeEndpointCommand({ endpointType: 'iot:Data-ATS' }))

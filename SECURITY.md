@@ -39,3 +39,11 @@ this code.
 
 If you ever find a secret, key or account identifier committed in this
 repository, report it privately as above.
+
+## How the boards protect theirs
+
+Each board's certificate can connect and use topics only as its own Thing,
+refused requests raise an alarm, and Re-provision replaces a key without
+losing the board's history. What is not done yet (flash encryption, Secure
+Boot, a secure element) is listed in
+[docs/DEVICE-SECURITY.md](docs/DEVICE-SECURITY.md).
