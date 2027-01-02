@@ -36,6 +36,10 @@ templates=$(find . -name cloudformation.yaml -not -path "*/node_modules/*" | sor
 step "Validate every template before deploying any of them"
 for t in $templates; do
   echo "  $t"
+  # CloudFormation takes at most 51,200 bytes of template in a request, and
+  # says so by printing the whole template. The checks test the same limit.
+  [ "$(wc -c < "$t")" -le 51200 ] \
+    || die "$t is $(wc -c < "$t" | tr -d ' ') bytes, over the 51,200 CloudFormation accepts in a request. Give a part of it a stack of its own, as lambda/device-silence has."
   aws cloudformation validate-template --template-body "file://$t" > /dev/null
 done
 endstep

@@ -2,6 +2,12 @@
   "description": "Sizing and behaviour of the Prod environment, set for a fleet of up to 1,000,000 devices sending every 30 seconds (about 33,000 readings a second). See config/Dev.json for how this file is used, and docs/SCALING.md for where each number comes from and which AWS quotas must be raised before the fleet reaches it.",
   "lambdaLogRetentionDays": 30,
   "stacks": {
+    "device-silence": {
+      "SilentDeviceMinutes": 30,
+      "SilentDeviceCheckMinutes": 5,
+      "SilentDeviceScanSegments": 16,
+      "SilentDeviceMaxAlertsPerRun": 2000
+    },
     "patient-vitals": {
       "KeepReadingsInDynamoDB": "false",
       "ReadingRetentionDays": 7,
@@ -12,9 +18,6 @@
       "RoomTempAlertCelsius": 40,
       "RoomTempRealertMinutes": 720,
       "SilentDeviceMinutes": 30,
-      "SilentDeviceCheckMinutes": 5,
-      "SilentDeviceScanSegments": 16,
-      "SilentDeviceMaxAlertsPerRun": 2000,
       "IngestBatchSize": 1000,
       "IngestBatchWindowSeconds": 5,
       "IngestMaxConcurrency": 100,

@@ -736,6 +736,29 @@ class DeployAws(SetupFixture):
         # A stack that declares no AlarmTopicArn is not given one.
         self.assertNotIn(f'AlarmTopicArn={TOPIC}', self.overrides('cloud-agentic-iot-ota-Dev'))
 
+    def test_the_silent_device_check_is_a_stack_of_its_own_sized_by_its_own_section(self):
+        code, out = self.run_script('deploy-aws.sh', 'Dev')
+        self.assertEqual(code, 0, out)
+        silence = self.overrides('cloud-agentic-iot-device-silence-Dev')
+        with open(os.path.join(self.repo, 'config', 'Dev.json')) as f:
+            stacks = json.load(f)['stacks']
+        for key, value in stacks['device-silence'].items():
+            self.assertIn(f'{key}={value}', silence)
+        self.assertIn(f'AlarmTopicArn={TOPIC}', silence)
+        self.assertIn(f"SilentDeviceMinutes={stacks['device-silence']['SilentDeviceMinutes']}",
+                      self.overrides('cloud-agentic-iot-patient-vitals-Dev'))
+
+    def test_a_template_too_large_for_a_request_stops_the_deploy_before_anything_changes(self):
+        with open(os.path.join(self.repo, 'lambda', 'streaming', 'cloudformation.yaml'), 'a') as f:
+            f.write('# padding\n' * 6000)
+        subprocess.run(self.git + ['commit', '-q', '--no-verify', '-am', 'a large template'], check=True)
+        code, out = self.run_script('deploy-aws.sh', 'Dev')
+        self.assertNotEqual(code, 0, out)
+        self.assertIn('lambda/streaming/cloudformation.yaml is', out)
+        self.assertIn('over the 51,200 CloudFormation accepts in a request', out)
+        self.assertEqual(self.calls('cloudformation deploy'), [])
+        self.assertEqual(self.calls('ssm put-parameter'), [])
+
     def test_the_ota_saga_gets_the_firmware_bucket_and_signing_role_of_the_ota_stack(self):
         code, out = self.run_script('deploy-aws.sh', 'Dev')
         self.assertEqual(code, 0, out)
